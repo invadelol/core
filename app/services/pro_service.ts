@@ -16,6 +16,7 @@ import { PLATFORMS } from '#constants/riot'
 import { starterLp, teamLp } from '#services/team_lp'
 import proPhotoService from '#services/pro_photo_service'
 import { notRemake } from '#services/analytics/remakes'
+import playerIdentity, { identityKey } from '#services/player_identity'
 
 /**
  * Professional players, their teams and their accounts (`pro_*` tables), and what their games
@@ -53,10 +54,12 @@ const PRO_CACHE = { freshMs: 30 * 60_000, keepMs: 86_400_000 }
  * deploys and serves a stale one while its refresh runs, so a release that changes what a page
  * reads must bump it: otherwise the pages get the previous release's answers for up to a day.
  */
-export const PRO_SHAPE = 7
+export const PRO_SHAPE = 8
 /** How far back a pro's games are read. */
 const GAMES_DAYS = 30
 const CHAMPION_GAMES_DAYS = 14
+/** How long a champion's failed pro games read is not tried again. */
+const FAILED_MS = 5 * 60_000
 /** How far back an account's profile icon is read from its games. */
 const ICON_DAYS = 365
 /**
@@ -127,7 +130,10 @@ export interface ProAccount {
 
 export interface ProGame {
   matchId: string
+  /** The Riot ID the game was played under (`name#tag`), which follows renames. */
   account: string
+  /** The PUUID it was stored under (never sent to a page: `publicGame` drops it). */
+  puuid?: string
   platform: string
   startMs: number
   champion: number
@@ -238,6 +244,8 @@ export class ProService {
   #tags = new AnswerCache(4096)
   #pages = new StatsCache(`pro-pages@${PRO_SHAPE}`, PRO_CACHE)
   #games = new StatsCache(`pro-games@${PRO_SHAPE}`, PRO_CACHE)
+  /** When a champion's pro games last failed to load, by cache key (`championGames`). */
+  #failed = new Map<string, number>()
   #boards = new StatsCache(`pro-boards@${PRO_SHAPE}`, {
     freshMs: 86_400_000,
     keepMs: 7 * 86_400_000,
@@ -320,137 +328,147 @@ export class ProService {
     }
   }
 
-  /** A pro's page: who, their accounts, their teams, and their games of the last 30 days. */
+  /**
+   * A pro's page: who, their accounts, their teams, and their games of the last 30 days. A page
+   * whose games could not be read is served without them but never kept: the stale page, when
+   * there is one, stays served, and the next visit reads them again.
+   */
   async player(slug: string) {
-    return this.#pages.get(`player:${slug}`, async () => {
-      await ready()
-      const { rows: found } = await db.rawQuery(
-        `SELECT p.id, p.slug, p.name, p.role, p.country, p.socials, ct.*
-         FROM pro_player p ${CURRENT_TEAM} WHERE p.slug = ? LIMIT 1`,
-        [slug]
-      )
-      const row = found[0]
-      if (!row) return null
-      const [accounts, history, about] = await Promise.all([
-        db.rawQuery(
-          `SELECT a.* FROM pro_account a WHERE a.player_id = ?
-           ORDER BY ${RANK_SCORE_SQL} DESC NULLS LAST, a.game_name`,
-          [row.id]
-        ),
-        db.rawQuery(
-          `SELECT t.id AS team_id, t.slug AS team_slug, t.name AS team_name, t.short_name AS team_short,
-                  t.region AS team_region, m.title, m.role, m.current, m.joined_at, m.left_at
-           FROM pro_team_member m JOIN pro_team t ON t.id = m.team_id
-           WHERE m.player_id = ?
-           ORDER BY m.current DESC, m.joined_at DESC NULLS LAST`,
-          [row.id]
-        ),
-        this.about(row.id),
-      ])
-      const [games, icons] = await Promise.all([
-        this.games([row.id]),
-        this.accountIcons(row.id).catch((error) => {
-          logger.warn({ err: error }, 'pro account icons failed')
-          return new Map<string, number>()
-        }),
-      ])
-      return {
-        ...tagOf(row),
-        id: row.id as string,
-        socials: (row.socials ?? {}) as Record<string, string>,
-        league: leagueOf(row.team_slug),
-        about,
-        accounts: accounts.rows.map((r: Record<string, any>) => ({
-          ...accountOf(r),
-          icon: icons.get(r.id) ?? null,
-        })),
-        teams: history.rows.map((r: Record<string, any>) => ({
-          team: teamOf(r)!,
-          league: leagueOf(r.team_slug),
-          title: r.title,
-          role: r.role,
-          current: r.current,
-          joinedAt: r.joined_at,
-          leftAt: r.left_at,
-        })),
-        ...games,
-      }
+    return served(this.#pages.get(`player:${slug}`, () => this.#player(slug)))
+  }
+
+  async #player(slug: string) {
+    await ready()
+    const { rows: found } = await db.rawQuery(
+      `SELECT p.id, p.slug, p.name, p.role, p.country, p.socials, ct.*
+       FROM pro_player p ${CURRENT_TEAM} WHERE p.slug = ? LIMIT 1`,
+      [slug]
+    )
+    const row = found[0]
+    if (!row) return null
+    const [accounts, history, about] = await Promise.all([
+      db.rawQuery(
+        `SELECT a.* FROM pro_account a WHERE a.player_id = ?
+         ORDER BY ${RANK_SCORE_SQL} DESC NULLS LAST, a.game_name`,
+        [row.id]
+      ),
+      db.rawQuery(
+        `SELECT t.id AS team_id, t.slug AS team_slug, t.name AS team_name, t.short_name AS team_short,
+                t.region AS team_region, m.title, m.role, m.current, m.joined_at, m.left_at
+         FROM pro_team_member m JOIN pro_team t ON t.id = m.team_id
+         WHERE m.player_id = ?
+         ORDER BY m.current DESC, m.joined_at DESC NULLS LAST`,
+        [row.id]
+      ),
+      this.about(row.id),
+    ])
+    const [{ failed, ...games }, icons] = await Promise.all([
+      this.gamesOrNone([row.id]),
+      this.accountIcons(row.id).catch((error) => {
+        logger.warn({ err: error }, 'pro account icons failed')
+        return new Map<string, number>()
+      }),
+    ])
+    return keptUnless(failed, {
+      ...tagOf(row),
+      id: row.id as string,
+      socials: (row.socials ?? {}) as Record<string, string>,
+      league: leagueOf(row.team_slug),
+      about,
+      accounts: accounts.rows.map((r: Record<string, any>) => ({
+        ...accountOf(r),
+        icon: icons.get(r.id) ?? null,
+      })),
+      teams: history.rows.map((r: Record<string, any>) => ({
+        team: teamOf(r)!,
+        league: leagueOf(r.team_slug),
+        title: r.title,
+        role: r.role,
+        current: r.current,
+        joinedAt: r.joined_at,
+        leftAt: r.left_at,
+      })),
+      ...games,
     })
   }
 
   /** A team's page: who plays there now, who did, and their games of the last 30 days. */
   async team(slug: string) {
-    return this.#pages.get(`team:${slug}`, async () => {
-      await ready()
-      const { rows: found } = await db.rawQuery(
-        `SELECT id, slug, name, short_name, region, active, socials FROM pro_team WHERE slug = ? LIMIT 1`,
-        [slug]
-      )
-      const team = found[0]
-      if (!team) return null
-      const { rows: members } = await db.rawQuery(
-        `SELECT m.id AS member_id, m.name AS member_name, m.title, m.role AS member_role, m.current,
-                m.joined_at, m.left_at, p.id, p.slug, p.name, p.role, p.country, ba.*
-         FROM pro_team_member m
-         LEFT JOIN pro_player p ON p.id = m.player_id
-         LEFT JOIN LATERAL (
-           SELECT a.tier AS best_tier, a.division AS best_division, a.lp AS best_lp
-           FROM pro_account a WHERE a.player_id = p.id AND a.tier IS NOT NULL
-           ORDER BY ${RANK_SCORE_SQL} DESC NULLS LAST LIMIT 1
-         ) ba ON true
-         WHERE m.team_id = ?
-         ORDER BY m.current DESC, array_position(ARRAY['TOP','JUNGLE','MID','ADC','SUPPORT']::text[], m.role) NULLS LAST,
-                  m.joined_at DESC NULLS LAST`,
-        [team.id]
-      )
-      const roster = members.map((m: Record<string, any>) => ({
-        name: m.name ?? m.member_name,
-        slug: m.slug ?? null,
-        ...(m.slug ? photoOf(m.slug) : {}),
-        role: m.member_role ?? m.role ?? null,
-        title: m.title,
-        country: m.country ?? null,
-        current: m.current,
-        joinedAt: m.joined_at,
-        leftAt: m.left_at,
-        best: bestOf(m),
-        playerId: m.id ?? null,
-      }))
-      const current = roster.filter(
-        (m: { current: boolean; playerId: string | null }) => m.current && m.playerId
-      )
-      const games = await this.games(current.map((m: { playerId: string }) => m.playerId))
-      // Where former players play now.
-      const formerIds = roster
-        .filter((m: { current: boolean; playerId: string | null }) => !m.current && m.playerId)
-        .map((m: { playerId: string }) => m.playerId)
-      const now = await this.tags([...new Set(formerIds)] as string[])
-      const league = catalog().ofTeam(team.slug)
-      const standing = league ? await this.league(league.slug) : null
-      const place = standing?.teams.findIndex((t) => t.id === team.id) ?? -1
-      return {
-        id: team.id as string,
-        slug: team.slug as string,
-        name: team.name as string,
-        shortName: team.short_name as string | null,
-        region: team.region as string | null,
-        active: team.active as boolean,
-        socials: (team.socials ?? {}) as Record<string, string>,
-        league: league ? leagueRef(league) : null,
-        /**
-         * The starters' average LP against Master 0 LP (team_lp.ts), how many of them it counts,
-         * and the team's place in its league by it.
-         */
-        lp: place >= 0 ? (standing!.teams[place].lp ?? null) : null,
-        counted: place >= 0 ? standing!.teams[place].counted : 0,
-        starters: place >= 0 ? standing!.teams[place].starters : 0,
-        place: place >= 0 && standing!.teams[place].lp !== null ? place + 1 : null,
-        roster: roster.map((m: Record<string, any>) => ({
-          ...m,
-          now: !m.current && m.playerId ? (now.get(m.playerId)?.team ?? null) : null,
-        })),
-        ...games,
-      }
+    return served(this.#pages.get(`team:${slug}`, () => this.#team(slug)))
+  }
+
+  async #team(slug: string) {
+    await ready()
+    const { rows: found } = await db.rawQuery(
+      `SELECT id, slug, name, short_name, region, active, socials FROM pro_team WHERE slug = ? LIMIT 1`,
+      [slug]
+    )
+    const team = found[0]
+    if (!team) return null
+    const { rows: members } = await db.rawQuery(
+      `SELECT m.id AS member_id, m.name AS member_name, m.title, m.role AS member_role, m.current,
+              m.joined_at, m.left_at, p.id, p.slug, p.name, p.role, p.country, ba.*
+       FROM pro_team_member m
+       LEFT JOIN pro_player p ON p.id = m.player_id
+       LEFT JOIN LATERAL (
+         SELECT a.tier AS best_tier, a.division AS best_division, a.lp AS best_lp
+         FROM pro_account a WHERE a.player_id = p.id AND a.tier IS NOT NULL
+         ORDER BY ${RANK_SCORE_SQL} DESC NULLS LAST LIMIT 1
+       ) ba ON true
+       WHERE m.team_id = ?
+       ORDER BY m.current DESC, array_position(ARRAY['TOP','JUNGLE','MID','ADC','SUPPORT']::text[], m.role) NULLS LAST,
+                m.joined_at DESC NULLS LAST`,
+      [team.id]
+    )
+    const roster = members.map((m: Record<string, any>) => ({
+      name: m.name ?? m.member_name,
+      slug: m.slug ?? null,
+      ...(m.slug ? photoOf(m.slug) : {}),
+      role: m.member_role ?? m.role ?? null,
+      title: m.title,
+      country: m.country ?? null,
+      current: m.current,
+      joinedAt: m.joined_at,
+      leftAt: m.left_at,
+      best: bestOf(m),
+      playerId: m.id ?? null,
+    }))
+    const current = roster.filter(
+      (m: { current: boolean; playerId: string | null }) => m.current && m.playerId
+    )
+    const { failed, ...games } = await this.gamesOrNone(
+      current.map((m: { playerId: string }) => m.playerId)
+    )
+    // Where former players play now.
+    const formerIds = roster
+      .filter((m: { current: boolean; playerId: string | null }) => !m.current && m.playerId)
+      .map((m: { playerId: string }) => m.playerId)
+    const now = await this.tags([...new Set(formerIds)] as string[])
+    const league = catalog().ofTeam(team.slug)
+    const standing = league ? await this.league(league.slug) : null
+    const place = standing?.teams.findIndex((t) => t.id === team.id) ?? -1
+    return keptUnless(failed, {
+      id: team.id as string,
+      slug: team.slug as string,
+      name: team.name as string,
+      shortName: team.short_name as string | null,
+      region: team.region as string | null,
+      active: team.active as boolean,
+      socials: (team.socials ?? {}) as Record<string, string>,
+      league: league ? leagueRef(league) : null,
+      /**
+       * The starters' average LP against Master 0 LP (team_lp.ts), how many of them it counts,
+       * and the team's place in its league by it.
+       */
+      lp: place >= 0 ? (standing!.teams[place].lp ?? null) : null,
+      counted: place >= 0 ? standing!.teams[place].counted : 0,
+      starters: place >= 0 ? standing!.teams[place].starters : 0,
+      place: place >= 0 && standing!.teams[place].lp !== null ? place + 1 : null,
+      roster: roster.map((m: Record<string, any>) => ({
+        ...m,
+        now: !m.current && m.playerId ? (now.get(m.playerId)?.team ?? null) : null,
+      })),
+      ...games,
     })
   }
 
@@ -515,28 +533,60 @@ export class ProService {
     return found[0]?.logo_url ?? null
   }
 
-  /** The PUUIDs of some players' accounts: ours under every key, and the site's same Riot IDs. */
+  /**
+   * The PUUIDs of some players' accounts, one row per account and PUUID: the ones a Riot key
+   * resolved for it (`pro_account_puuid`), the site's own player with its Riot ID, and every
+   * PUUID whose newest stored game carries its Riot ID on its server (`player_identity.ts`).
+   */
   async puuids(playerIds: string[]) {
     if (!playerIds.length) return []
-    const { rows: found } = await db.rawQuery(
-      `SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, k.puuid
-       FROM pro_account a JOIN pro_account_puuid k ON k.account_id = a.id
-       WHERE a.player_id = ANY(?) AND k.puuid != ''
-       UNION
-       SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, r.puuid
-       FROM pro_account a
-       JOIN riot_player r ON r.platform = a.platform AND r.game_name = a.game_name AND r.tag_line = a.tag_line
-       WHERE a.player_id = ANY(?)`,
-      [playerIds, playerIds]
-    )
-    return found as {
+    const [{ rows: found }, { rows: accounts }] = await Promise.all([
+      db.rawQuery(
+        `SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, k.puuid
+         FROM pro_account a JOIN pro_account_puuid k ON k.account_id = a.id
+         WHERE a.player_id = ANY(?) AND k.puuid != ''
+         UNION
+         SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, r.puuid
+         FROM pro_account a
+         JOIN riot_player r ON r.platform = a.platform AND r.game_name = a.game_name AND r.tag_line = a.tag_line
+         WHERE a.player_id = ANY(?)`,
+        [playerIds, playerIds]
+      ),
+      db.rawQuery(
+        `SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line
+         FROM pro_account a WHERE a.player_id = ANY(?)`,
+        [playerIds]
+      ),
+    ])
+    type Found = {
       id: string
       player_id: string
       platform: string
       game_name: string
       tag_line: string
       puuid: string
-    }[]
+    }
+    const out = found as Found[]
+    const seen = new Set(out.map((f) => `${f.id}:${f.puuid}`))
+    const ids = (accounts as Omit<Found, 'puuid'>[]).map((a) => ({
+      account: a,
+      key: identityKey({ platform: a.platform, gameName: a.game_name, tagLine: a.tag_line }),
+    }))
+    const aliases = await playerIdentity.aliases(
+      ids.map(({ account: a }) => ({
+        platform: a.platform,
+        gameName: a.game_name,
+        tagLine: a.tag_line,
+      }))
+    )
+    for (const { account, key } of ids) {
+      for (const puuid of aliases.get(key) ?? []) {
+        if (seen.has(`${account.id}:${puuid}`)) continue
+        seen.add(`${account.id}:${puuid}`)
+        out.push({ ...account, puuid })
+      }
+    }
+    return out
   }
 
   /**
@@ -579,7 +629,8 @@ export class ProService {
   async signature(playerId: string) {
     return this.#games
       .get(`signature:${playerId}`, async () => {
-        const puuids = [...new Set((await this.puuids([playerId])).map((f) => f.puuid))]
+        const accounts = await this.puuids([playerId])
+        const puuids = [...new Set(accounts.map((f) => f.puuid))]
         if (!puuids.length) return null
         const counted = await rows(
           `SELECT champion_id, count() AS games, countIf(win) AS wins
@@ -601,50 +652,64 @@ export class ProService {
       })
   }
 
-  /** The ranked games of some players, the last 30 days, with what they add up to. */
+  /**
+   * The ranked games of some players, the last 30 days, with what they add up to. Throws when
+   * ClickHouse does not answer: a page holding no games because of a failed read must not be
+   * kept as if they had none (`player`, `team`).
+   */
   async games(playerIds: string[]) {
     const key = [...playerIds].sort().join(',')
-    return this.#games
-      .get(`games:${key}`, async () => {
-        await ready()
-        const found = await this.puuids(playerIds)
-        const riotIdOf = new Map(found.map((f) => [f.puuid, `${f.game_name}#${f.tag_line}`]))
-        const games = found.length
-          ? await this.readGames({
-              puuids: found.map((f) => f.puuid),
-              since: Date.now() - GAMES_DAYS * 86_400_000,
-              limit: 400,
-              account: (puuid) => riotIdOf.get(puuid) ?? '',
-            })
-          : []
-        // Several players (a team): each game says whose it was.
-        if (playerIds.length > 1 && games.length) {
-          const playerOfAccount = new Map(
-            found.map((f) => [`${f.game_name}#${f.tag_line}`, f.player_id])
-          )
-          const tags = await this.tags(playerIds)
-          for (const g of games) {
-            const tag = tags.get(playerOfAccount.get(g.account) ?? '')
-            if (tag) g.pro = tag
-          }
+    return this.#games.get(`games:${key}`, async () => {
+      await ready()
+      const found = await this.puuids(playerIds)
+      const riotIdOf = new Map(found.map((f) => [f.puuid, `${f.game_name}#${f.tag_line}`]))
+      const games = found.length
+        ? await this.readGames({
+            puuids: [...riotIdOf.keys()],
+            since: Date.now() - GAMES_DAYS * 86_400_000,
+            limit: 400,
+            account: (puuid) => riotIdOf.get(puuid) ?? '',
+            detail: 20,
+          })
+        : []
+      // Several players (a team): each game says whose it was.
+      if (playerIds.length > 1 && games.length) {
+        const playerOfPuuid = new Map(found.map((f) => [f.puuid, f.player_id]))
+        const tags = await this.tags(playerIds)
+        for (const g of games) {
+          const tag = tags.get(playerOfPuuid.get(g.puuid ?? '') ?? '')
+          if (tag) g.pro = tag
         }
-        const recent = games.slice(0, 20)
-        await this.whoPlayed(recent, new Set(playerIds)).catch((error) =>
-          logger.warn({ err: error }, 'pro game players failed')
-        )
-        const summary = await summarizeGames(games)
-        const kinds = playerIds.length === 1 ? await itemKinds() : null
-        return {
-          games: recent.map(publicGame),
-          ...summary,
-          builds: kinds ? buildsOf(games, kinds, summary.champions.slice(0, 8)) : [],
-          pools: playerIds.length > 1 ? poolsOf(games) : {},
-        }
-      })
-      .catch((error) => {
-        logger.warn({ err: error }, 'pro games failed')
-        return { games: [] as ProGame[], ...emptySummary(), builds: [] as ProBuild[], pools: {} }
-      })
+      }
+      const recent = games.slice(0, 20)
+      await this.whoPlayed(recent, new Set(playerIds)).catch((error) =>
+        logger.warn({ err: error }, 'pro game players failed')
+      )
+      const summary = await summarizeGames(games)
+      const kinds = playerIds.length === 1 ? await itemKinds() : null
+      return {
+        games: recent.map(publicGame),
+        ...summary,
+        builds: kinds ? buildsOf(games, kinds, summary.champions.slice(0, 8)) : [],
+        pools: playerIds.length > 1 ? poolsOf(games) : {},
+      }
+    })
+  }
+
+  /** `games`, or none when ClickHouse fails, saying so (`failed`). */
+  private async gamesOrNone(playerIds: string[]) {
+    try {
+      return { failed: false, ...(await this.games(playerIds)) }
+    } catch (error) {
+      logger.warn({ err: error }, 'pro games failed')
+      return {
+        failed: true,
+        games: [] as ProGame[],
+        ...emptySummary(),
+        builds: [] as ProBuild[],
+        pools: {} as Record<string, { champion: number; games: number; wins: number }[]>,
+      }
+    }
   }
 
   /**
@@ -655,65 +720,69 @@ export class ProService {
     games: Pick<ProGame, 'matchId' | 'account' | 'champion' | 'win' | 'startMs'>[]
   ) {
     if (!games.length) return []
-    return this.#games
-      .get(`matches:${games.map((g) => g.matchId).join(',')}`, async () => {
+    return served(
+      this.#games.get(`matches:${games.map((g) => g.matchId).join(',')}`, async () => {
         const since = Math.min(...games.map((g) => g.startMs))
         const found = (await matchRepository.getByIds(
           games.map((g) => g.matchId),
           since
         )) as Match[]
         const byId = new Map(found.map((m) => [m.matchId, m]))
-        return games.flatMap((g) => {
+        const out = games.flatMap((g) => {
           const match = byId.get(g.matchId)
-          if (!match) return []
-          const at = g.account.lastIndexOf('#')
-          const name = (at > 0 ? g.account.slice(0, at) : g.account).toLowerCase()
-          const tag = (at > 0 ? g.account.slice(at + 1) : '').toLowerCase()
-          const self =
-            match.participants.find(
-              (p) => p.gameName?.toLowerCase() === name && p.tagLine?.toLowerCase() === tag
-            ) ?? match.participants.find((p) => p.championId === g.champion && p.win === g.win)
-          return self
+          const self = match ? ownLine(match, g) : undefined
+          return match && self
             ? [{ match, puuid: self.puuid, gameName: self.gameName, tagLine: self.tagLine }]
             : []
         })
+        // A game whose match row is not written yet (the crawler writes it last) is read again
+        // on the next visit rather than left out for half an hour.
+        return keptUnless(out.length < games.length, out)
       })
-      .catch((error) => {
-        logger.warn({ err: error }, 'pro recent matches failed')
-        return []
-      })
+    ).catch((error) => {
+      logger.warn({ err: error }, 'pro recent matches failed')
+      return []
+    })
   }
 
-  /** The games pros played on a champion, the last 14 days, newest first. */
+  /**
+   * The games pros played on a champion, the last 14 days, newest first. One read filters the
+   * champion's games by the pros' PUUIDs inside ClickHouse (`pro_puuids`), so no list of
+   * accounts travels with the query. A failed read is remembered a few minutes: a popular
+   * champion's page does not run it again on every view while ClickHouse struggles.
+   */
   async championGames(champion: number, position?: string) {
+    const key = `champion:${champion}:${position ?? ''}`
+    const none = {
+      games: [] as ProGame[],
+      players: [] as { pro: ProTag; games: number; wins: number }[],
+    }
+    const failedAt = this.#failed.get(key)
+    if (failedAt && Date.now() - failedAt < FAILED_MS) return none
     return this.#games
-      .get(`champion:${champion}:${position ?? ''}`, async () => {
+      .get(key, async () => {
         await ready()
         const since = Date.now() - CHAMPION_GAMES_DAYS * 86_400_000
-        const found = await rows(
-          `SELECT DISTINCT puuid, toString(player_id) FROM pro_puuids FINAL
-           WHERE (platform, puuid) IN (
-             SELECT platform, puuid FROM participants
-             WHERE queue_id = ${RANKED_SOLO} AND champion_id = {champion:UInt16}
-               AND ${PRO_PLATFORMS_SQL} AND game_start_ms >= {since:UInt64}
-               ${position ? 'AND team_position = {position:String}' : ''}
-           )`,
-          { champion, since, position }
-        )
-        if (!found.length) return { games: [] as ProGame[], players: [] }
-        const playerOf = new Map(found.map(([puuid, player]) => [String(puuid), String(player)]))
         const games = await this.readGames({
-          puuids: [...playerOf.keys()],
+          pros: true,
           since,
           limit: 40,
           champion,
           position,
           account: () => '',
         })
-        const ids = [...new Set(games.map((g) => playerOf.get(g.account) ?? ''))].filter(Boolean)
-        const tags = await this.tags(ids)
+        const ids = [...new Set(games.map((g) => g.puuid ?? ''))].filter(Boolean)
+        const owners = ids.length
+          ? await rows(
+              `SELECT puuid, toString(any(player_id)) FROM pro_puuids FINAL
+               WHERE puuid IN {ids:Array(String)} GROUP BY puuid`,
+              { ids }
+            )
+          : []
+        const playerOf = new Map(owners.map(([puuid, player]) => [String(puuid), String(player)]))
+        const tags = await this.tags([...new Set(playerOf.values())])
         for (const g of games) {
-          const tag = tags.get(playerOf.get(g.account) ?? '')
+          const tag = tags.get(playerOf.get(g.puuid ?? '') ?? '')
           if (tag) g.pro = tag
           g.account = ''
         }
@@ -725,14 +794,17 @@ export class ProService {
           c.wins += g.win ? 1 : 0
           counted.set(g.pro.slug, c)
         }
+        this.#failed.delete(key)
         return {
-          games: games.filter((g) => g.pro),
+          games: games.filter((g) => g.pro).map(publicGame),
           players: [...counted.values()].sort((a, b) => b.games - a.games).slice(0, 8),
         }
       })
       .catch((error) => {
         logger.warn({ err: error }, 'champion pro games failed')
-        return { games: [] as ProGame[], players: [] }
+        this.#failed.set(key, Date.now())
+        if (this.#failed.size > 4096) this.#failed.delete(this.#failed.keys().next().value!)
+        return none
       })
   }
 
@@ -1165,43 +1237,46 @@ export class ProService {
     return out
   }
 
-  /** Ranked games of some PUUIDs from ClickHouse, newest first, with each lane opponent. */
+  /**
+   * Ranked games of some PUUIDs from ClickHouse, newest first; the `detail` newest also with
+   * their length and lane opponent (the games a page lists; the rest only add up).
+   *
+   * Two reads: the players' own rows (their slice of the primary key), then the listed games'
+   * lengths and lane pairs by match id. Reading the pairs of every game, as one query did,
+   * cost most of the pro pages' ClickHouse time.
+   */
   private async readGames(opts: {
-    puuids: string[]
+    /** Whose games: these PUUIDs, or every pro's (`pro_games`, ClickHouse migration 0017). */
+    puuids?: string[]
+    pros?: boolean
     since: number
     limit: number
     champion?: number
     position?: string
+    /** The pro account's Riot ID of a PUUID, for a game stored without one. */
     account: (puuid: string) => string
+    detail?: number
   }): Promise<ProGame[]> {
+    if (!opts.pros && !opts.puuids?.length) return []
+    // Every pro's games are kept apart by champion (`pro_games`, solo queue only); a few
+    // players' are their slice of `participants`, which is sorted by PUUID.
+    const where = [
+      ...(opts.pros ? [] : [`queue_id = ${RANKED_SOLO}`, 'puuid IN {puuids:Array(String)}']),
+      PRO_PLATFORMS_SQL,
+      'game_start_ms >= {since:UInt64}',
+      ...(opts.champion ? ['champion_id = {champion:UInt16}'] : []),
+      ...(opts.position ? ['team_position = {position:String}'] : []),
+    ]
     const found = await rows(
-      `WITH me AS (
-         SELECT match_id, puuid, platform, game_start_ms, champion_id, team_position, team_id, win,
-                kills, deaths, assists, total_cs, item0, item1, item2, item3, item4, item5,
-                spell1, spell2, keystone, secondary_style, skill_order
-         FROM participants
-         WHERE queue_id = ${RANKED_SOLO} AND ${PRO_PLATFORMS_SQL}
-           AND puuid IN {puuids:Array(String)} AND game_start_ms >= {since:UInt64}
-           ${opts.champion ? 'AND champion_id = {champion:UInt16}' : ''}
-           ${opts.position ? 'AND team_position = {position:String}' : ''}
-         ORDER BY game_start_ms DESC
-         LIMIT 1 BY match_id
-         LIMIT {limit:UInt32}
-       )
-       SELECT me.*, m.duration_sec, arrayFirst(s -> s.1 != me.team_id, o.sides) AS opp
-       FROM me
-       LEFT JOIN (
-         SELECT match_id, any(duration_sec) AS duration_sec FROM matches
-         WHERE match_id IN (SELECT match_id FROM me) GROUP BY match_id
-       ) AS m ON m.match_id = me.match_id
-       LEFT JOIN (
-         SELECT match_id, team_position,
-                groupArray((team_id, champion_id, puuid, riot_id_game_name)) AS sides
-         FROM participants
-         WHERE match_id IN (SELECT match_id FROM me) AND team_position != ''
-         GROUP BY match_id, team_position
-       ) AS o ON o.match_id = me.match_id AND o.team_position = me.team_position
-       ORDER BY me.game_start_ms DESC`,
+      `SELECT match_id, puuid, platform, game_start_ms, champion_id, team_position, team_id, win,
+              kills, deaths, assists, total_cs, item0, item1, item2, item3, item4, item5,
+              spell1, spell2, keystone, secondary_style, skill_order,
+              riot_id_game_name, riot_id_tag_line
+       FROM ${opts.pros ? 'pro_games' : 'participants'}
+       WHERE ${where.join(' AND ')}
+       ORDER BY game_start_ms DESC, match_id DESC
+       LIMIT 1 BY match_id
+       LIMIT {limit:UInt32}`,
       {
         puuids: opts.puuids,
         since: opts.since,
@@ -1210,21 +1285,22 @@ export class ProService {
         position: opts.position,
       }
     )
-    return found.map((r) => {
-      const [matchId, puuid, platform, start, champion, position, , win, k, d, a, cs, ...rest] = r
-      const items = rest.slice(0, 6).map(Number)
-      const [s1, s2, keystone, secondary] = rest.slice(6, 10).map(Number)
-      const skills = (rest[10] as unknown[] | null) ?? []
-      const duration = Number(rest[11])
-      const opp = (rest[12] as unknown[] | null) ?? []
-      const opponent = Number(opp[1] ?? 0)
+    const games: (ProGame & { teamId: number })[] = found.map((r) => {
+      const [matchId, puuid, platform, start, champion, position, team, win, k, d, a, cs] = r
+      const items = r.slice(12, 18).map(Number)
+      const [s1, s2, keystone, secondary] = r.slice(18, 22).map(Number)
+      const skills = (r[22] as unknown[] | null) ?? []
+      const name = String(r[23] ?? '')
+      const tag = String(r[24] ?? '')
       return {
         matchId: String(matchId),
-        account: opts.account(String(puuid)) || String(puuid),
+        account: name && tag ? `${name}#${tag}` : opts.account(String(puuid)) || '',
+        puuid: String(puuid),
         platform: String(platform),
         startMs: Number(start),
         champion: Number(champion),
         position: String(position),
+        teamId: Number(team),
         win: Number(win) === 1,
         kills: Number(k),
         deaths: Number(d),
@@ -1234,19 +1310,83 @@ export class ProService {
         spells: [s1, s2] as [number, number],
         keystone,
         secondaryStyle: secondary,
-        durationSec: duration || 0,
-        opponent: opponent || null,
-        opponentPuuid: opponent ? String(opp[2] ?? '') : '',
-        opponentName: opponent ? String(opp[3] ?? '') : '',
+        durationSec: 0,
+        opponent: null,
+        opponentPuuid: '',
+        opponentName: '',
         skillOrder: skills.slice(0, 18).map(Number),
       }
     })
+    const listed = games.slice(0, opts.detail ?? games.length)
+    if (listed.length) {
+      const ids = listed.map((g) => g.matchId)
+      const since = Math.min(...listed.map((g) => g.startMs))
+      const [lengths, sides] = await Promise.all([
+        rows(
+          `SELECT match_id, any(duration_sec) FROM matches
+           WHERE match_id IN {ids:Array(String)} AND game_start_ms >= {since:UInt64}
+           GROUP BY match_id`,
+          { ids, since }
+        ),
+        rows(
+          `SELECT match_id, team_position, team_id, champion_id, puuid, riot_id_game_name
+           FROM participants
+           WHERE match_id IN {ids:Array(String)} AND game_start_ms >= {since:UInt64}
+             AND team_position != ''`,
+          { ids, since }
+        ),
+      ])
+      const lengthOf = new Map(lengths.map(([id, sec]) => [String(id), Number(sec)]))
+      const sidesOf = new Map<string, unknown[][]>()
+      for (const row of sides) {
+        const key = `${row[0]}:${row[1]}`
+        const list = sidesOf.get(key) ?? []
+        list.push(row)
+        sidesOf.set(key, list)
+      }
+      for (const g of listed) {
+        g.durationSec = lengthOf.get(g.matchId) || 0
+        const opp = (sidesOf.get(`${g.matchId}:${g.position}`) ?? []).find(
+          (row) => Number(row[2]) !== g.teamId
+        )
+        if (opp && Number(opp[3])) {
+          g.opponent = Number(opp[3])
+          g.opponentPuuid = String(opp[4] ?? '')
+          g.opponentName = String(opp[5] ?? '')
+        }
+      }
+    }
+    return games.map(({ teamId: _, ...g }) => g)
   }
+}
+
+/**
+ * The pro's own line in a stored match: the one under the game's Riot ID (`readGames` gives
+ * each game the Riot ID it was played under, which follows renames), else their champion on
+ * their side (ClickHouse sends `win` as 0 or 1).
+ */
+export function ownLine<
+  P extends { gameName?: string; tagLine?: string; championId: number; win: unknown },
+>(
+  match: { participants: P[] },
+  game: Pick<ProGame, 'account' | 'champion' | 'win'>
+): P | undefined {
+  const at = game.account.lastIndexOf('#')
+  const name = (at > 0 ? game.account.slice(0, at) : game.account).toLowerCase()
+  const tag = (at > 0 ? game.account.slice(at + 1) : '').toLowerCase()
+  return (
+    match.participants.find(
+      (p) => p.gameName?.toLowerCase() === name && p.tagLine?.toLowerCase() === tag
+    ) ??
+    match.participants.find(
+      (p) => p.championId === game.champion && Number(p.win) === Number(game.win)
+    )
+  )
 }
 
 /** What a page shows of a game: no account identifier of the lane opponent, no skill order. */
 function publicGame(g: ProGame): ProGame {
-  const { opponentPuuid, skillOrder, ...rest } = g
+  const { opponentPuuid, skillOrder, puuid, ...rest } = g
   return rest
 }
 
@@ -1440,3 +1580,26 @@ async function summarizeGames(games: ProGame[]) {
 }
 
 export default new ProService()
+
+/** A page answer that must not be kept: served once, read again on the next visit. */
+class Unkept<T> extends Error {
+  constructor(public value: T) {
+    super('answer not kept')
+  }
+}
+
+/** `value`, or, when part of it failed to load, an `Unkept` thrown past the page cache. */
+function keptUnless<T>(failed: boolean, value: T): T {
+  if (failed) throw new Unkept(value)
+  return value
+}
+
+/** A cached page, or the one an `Unkept` carries past the cache; any other error goes on. */
+async function served<T>(page: Promise<T>): Promise<T> {
+  try {
+    return await page
+  } catch (error) {
+    if (error instanceof Unkept) return error.value as T
+    throw error
+  }
+}
