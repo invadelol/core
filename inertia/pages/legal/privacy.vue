@@ -45,11 +45,22 @@ defineProps<{ publisher: LegalPublisher }>()
         statistics, and kills, objectives, buildings, items, skills and wards. It adds each player’s
         position as the app estimates it, and your LP change when it is certain.
       </li>
-      <li>The Riot accounts signed in on your computer, once each, so their games reach their profiles.</li>
       <li>
-        Your device, with its first game or crash report: a random device token and its signing
-        secret, the app version and operating system, and a keyed hash of your IP address used
-        against abuse. We never store the address itself.
+        The Riot accounts signed in on your computer, once each, so their games reach their
+        profiles.
+      </li>
+      <li>
+        Your device, a few seconds after the app first starts (before version 0.3.9, with its first
+        game or crash report): a random device token and its signing secret, the app version and
+        operating system, and a keyed hash of your IP address used against abuse. We never store the
+        address itself.
+      </li>
+      <li>
+        Once a day while the app runs (since version 0.3.9): the app version and operating system,
+        under the device’s random id, and nothing else. We keep one line per device and day (the
+        date, the version, the system) to count how many computers run the app each day and which
+        versions they use. Switch it off in Settings, Data; the app then registers only with its
+        first game or crash report.
       </li>
       <li>
         The Riot IDs it looks up on invade.lol (one you type, a player you keep in the app, the
@@ -75,8 +86,8 @@ defineProps<{ publisher: LegalPublisher }>()
       <strong>Website visits.</strong> We count page views, downloads and clicks on outside links
       with OpenPanel, which we run on our own server. It sets no cookies and doesn’t keep your IP
       address. The app’s device registrations and uploaded games are counted there too, under the
-      device’s random id. Our servers keep technical logs (IP address, browser, page) for 14 days for
-      security. invade.lol sets no cookies.
+      device’s random id. Our servers keep technical logs (IP address, browser, page) for 14 days
+      for security. invade.lol sets no cookies.
     </p>
     <p>
       <strong>What never leaves your computer.</strong> The app’s database (your accounts, games,
@@ -98,8 +109,8 @@ defineProps<{ publisher: LegalPublisher }>()
         service.
       </li>
       <li>
-        Anonymous usage statistics: our legitimate interest in knowing how many people use the app.
-        You can opt out.
+        Anonymous usage statistics and the daily ping: our legitimate interest in knowing how many
+        people use the app and which versions are still in use. You can switch off either.
       </li>
     </ul>
 
@@ -120,7 +131,10 @@ defineProps<{ publisher: LegalPublisher }>()
         Profiles and matches: while the profile is shown on invade.lol, or until you ask us to
         remove it.
       </li>
-      <li>Device records: until the device has been inactive for 12 months.</li>
+      <li>
+        Device records, with the days each device was seen: until the device has been inactive for
+        12 months.
+      </li>
       <li>Server logs: 14 days.</li>
     </ul>
 

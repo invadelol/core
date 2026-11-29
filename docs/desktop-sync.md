@@ -1,4 +1,4 @@
-# Desktop ↔ core: onboarding and match sync (contract v1.5)
+# Desktop ↔ core: onboarding and match sync (contract v1.7)
 
 The Invade desktop app (`invadelol/app`, Tauri + Rust) reads League data from the League client's
 local API (LCU) on the player's computer. This contract lets it:
@@ -28,7 +28,8 @@ routes are unchanged.
 - **Publishing is part of using the app.** Every finished, matchmade game the signed-in account
   played is uploaded; the app says so in Settings → invade.lol (what is sent and when) and
   there is no switch. A device is registered as soon as an account signs in or onboarding ends
-  (or, v1.4, when the app first sends a crash report, §7).
+  (or, v1.4, when the app first sends a crash report, §7; since v1.7, a few seconds after the app
+  first starts, for the daily ping of §2.7, unless the player switched the ping off).
 - **Only finished games.** The games the signed-in account played, and (v1.3) the finished games
   the app reads from the client anyway: a match it opens, the games of a profile it shows. Never
   champ select, never a game in progress, never data the client hides (enemy names in ranked champ
@@ -180,6 +181,7 @@ from `DESKTOP_MIN_APP_VERSION` (unset: `null`).
 
 Request `{ "app": "0.2.7", "os": "macos" | "windows" }` → `201 { "deviceId": "<uuid>", "token": "inv_dev_…", "secret": "<64 hex>" }`.
 The token and the secret are shown once (§1.1). `DELETE /api/desktop/devices/me` (auth) revokes it → `204`.
+A registration counts as the device seen that day (§2.7).
 
 ### 2.3 `POST /api/desktop/link` (auth, 20 / hour / device)
 
@@ -326,6 +328,35 @@ Which of these games core already holds, so the app sends only the others.
 → `200 { "known": ["EUW1_7998180573"] }`. 1–100 distinct match ids (`/^[A-Z0-9]+_[0-9]+$/`), else 422
 `E_VALIDATION_ERROR`. Known: a `match_source` row (stored, or being stored) or rows in ClickHouse.
 No Riot call. 503 `E_UPLOADS_PAUSED` while `observed` is off.
+
+### 2.7 `POST /api/desktop/devices/me/seen` (auth, 10 / hour / device, 240 / hour / IP, body ≤ 1 KB; v1.7)
+
+The daily ping: the app says it runs, with its version and system, so core can count the apps in
+use each day and the versions they run. Nothing else: no Riot ID, no PUUID, nothing read from the
+League client.
+
+```json
+{ "app": "0.3.9", "os": "windows" }
+```
+
+→ `204`. `app` and `os` as in §2.2, else 422 `E_VALIDATION_ERROR`; any other field is ignored.
+
+Core notes: the device's `app` and `os` take these values (until v1.7 they stayed the
+registration's) and `last_seen_at` moves. Core keeps one row per device per day in
+`desktop_device_day` (device, day in Europe/Paris, version, system, first time seen that day;
+primary key device + day, append-only). The row is written by this ping, by a registration, and by
+every other authenticated request, through the same once-a-minute write as `last_seen_at`, so a game
+or a crash report also counts the device as seen that day. The first write of the day creates the
+row; this ping then sets its version and system, other requests leave them. Rows go with their
+device.
+
+Desktop behaviour: the app registers a few seconds after its first launch (§2.2), then checks
+about once an hour while it runs and sends the ping when the current UTC day has none that
+succeeded yet; it keeps that day locally. No connection, 429 or 5xx: tried again at the next
+check. 401: registers again, once, and sends it again. 404 or 405 (a core from before v1.7) and
+other 4xx: done for the day, logged once, never retried in a loop. Settings → Data has a switch,
+on by default; off, the app neither pings nor registers at launch, and crash reports and uploads
+behave as before.
 
 ## 3. Identity mapping (core)
 
