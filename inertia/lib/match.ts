@@ -412,3 +412,23 @@ export function detailOf(match: Match) {
     badges: Object.fromEntries(match.participants.map((p) => [p.puuid, earnedBadges(match, p)])),
   })
 }
+
+/**
+ * The player's PUUID in a drawn game. A profile's list shows every game under the profile's own
+ * PUUID, while a game another Riot key stored first comes back from `/api/matches` under that
+ * key's PUUIDs: the player is then their line of the list's game, by champion and side (one
+ * champion per side in every queue).
+ */
+export function ownPuuid(
+  detail: { players: { puuid: string; championId: number; teamId: number }[] } | null | undefined,
+  listed: Pick<Match, 'participants'>,
+  puuid: string
+): string {
+  if (!detail || detail.players.some((p) => p.puuid === puuid)) return puuid
+  const line = listed.participants.find((p) => p.puuid === puuid)
+  if (!line) return puuid
+  const same = detail.players.filter(
+    (p) => p.championId === line.championId && p.teamId === line.teamId
+  )
+  return same.length === 1 ? same[0].puuid : puuid
+}

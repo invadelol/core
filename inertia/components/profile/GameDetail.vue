@@ -12,7 +12,7 @@ import { Breakdown, BuildTab, Icon, Scoreboard, Timeline, useFormat } from '@inv
 import { hasEvents } from '@invadelol/ui/logic'
 import MatchChart from '../match/MatchChart.vue'
 import { afterPaint } from '../../lib/after_paint.js'
-import { detailOf } from '../../lib/match.js'
+import { detailOf, ownPuuid } from '../../lib/match.js'
 import { profilePath } from '../../lib/format.js'
 import type { Match } from '../../lib/types.js'
 
@@ -79,13 +79,20 @@ watch(tabs, (list) => {
   if (!list.some((s) => s.id === tab.value)) tab.value = 'scoreboard'
 })
 
+/**
+ * The player's PUUID in the drawn game. The list shows every game under the profile's own PUUID,
+ * but a game another Riot key stored first comes from \`/api/matches\` under that key's PUUIDs:
+ * the player is then their line of the list's game (same champion, same side).
+ */
+const own = computed(() => ownPuuid(detail.value, props.match, props.puuid))
 const selected = shallowRef(0)
 watch(
-  detail,
-  (d) => (selected.value = Math.max(0, d?.players.findIndex((p) => p.puuid === props.puuid) ?? 0)),
+  [detail, own],
+  ([d, puuid]) =>
+    (selected.value = Math.max(0, d?.players.findIndex((p) => p.puuid === puuid) ?? 0)),
   { immediate: true }
 )
-const me = computed(() => detail.value?.players.find((p) => p.puuid === props.puuid))
+const me = computed(() => detail.value?.players.find((p) => p.puuid === own.value))
 
 const { date } = useFormat()
 const meta = computed(() => {
@@ -166,7 +173,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
         </span>
       </div>
       <div class="iv-md-body">
-        <Scoreboard v-if="drawn === 'scoreboard'" :detail="detail" :puuid="puuid" />
+        <Scoreboard v-if="drawn === 'scoreboard'" :detail="detail" :puuid="own" />
         <Breakdown
           v-else-if="drawn === 'breakdown'"
           :detail="detail"
