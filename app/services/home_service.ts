@@ -368,6 +368,7 @@ export function laneRows(
   summary: Summary,
   names: Map<number, ChampionInfo>,
   minGames = LANE_MIN_GAMES,
+  /** At most this many lines (0: all). */
   limit = HOME_ROWS
 ): HomeLaneRow[] {
   const listed = new Set(summary.roles.map((r) => `${r.position}:${r.champion}`))
@@ -378,12 +379,23 @@ export function laneRows(
       .sort((a, b) => b.value - a.value)
       // One line per champion, in its best role.
       .filter((r, i, rows) => rows.findIndex((o) => o.id === r.id) === i)
-      .slice(0, limit)
+      .slice(0, limit || undefined)
       .flatMap((r) => {
         const champion = championOf(names, r.id, r.position)
         return champion ? [{ ...champion, value: r.value }] : []
       })
   )
+}
+
+/** Role order of a card that lists one champion per role. */
+const ROLE_ORDER = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY']
+
+/**
+ * The best line of each role, in role order: first blood involvement is highest for supports and
+ * junglers, so a plain top five is all supports and reads like a support-only list.
+ */
+export function bestPerRole(rows: HomeLaneRow[]): HomeLaneRow[] {
+  return ROLE_ORDER.flatMap((role) => rows.find((r) => r.position === role) ?? [])
 }
 
 /** The cells of the default bracket (every region). */
@@ -1111,7 +1123,9 @@ export class HomeService {
         ),
       ])
       const bullies = laneRows(laneFigures(gold), summary, names).filter((r) => r.value > 0)
-      const firsts = laneRows(laneFigures(firstBlood), summary, names)
+      const firsts = bestPerRole(
+        laneRows(laneFigures(firstBlood), summary, names, LANE_MIN_GAMES, 0)
+      )
       if (!bullies.length && !firsts.length) return null
       return { bullies, firstBlood: firsts }
     })
