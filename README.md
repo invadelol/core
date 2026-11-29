@@ -194,8 +194,10 @@ deletes what it wrote. Desktop data shows its provenance (`source`,
 Run `node ace migration:run` to create the tables (`desktop_device`,
 `desktop_device_account`, `riot_puuid_alias`, `desktop_match_upload`,
 `match_source`, `lp_change`, `player_observation`, `player_mastery`,
-`riot_rank_confirmed`, `desktop_crash_report`, and `riot_rank.source` /
-`riot_rank.device_id`). Each kind of
+`riot_rank_confirmed`, `desktop_crash_report`, `desktop_device_day`, and
+`riot_rank.source` / `riot_rank.device_id`). `desktop_device_day` keeps one row
+per device per day it was seen (the app's daily ping, §2.7 of the contract), the
+history of active apps and their versions. Each kind of
 desktop data has its own switch, off by default: `DESKTOP_UPLOADS_ENABLED` (the app's own games),
 `DESKTOP_OBSERVED_ENABLED` and `DESKTOP_PLAYERS_ENABLED` (player reports).
 
