@@ -14,7 +14,8 @@ const rawPuuid = () =>
     .trim()
     .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/)
 
-export const registerDeviceValidator = vine.compile(
+/** The app's version (`0.3.9`, `0.3.5-beta.1`) and system, as a registration and the daily ping send them. */
+const appAndOs = () =>
   vine.object({
     app: vine
       .string()
@@ -23,7 +24,11 @@ export const registerDeviceValidator = vine.compile(
       .regex(/^[0-9A-Za-z.+-]+$/),
     os: vine.enum(['macos', 'windows']),
   })
-)
+
+export const registerDeviceValidator = vine.compile(appAndOs())
+
+/** The daily ping (§2.7): the version and system only, nothing else. */
+export const seenValidator = vine.compile(appAndOs())
 
 export const linkValidator = vine.compile(
   vine.object({

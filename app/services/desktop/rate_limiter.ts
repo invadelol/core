@@ -73,6 +73,9 @@ export class FixedWindowLimiter {
 /** The per-hour limits of docs/desktop-sync.md §2 and §6.1. */
 export const DESKTOP_LIMITS = {
   register: { bucket: 'devices:ip', limit: 10 },
+  /** The daily ping (§2.7): one a day, retried at most hourly; an address may hold many computers. */
+  seenDevice: { bucket: 'seen:device', limit: 10 },
+  seenIp: { bucket: 'seen:ip', limit: 240 },
   link: { bucket: 'link:device', limit: 20 },
   resolveDevice: { bucket: 'resolve:device', limit: 30 },
   resolveIp: { bucket: 'resolve:ip', limit: 20 },

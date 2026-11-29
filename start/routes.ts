@@ -168,12 +168,13 @@ router
 
     router.get('/health', [HealthChecksController, 'handle'])
 
-    /** The desktop app's onboarding, match uploads, player snapshots and crash reports (docs/desktop-sync.md). */
+    /** The desktop app's onboarding, daily ping, match uploads, player snapshots and crash reports (docs/desktop-sync.md). */
     router
       .group(() => {
         router.get('/config', [DesktopController, 'config'])
         router.post('/devices', [DesktopController, 'register'])
         router.delete('/devices/me', [DesktopController, 'revoke']).use(middleware.desktopAuth())
+        router.post('/devices/me/seen', [DesktopController, 'seen']).use(middleware.desktopAuth())
         router.post('/link', [DesktopController, 'link']).use(middleware.desktopAuth())
         router.delete('/link/:puuid', [DesktopController, 'unlink']).use(middleware.desktopAuth())
         router
