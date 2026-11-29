@@ -60,6 +60,31 @@ const GAMES_DAYS = 30
 const CHAMPION_GAMES_DAYS = 14
 /** How long a champion's failed pro games read is not tried again. */
 const FAILED_MS = 5 * 60_000
+
+/*
+ * Reads of some games by match id. The ids alone pick the rows: no other condition (start time,
+ * queue, role) sits next to them, since ClickHouse 25.11 then left out a few rows of some games
+ * (its query condition cache with the `by_match` projection of `participants`). What the page
+ * does not use is skipped in code.
+ */
+/** Each listed game's length. */
+export const LISTED_LENGTHS_SQL = `SELECT match_id, any(duration_sec) FROM matches
+  WHERE match_id IN {ids:Array(String)}
+  GROUP BY match_id`
+/** Each listed game's players by role and side, for the lane opponent. */
+export const LISTED_SIDES_SQL = `SELECT match_id, team_position, team_id, champion_id, puuid, riot_id_game_name
+  FROM participants
+  WHERE match_id IN {ids:Array(String)}`
+/** The players of some games: who else played them. */
+export const GAME_PLAYERS_SQL = `SELECT match_id, team_id, champion_id, puuid FROM participants
+  WHERE match_id IN {ids:Array(String)}
+  LIMIT 1 BY match_id, puuid`
+/** One game's ten lines for a pro's page (the last column is the PUUID). */
+export const BOARD_SQL = `SELECT team_id, team_position, champion_id, riot_id_game_name, kills, deaths,
+         assists, item0, item1, item2, item3, item4, item5, win, gold_earned, puuid
+  FROM participants
+  WHERE match_id = {id:String}
+  LIMIT 1 BY puuid`
 /** How far back an account's profile icon is read from its games. */
 const ICON_DAYS = 365
 /**
@@ -722,11 +747,7 @@ export class ProService {
     if (!games.length) return []
     return served(
       this.#games.get(`matches:${games.map((g) => g.matchId).join(',')}`, async () => {
-        const since = Math.min(...games.map((g) => g.startMs))
-        const found = (await matchRepository.getByIds(
-          games.map((g) => g.matchId),
-          since
-        )) as Match[]
+        const found = (await matchRepository.getByIds(games.map((g) => g.matchId))) as Match[]
         const byId = new Map(found.map((m) => [m.matchId, m]))
         const out = games.flatMap((g) => {
           const match = byId.get(g.matchId)
@@ -1100,22 +1121,12 @@ export class ProService {
    */
   private async whoPlayed(games: ProGame[], self: Set<string>) {
     if (!games.length) return
-    const found = await rows(
-      `SELECT p.match_id, p.team_id, p.champion_id, p.puuid, toString(k.player_id)
-       FROM (
-         SELECT match_id, team_id, champion_id, puuid FROM participants
-         WHERE match_id IN {ids:Array(String)} AND queue_id = ${RANKED_SOLO}
-         LIMIT 1 BY match_id, puuid
-       ) AS p
-       INNER JOIN (
-         SELECT puuid, any(player_id) AS player_id FROM pro_puuids FINAL
-         WHERE puuid IN (
-           SELECT puuid FROM participants WHERE match_id IN {ids:Array(String)}
-         )
-         GROUP BY puuid
-       ) AS k USING (puuid)`,
-      { ids: games.map((g) => g.matchId) }
-    )
+    const players = await rows(GAME_PLAYERS_SQL, { ids: games.map((g) => g.matchId) })
+    const playerOf = await this.prosOf(players.map((r) => String(r[3])))
+    const found = players.flatMap(([m, team, champion, puuid]) => {
+      const player = playerOf.get(String(puuid))
+      return player ? [[m, team, champion, puuid, player]] : []
+    })
     const tags = await this.tags([...new Set(found.map((r) => String(r[4])))])
     const byMatch = new Map<
       string,
@@ -1150,22 +1161,9 @@ export class ProService {
   async board(matchId: string) {
     if (!/^[A-Z0-9]{2,5}_\d{5,14}$/.test(matchId)) return null
     return this.#boards.get(matchId, async () => {
-      const found = await rows(
-        `SELECT p.team_id, p.team_position, p.champion_id, p.riot_id_game_name, p.kills, p.deaths,
-                p.assists, p.item0, p.item1, p.item2, p.item3, p.item4, p.item5, p.win, p.gold_earned,
-                toString(k.player_id)
-         FROM (
-           SELECT * FROM participants
-           WHERE match_id = {id:String} AND queue_id = ${RANKED_SOLO}
-           LIMIT 1 BY puuid
-         ) AS p
-         LEFT JOIN (
-           SELECT puuid, any(player_id) AS player_id FROM pro_puuids FINAL
-           WHERE puuid IN (SELECT puuid FROM participants WHERE match_id = {id:String})
-           GROUP BY puuid
-         ) AS k USING (puuid)`,
-        { id: matchId }
-      )
+      const players = await rows(BOARD_SQL, { id: matchId })
+      const playerOf = await this.prosOf(players.map((r) => String(r[15])))
+      const found = players.map((r) => [...r.slice(0, 15), playerOf.get(String(r[15])) ?? ''])
       if (!found.length) return null
       const ids = found.map((r) => String(r[15])).filter((x) => x && !x.startsWith('00000000'))
       const tags = await this.tags([...new Set(ids)])
@@ -1222,6 +1220,18 @@ export class ProService {
     } catch {
       return null
     }
+  }
+
+  /** The pro player behind each of some PUUIDs (`pro_puuids`), by PUUID. */
+  private async prosOf(puuids: string[]) {
+    const ids = [...new Set(puuids.filter(Boolean))]
+    if (!ids.length) return new Map<string, string>()
+    const found = await rows(
+      `SELECT puuid, toString(any(player_id)) FROM pro_puuids FINAL
+       WHERE puuid IN {ids:Array(String)} GROUP BY puuid`,
+      { ids }
+    )
+    return new Map(found.map(([puuid, player]) => [String(puuid), String(player)]))
   }
 
   /** Tags of players by id. */
@@ -1320,25 +1330,14 @@ export class ProService {
     const listed = games.slice(0, opts.detail ?? games.length)
     if (listed.length) {
       const ids = listed.map((g) => g.matchId)
-      const since = Math.min(...listed.map((g) => g.startMs))
       const [lengths, sides] = await Promise.all([
-        rows(
-          `SELECT match_id, any(duration_sec) FROM matches
-           WHERE match_id IN {ids:Array(String)} AND game_start_ms >= {since:UInt64}
-           GROUP BY match_id`,
-          { ids, since }
-        ),
-        rows(
-          `SELECT match_id, team_position, team_id, champion_id, puuid, riot_id_game_name
-           FROM participants
-           WHERE match_id IN {ids:Array(String)} AND game_start_ms >= {since:UInt64}
-             AND team_position != ''`,
-          { ids, since }
-        ),
+        rows(LISTED_LENGTHS_SQL, { ids }),
+        rows(LISTED_SIDES_SQL, { ids }),
       ])
       const lengthOf = new Map(lengths.map(([id, sec]) => [String(id), Number(sec)]))
       const sidesOf = new Map<string, unknown[][]>()
       for (const row of sides) {
+        if (!row[1]) continue
         const key = `${row[0]}:${row[1]}`
         const list = sidesOf.get(key) ?? []
         list.push(row)

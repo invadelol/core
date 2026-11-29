@@ -87,20 +87,24 @@ export class LensRepository {
       INNER JOIN (
         SELECT match_id, participant_id, puuid
         FROM participants
-        WHERE match_id IN (${this.window(window)}) AND participant_id != 0
+        WHERE match_id IN (${this.window(window)})
         LIMIT 1 BY match_id, participant_id
       ) AS p ON p.match_id = t.match_id AND p.participant_id = t.participant_id
     `)
-    return result.map((row) => ({
-      matchId: asString(row[0]),
-      puuid: asString(row[1]),
-      participantId: number(row[2]),
-      minute: number(row[3]),
-      cs: number(row[4]),
-      gold: number(row[5]),
-      xp: number(row[6]),
-      deaths: number(row[7]),
-    }))
+    // The window's ids alone pick the participants (`windowReads`, match_repository.ts); a row
+    // without a participant id (some old games) names no frame.
+    return result
+      .filter((row) => number(row[2]) !== 0)
+      .map((row) => ({
+        matchId: asString(row[0]),
+        puuid: asString(row[1]),
+        participantId: number(row[2]),
+        minute: number(row[3]),
+        cs: number(row[4]),
+        gold: number(row[5]),
+        xp: number(row[6]),
+        deaths: number(row[7]),
+      }))
   }
 
   /** Kills and epic monsters of the window's games. Optional: older games have none. */

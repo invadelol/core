@@ -74,7 +74,8 @@ export class StatsRepository {
    */
   async getSummonerFriends(puuid: PlayerPuuids): Promise<SummonerFriend[]> {
     // A mate is their Riot ID: their games may be stored under another key's PUUID each, and
-    // the newest one names them.
+    // the newest one names them. The games' ids alone pick the rows (`windowReads` in
+    // match_repository.ts): who played on the player's side is counted, not filtered.
     const result = await rows(`
       WITH my_matches AS (
         SELECT match_id, team_id
@@ -83,19 +84,24 @@ export class StatsRepository {
         WHERE ${VISIBLE_QUEUES_SQL} AND ${notRemake(puuidsOf(puuid))}
       )
       SELECT
-        argMax(puuid, game_start_ms) as mate,
-        argMax(riot_id_game_name, game_start_ms) as gameName,
-        argMax(riot_id_tag_line, game_start_ms) as tagLine,
-        argMax(profile_icon_id, game_start_ms) as profileIconId,
-        argMax(summoner_level, game_start_ms) as level,
-        count() as games,
-        sum(win) as wins
-      FROM participants
-      WHERE match_id IN (SELECT match_id FROM my_matches)
-        AND (match_id, team_id) IN (SELECT match_id, team_id FROM my_matches)
-        AND ${notPlayerSql(puuid)}
-      GROUP BY if(riot_id_game_name = '', puuid,
-                  lowerUTF8(riot_id_game_name) || '#' || lowerUTF8(riot_id_tag_line))
+        argMaxIf(puuid, game_start_ms, mate) as matePuuid,
+        argMaxIf(riot_id_game_name, game_start_ms, mate) as gameName,
+        argMaxIf(riot_id_tag_line, game_start_ms, mate) as tagLine,
+        argMaxIf(profile_icon_id, game_start_ms, mate) as profileIconId,
+        argMaxIf(summoner_level, game_start_ms, mate) as level,
+        countIf(mate) as games,
+        sumIf(win, mate) as wins
+      FROM (
+        SELECT puuid, riot_id_game_name, riot_id_tag_line, profile_icon_id, summoner_level,
+               game_start_ms, win,
+               if(riot_id_game_name = '', puuid,
+                  lowerUTF8(riot_id_game_name) || '#' || lowerUTF8(riot_id_tag_line)) AS who,
+               (match_id, team_id) IN (SELECT match_id, team_id FROM my_matches)
+                 AND ${notPlayerSql(puuid)} AS mate
+        FROM participants
+        WHERE match_id IN (SELECT match_id FROM my_matches)
+      )
+      GROUP BY who
       HAVING games > 1
       ORDER BY games DESC
       LIMIT ${DEFAULT_FRIENDS_LIMIT}

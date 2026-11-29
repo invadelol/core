@@ -438,6 +438,29 @@ function integer(value: number | undefined, fallback: number) {
  * - Rows arrive positionally and are assembled in JS, which is far cheaper
  *   than a DB-side GROUP BY for these small result sets.
  */
+/**
+ * The two reads of a window of match ids: its games, and every participant of them.
+ *
+ * The match ids alone say which rows: no other condition sits beside them. On `participants`
+ * a start-time bound next to the ids (once added to skip partitions) made ClickHouse 25.11 leave
+ * out a few rows of some games (its query condition cache together with the `by_match`
+ * projection), so a game came back with nine players or without the player's own line. An `IN`
+ * set, never a join: ClickHouse builds the set first and reads only those games' rows (the
+ * `by_match` projection); joining against the window streams the whole table through the join.
+ */
+export function windowReads(matchWindow: string, participantColumns: string) {
+  return {
+    matches: `WITH match_window AS (${matchWindow})
+         SELECT ${matchPlan.select}
+         FROM matches
+         WHERE match_id IN (SELECT match_id FROM match_window)`,
+    participants: `WITH match_window AS (${matchWindow})
+         SELECT ${participantColumns}
+         FROM participants
+         WHERE match_id IN (SELECT match_id FROM match_window)`,
+  }
+}
+
 export class MatchRepository {
   /**
    * Returns the subset of matchIds that already exist in ClickHouse.
@@ -560,57 +583,30 @@ export class MatchRepository {
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${integer(filters.limit, DEFAULT_MATCH_COUNT)}
     `
-    // The same lower bound on both reads lets ClickHouse skip every older monthly partition.
-    return this.readWindow(matchWindow, 'summary', integer(filters.since, 0))
+    return this.readWindow(matchWindow, 'summary')
   }
 
   /**
-   * The games of a window of match ids (a subquery), with their participants, newest first.
-   * `since` (epoch ms), when the window has one, prunes both reads to the partitions it spans.
-   */
-  /**
    * Stored games by id, as the match list reads them (`summary`), newest first: a pro's recent
-   * games, opened like a profile's. `since` (epoch ms) lets both tables skip older partitions.
+   * games, opened like a profile's.
    */
-  async getByIds(matchIds: string[], since?: number) {
+  async getByIds(matchIds: string[]) {
     const ids = [...new Set(matchIds.filter(Boolean))].slice(0, 100)
     if (!ids.length) return []
     const list = ids.map((id) => `'${escapeClickhouseString(id)}'`).join(',')
-    const found = await this.readWindow(
-      `SELECT arrayJoin([${list}]) AS match_id`,
-      'summary',
-      since ? Math.max(0, Math.trunc(since) - 86_400_000) : undefined
-    )
+    const found = await this.readWindow(`SELECT arrayJoin([${list}]) AS match_id`, 'summary')
     return found.sort((a: any, b: any) => Number(b.gameStartMs) - Number(a.gameStartMs))
   }
 
-  private async readWindow(
-    matchWindow: string,
-    view: 'summary' | 'full' | undefined,
-    since?: number
-  ) {
-    const recent = since ? `AND game_start_ms >= ${since}` : ''
-    // An `IN` set, never a join: ClickHouse builds the set first and then
-    // prunes granules with the primary key and the match_id bloom filter.
-    // Joining `participants` against the window instead streams the entire
-    // table through the join.
+  /** The games of a window of match ids (a subquery), with their participants, newest first. */
+  private async readWindow(matchWindow: string, view: 'summary' | 'full' | undefined) {
     const participantPlan = view === 'summary' ? summaryParticipantPlan : fullParticipantPlan
     const matchIdAt = participantPlan.at('match_id')
+    const reads = windowReads(matchWindow, participantPlan.select)
 
     const [matches, participantRows] = await Promise.all([
-      readRows<any>(
-        `WITH match_window AS (${matchWindow})
-         SELECT ${matchPlan.select}
-         FROM matches
-         WHERE match_id IN (SELECT match_id FROM match_window) ${recent}`,
-        matchPlan
-      ),
-      rawRows(
-        `WITH match_window AS (${matchWindow})
-         SELECT ${participantPlan.select}
-         FROM participants
-         WHERE match_id IN (SELECT match_id FROM match_window) ${recent}`
-      ),
+      readRows<any>(reads.matches, matchPlan),
+      rawRows(reads.participants),
     ])
 
     if (!matches.length) return []
