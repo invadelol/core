@@ -2,6 +2,7 @@ import { DateTime, type DurationLike } from 'luxon'
 import { Exception } from '@adonisjs/core/exceptions'
 import cache from '@adonisjs/cache/services/main'
 import db from '@adonisjs/lucid/services/db'
+import logger from '@adonisjs/core/services/logger'
 import type { ModelObject } from '@adonisjs/lucid/types/model'
 
 import { resolvePlayer } from '#services/riot/player_resolver'
@@ -18,6 +19,7 @@ import SummonerHistory from '#models/summoner_history'
 import Rank from '#models/rank'
 import { QUEUE_IDS, type RiotQueueType, type RiotRole } from '#constants/riot'
 import playerIdentity from '#services/player_identity'
+import { rows } from '#services/ranked_games_service'
 import {
   SEARCH_CACHE_TTL,
   STORED_PROFILE_CACHE_TTL,
@@ -288,9 +290,63 @@ class SummonerService {
       }
     }
 
+    const current: Record<string, unknown>[] = Array.from(currentMap.values()).map((rank) =>
+      describe(rank, true)
+    )
+    // The crawlers read the ladders all day under their own keys' PUUIDs: a rank they saw after
+    // the profile's last one is the current one (a pro's page and the ladders show it too).
+    for (const seen of await this.ladderRanks(puuid)) {
+      const at = current.findIndex((r) => r.queueType === seen.queueType)
+      const known = at >= 0 ? Date.parse(String(current[at].observedAt ?? '')) || 0 : 0
+      if (Date.parse(seen.observedAt) <= known) continue
+      if (at >= 0) current[at] = seen
+      else current.push(seen)
+    }
+
     return {
-      current: Array.from(currentMap.values()).map((rank) => describe(rank, true)),
+      current,
       history: history.map((rank) => describe(rank, false)),
+    }
+  }
+
+  /**
+   * The player's Solo/Duo and Flex ranks as the crawlers last read them on the ladders
+   * (`league_entries`, under the crawler keys' PUUIDs of the player). None without ClickHouse.
+   */
+  private async ladderRanks(puuid: string) {
+    try {
+      const player = await Summoner.find(puuid)
+      if (!player) return []
+      const all = await playerIdentity.puuidsOf(puuid)
+      const aliases = all.filter((p) => p !== puuid)
+      if (!aliases.length) return []
+      const found = await rows(
+        `SELECT queue, tier, division, league_points, wins, losses, toUnixTimestamp(seen_at)
+         FROM league_entries FINAL
+         WHERE platform = {platform:String} AND queue IN {queues:Array(String)}
+           AND puuid IN {puuids:Array(String)}
+         ORDER BY seen_at DESC
+         LIMIT 1 BY queue`,
+        { platform: player.platform, queues: [...RANKED_QUEUE_TYPES], puuids: aliases }
+      )
+      return found.map(([queue, tier, division, lp, wins, losses, seenAt]) => {
+        const observedAt = new Date(Number(seenAt) * 1000).toISOString()
+        return {
+          puuid,
+          queueType: String(queue),
+          tier: String(tier),
+          division: String(division) || null,
+          leaguePoints: Number(lp),
+          wins: Number(wins),
+          losses: Number(losses),
+          fetchedAt: observedAt,
+          source: 'riot',
+          observedAt,
+        }
+      })
+    } catch (error) {
+      logger.warn({ err: error, puuid }, 'ladder ranks unavailable')
+      return []
     }
   }
 
