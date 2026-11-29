@@ -79,7 +79,7 @@ export const LISTED_SIDES_SQL = `SELECT match_id, team_position, team_id, champi
 export const GAME_PLAYERS_SQL = `SELECT match_id, team_id, champion_id, puuid FROM participants
   WHERE match_id IN {ids:Array(String)}
   LIMIT 1 BY match_id, puuid`
-/** One game's ten lines for a pro's page (the last column is the PUUID). */
+/** One game's ten lines for a pro's page (the last column is the PUUID): one game, by its id. */
 export const BOARD_SQL = `SELECT team_id, team_position, champion_id, riot_id_game_name, kills, deaths,
          assists, item0, item1, item2, item3, item4, item5, win, gold_earned, puuid
   FROM participants

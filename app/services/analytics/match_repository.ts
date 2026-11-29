@@ -439,14 +439,14 @@ function integer(value: number | undefined, fallback: number) {
  *   than a DB-side GROUP BY for these small result sets.
  */
 /**
- * The two reads of a window of match ids: its games, and every participant of them.
+ * The reads of a window of match ids (a subquery): its games, and every participant of them.
  *
- * The match ids alone say which rows: no other condition sits beside them. On `participants`
- * a start-time bound next to the ids (once added to skip partitions) made ClickHouse 25.11 leave
- * out a few rows of some games (its query condition cache together with the `by_match`
- * projection), so a game came back with nine players or without the player's own line. An `IN`
- * set, never a join: ClickHouse builds the set first and reads only those games' rows (the
- * `by_match` projection); joining against the window streams the whole table through the join.
+ * The ids alone pick the rows: no start time or other condition sits beside them. Even so,
+ * ClickHouse 25.11 leaves out a few rows of some games when it reads many games' participants
+ * at once through the `by_match` projection (about one game in two hundred came back with nine
+ * players or without the player's own line), while a read of one game by its id comes back
+ * whole. So `readWindow` reads the window at once, then reads again, one game at a time, any
+ * game of ten players (`TEN_PLAYER_MAPS`) that came back short.
  */
 export function windowReads(matchWindow: string, participantColumns: string) {
   return {
@@ -459,6 +459,29 @@ export function windowReads(matchWindow: string, participantColumns: string) {
          FROM participants
          WHERE match_id IN (SELECT match_id FROM match_window)`,
   }
+}
+
+/** The participants of some games, read one game at a time (each by its id alone). */
+export function gamesOneByOneSql(matchIds: string[], participantColumns: string) {
+  return matchIds
+    .map(
+      (id) =>
+        `SELECT ${participantColumns} FROM participants WHERE match_id = '${escapeClickhouseString(id)}'`
+    )
+    .join('\nUNION ALL\n')
+}
+
+/** Maps where every game has ten players: Summoner's Rift and the Howling Abyss. */
+const TEN_PLAYER_MAPS = new Set([11, 12])
+
+/** The games a read came back short of: ten-player games with fewer than ten lines. */
+export function shortGames(
+  matches: { matchId: unknown; mapId: unknown }[],
+  linesOf: (matchId: string) => number
+) {
+  return matches
+    .filter((m) => TEN_PLAYER_MAPS.has(Number(m.mapId)) && linesOf(asString(m.matchId)) < 10)
+    .map((m) => asString(m.matchId))
 }
 
 export class MatchRepository {
@@ -602,6 +625,7 @@ export class MatchRepository {
   private async readWindow(matchWindow: string, view: 'summary' | 'full' | undefined) {
     const participantPlan = view === 'summary' ? summaryParticipantPlan : fullParticipantPlan
     const matchIdAt = participantPlan.at('match_id')
+    const puuidAt = participantPlan.at('puuid')
     const reads = windowReads(matchWindow, participantPlan.select)
 
     const [matches, participantRows] = await Promise.all([
@@ -611,15 +635,29 @@ export class MatchRepository {
 
     if (!matches.length) return []
 
-    const byMatchId = new Map<string, any>()
-    for (const match of matches) {
-      match.participants = []
-      byMatchId.set(asString(match.matchId), match)
+    const rowsOf = new Map<string, unknown[][]>()
+    for (const row of participantRows) {
+      const id = asString(row[matchIdAt])
+      const list = rowsOf.get(id) ?? []
+      list.push(row)
+      rowsOf.set(id, list)
+    }
+    // Games the set read came back short of are read again one by one (`windowReads`).
+    const short = shortGames(matches, (id) => rowsOf.get(id)?.length ?? 0)
+    if (short.length) {
+      const again = await rawRows(gamesOneByOneSql(short, participantPlan.select))
+      for (const id of short) rowsOf.set(id, [])
+      for (const row of again) {
+        const list = rowsOf.get(asString(row[matchIdAt]))!
+        if (!list.some((r) => r[puuidAt] === row[puuidAt])) list.push(row)
+      }
+      logger.debug({ games: short.length }, 'short games read again one by one')
     }
 
-    for (const row of participantRows) {
-      const match = byMatchId.get(asString(row[matchIdAt]))
-      if (match) match.participants.push(participantPlan.read(row))
+    const byMatchId = new Map<string, any>()
+    for (const match of matches) {
+      match.participants = (rowsOf.get(asString(match.matchId)) ?? []).map(participantPlan.read)
+      byMatchId.set(asString(match.matchId), match)
     }
 
     // The reads come back unordered, so newest-first is imposed here.
