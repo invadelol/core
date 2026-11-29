@@ -73,8 +73,8 @@ export class StatsRepository {
    * it keeps only players who were on the same side of those games.
    */
   async getSummonerFriends(puuid: PlayerPuuids): Promise<SummonerFriend[]> {
-    // A mate is their Riot ID: their games may be stored under another key's PUUID each, and
-    // the newest one names them. The games' ids alone pick the rows (`windowReads` in
+    // Per PUUID of each mate (a rename keeps one), then merged across Riot keys by the newest
+    // Riot ID (`mergeMates`). The games' ids alone pick the rows (`windowReads` in
     // match_repository.ts): who played on the player's side is counted, not filtered.
     const result = await rows(`
       WITH my_matches AS (
@@ -84,38 +84,40 @@ export class StatsRepository {
         WHERE ${VISIBLE_QUEUES_SQL} AND ${notRemake(puuidsOf(puuid))}
       )
       SELECT
-        argMaxIf(puuid, game_start_ms, mate) as matePuuid,
+        puuid,
         argMaxIf(riot_id_game_name, game_start_ms, mate) as gameName,
         argMaxIf(riot_id_tag_line, game_start_ms, mate) as tagLine,
         argMaxIf(profile_icon_id, game_start_ms, mate) as profileIconId,
         argMaxIf(summoner_level, game_start_ms, mate) as level,
         countIf(mate) as games,
-        sumIf(win, mate) as wins
+        sumIf(win, mate) as wins,
+        maxIf(game_start_ms, mate) as lastMs
       FROM (
         SELECT puuid, riot_id_game_name, riot_id_tag_line, profile_icon_id, summoner_level,
                game_start_ms, win,
-               if(riot_id_game_name = '', puuid,
-                  lowerUTF8(riot_id_game_name) || '#' || lowerUTF8(riot_id_tag_line)) AS who,
                (match_id, team_id) IN (SELECT match_id, team_id FROM my_matches)
-                 AND ${notPlayerSql(puuid)} AS mate
+                 AND ${notPlayerSql(puuid)} AND puuid != 'BOT' AS mate
         FROM participants
         WHERE match_id IN (SELECT match_id FROM my_matches)
       )
-      GROUP BY who
-      HAVING games > 1
+      GROUP BY puuid
+      HAVING games > 0
       ORDER BY games DESC
-      LIMIT ${DEFAULT_FRIENDS_LIMIT}
+      LIMIT ${DEFAULT_FRIENDS_LIMIT * 10}
     `)
 
-    return result.map((row) => ({
-      puuid: asString(row[0]),
-      gameName: asString(row[1]),
-      tagLine: asString(row[2]),
-      profileIconId: number(row[3]),
-      level: number(row[4]),
-      games: number(row[5]),
-      wins: number(row[6]),
-    }))
+    return mergeMates(
+      result.map((row) => ({
+        puuid: asString(row[0]),
+        gameName: asString(row[1]),
+        tagLine: asString(row[2]),
+        profileIconId: number(row[3]),
+        level: number(row[4]),
+        games: number(row[5]),
+        wins: number(row[6]),
+        lastMs: number(row[7]),
+      }))
+    )
   }
 
   /**
@@ -431,6 +433,37 @@ export class StatsRepository {
       duration: number(row[12]),
     }))
   }
+}
+
+/**
+ * Mates of the player, one line each: a mate's games under several Riot keys' PUUIDs merge when
+ * those PUUIDs' newest Riot IDs are the same, named by the newest; mates met once are left out.
+ */
+export function mergeMates(
+  lines: Array<SummonerFriend & { lastMs: number }>,
+  limit = DEFAULT_FRIENDS_LIMIT
+): SummonerFriend[] {
+  const byName = new Map<string, SummonerFriend & { lastMs: number }>()
+  for (const line of lines) {
+    const key = line.gameName ? `${line.gameName}#${line.tagLine}`.toLowerCase() : line.puuid
+    const held = byName.get(key)
+    if (!held) {
+      byName.set(key, { ...line })
+      continue
+    }
+    const newer = line.lastMs > held.lastMs ? line : held
+    byName.set(key, {
+      ...newer,
+      games: held.games + line.games,
+      wins: held.wins + line.wins,
+      lastMs: Math.max(held.lastMs, line.lastMs),
+    })
+  }
+  return [...byName.values()]
+    .filter((m) => m.games > 1)
+    .sort((a, b) => b.games - a.games)
+    .slice(0, limit)
+    .map(({ lastMs: _, ...m }) => m)
 }
 
 export default new StatsRepository()
