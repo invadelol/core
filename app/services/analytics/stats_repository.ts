@@ -9,6 +9,7 @@ import type {
 import { DEFAULT_STATS_COUNT, DEFAULT_FRIENDS_LIMIT, TOP_CHAMPIONS_COUNT } from '#config/constants'
 import { VISIBLE_QUEUES_SQL } from '#constants/riot'
 import { notRemake } from './remakes.js'
+import { isPlayerSql, notPlayerSql, puuidsOf, type PlayerPuuids } from './players_sql.js'
 
 /** Positional rows: see `columns.ts` for why these queries avoid key names. */
 async function rows(query: string): Promise<unknown[][]> {
@@ -45,15 +46,15 @@ export class StatsRepository {
   /**
    * Get daily activity (games played per day)
    */
-  async getSummonerActivity(puuid: string): Promise<SummonerActivity[]> {
+  async getSummonerActivity(puuid: PlayerPuuids): Promise<SummonerActivity[]> {
     const result = await rows(`
       SELECT
         toDate(fromUnixTimestamp64Milli(game_start_ms)) as day,
         count() as games,
         sum(win) as wins
       FROM participants
-      PREWHERE puuid = '${escapeClickhouseString(puuid)}'
-      WHERE ${VISIBLE_QUEUES_SQL} AND ${notRemake(puuid)}
+      PREWHERE ${isPlayerSql(puuid)}
+      WHERE ${VISIBLE_QUEUES_SQL} AND ${notRemake(puuidsOf(puuid))}
       GROUP BY day
       ORDER BY day ASC
     `)
@@ -71,17 +72,18 @@ export class StatsRepository {
    * `match_id IN (...)` is what prunes the read; the tuple test that follows
    * it keeps only players who were on the same side of those games.
    */
-  async getSummonerFriends(puuid: string): Promise<SummonerFriend[]> {
-    const escapedPuuid = escapeClickhouseString(puuid)
+  async getSummonerFriends(puuid: PlayerPuuids): Promise<SummonerFriend[]> {
+    // A mate is their Riot ID: their games may be stored under another key's PUUID each, and
+    // the newest one names them.
     const result = await rows(`
       WITH my_matches AS (
         SELECT match_id, team_id
         FROM participants
-        PREWHERE puuid = '${escapedPuuid}'
-        WHERE ${VISIBLE_QUEUES_SQL} AND ${notRemake(puuid)}
+        PREWHERE ${isPlayerSql(puuid)}
+        WHERE ${VISIBLE_QUEUES_SQL} AND ${notRemake(puuidsOf(puuid))}
       )
       SELECT
-        puuid,
+        argMax(puuid, game_start_ms) as mate,
         argMax(riot_id_game_name, game_start_ms) as gameName,
         argMax(riot_id_tag_line, game_start_ms) as tagLine,
         argMax(profile_icon_id, game_start_ms) as profileIconId,
@@ -91,8 +93,9 @@ export class StatsRepository {
       FROM participants
       WHERE match_id IN (SELECT match_id FROM my_matches)
         AND (match_id, team_id) IN (SELECT match_id, team_id FROM my_matches)
-        AND puuid != '${escapedPuuid}'
-      GROUP BY puuid
+        AND ${notPlayerSql(puuid)}
+      GROUP BY if(riot_id_game_name = '', puuid,
+                  lowerUTF8(riot_id_game_name) || '#' || lowerUTF8(riot_id_tag_line))
       HAVING games > 1
       ORDER BY games DESC
       LIMIT ${DEFAULT_FRIENDS_LIMIT}
@@ -113,7 +116,7 @@ export class StatsRepository {
    * Get global stats and top champions
    */
   async getSummonerStats(
-    puuid: string,
+    puuid: PlayerPuuids,
     filters: {
       queueIds?: number[] | readonly number[]
       count: number
@@ -124,13 +127,12 @@ export class StatsRepository {
       role?: string
     }
   ): Promise<SummonerStats> {
-    const escapedPuuid = escapeClickhouseString(puuid)
     const count = integer(filters.count, DEFAULT_STATS_COUNT)
     const offset = Math.max(0, Math.trunc(Number(filters.offset)) || 0)
 
     // Brawl and League Classic never count (EXCLUDED_QUEUE_IDS).
     // Remakes are no result: left out before the window, so N games are N played.
-    const whereClauses: string[] = [VISIBLE_QUEUES_SQL, notRemake(puuid)]
+    const whereClauses: string[] = [VISIBLE_QUEUES_SQL, notRemake(puuidsOf(puuid))]
     if (filters.queueIds?.length) {
       whereClauses.push(`queue_id IN (${filters.queueIds.map(Number).join(',')})`)
     }
@@ -147,7 +149,7 @@ export class StatsRepository {
     const filteredMatches = `
       SELECT match_id, champion_id, win, kills, deaths, assists
       FROM participants
-      PREWHERE puuid = '${escapedPuuid}'
+      PREWHERE ${isPlayerSql(puuid)}
       WHERE 1=1 ${whereSql}
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${count} OFFSET ${offset}
@@ -155,7 +157,8 @@ export class StatsRepository {
 
     // One pass over the window's games: each team's totals, with the
     // player's own figures picked out of the team they played on.
-    const mine = (column: string) => `sumIf(${column}, puuid = '${escapedPuuid}')`
+    const me = isPlayerSql(puuid)
+    const mine = (column: string) => `sumIf(${column}, ${me})`
     const query = `
       WITH filtered_matches AS (${filteredMatches}),
       teams AS (
@@ -175,7 +178,7 @@ export class StatsRepository {
         FROM participants
         WHERE match_id IN (SELECT match_id FROM filtered_matches)
         GROUP BY match_id, team_id
-        HAVING countIf(puuid = '${escapedPuuid}') > 0
+        HAVING countIf(${me}) > 0
       ),
       durations AS (
         SELECT match_id, duration_sec
@@ -302,7 +305,7 @@ export class StatsRepository {
    * wins) and per position. What a multi search shows of each player, in one read.
    */
   async getSeasonPool(
-    puuid: string,
+    puuid: PlayerPuuids,
     filters: { sinceMs: number; queueIds: readonly number[] }
   ): Promise<{
     champions: Array<{
@@ -318,9 +321,9 @@ export class StatsRepository {
     const mine = `
       SELECT champion_id, team_position, win, kills, deaths, assists
       FROM participants
-      PREWHERE puuid = '${escapeClickhouseString(puuid)}'
+      PREWHERE ${isPlayerSql(puuid)}
       WHERE ${VISIBLE_QUEUES_SQL}
-        AND ${notRemake(puuid)}
+        AND ${notRemake(puuidsOf(puuid))}
         AND game_start_ms >= ${Math.trunc(filters.sinceMs)}
         AND queue_id IN (${filters.queueIds.map(Number).join(',')})
     `
@@ -360,12 +363,11 @@ export class StatsRepository {
    * Get per-champion statistics
    */
   async getSummonerChampionStats(
-    puuid: string,
+    puuid: PlayerPuuids,
     count: number = DEFAULT_STATS_COUNT,
     filters: { queueIds?: readonly number[]; role?: string } = {}
   ): Promise<SummonerChampionStats[]> {
-    const escapedPuuid = escapeClickhouseString(puuid)
-    const conditions = [VISIBLE_QUEUES_SQL, notRemake(puuid)]
+    const conditions = [VISIBLE_QUEUES_SQL, notRemake(puuidsOf(puuid))]
     if (filters.queueIds?.length)
       conditions.push(`queue_id IN (${filters.queueIds.map(Number).join(',')})`)
     if (filters.role && filters.role !== 'all')
@@ -377,7 +379,7 @@ export class StatsRepository {
         SELECT match_id, champion_id, win, kills, deaths, assists,
                total_cs, gold_earned, dmg_to_champ
         FROM participants
-        PREWHERE puuid = '${escapedPuuid}'
+        PREWHERE ${isPlayerSql(puuid)}
         WHERE ${conditions.join(' AND ')}
         ORDER BY game_start_ms DESC, match_id DESC
         LIMIT ${integer(count, DEFAULT_STATS_COUNT)}

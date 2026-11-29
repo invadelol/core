@@ -4,6 +4,7 @@ import { asString, escapeClickhouseString } from '#utils/clickhouse'
 import { plan, type ColumnPlan } from '#services/analytics/columns'
 import { DEFAULT_MATCH_COUNT, DEFAULT_OFFSET } from '#config/constants'
 import { VISIBLE_QUEUES_SQL, isExcludedQueue } from '#constants/riot'
+import { asCanonical, isPlayerSql, type PlayerPuuids } from './players_sql.js'
 
 /* ── Column plans ───────────────────────────────────────────────
    The SELECT clause and the row reader come from one list, so a column can
@@ -469,7 +470,7 @@ export class MatchRepository {
    * cheap ordered read over one player's slice of the primary index.
    */
   async getByPuuid(
-    puuid: string,
+    puuid: PlayerPuuids,
     filters: {
       view?: 'summary' | 'full'
       queueIds?: number[] | readonly number[]
@@ -483,7 +484,6 @@ export class MatchRepository {
   ) {
     const count = integer(filters.count, DEFAULT_MATCH_COUNT)
     const offset = integer(filters.offset, DEFAULT_OFFSET)
-    const escapedPuuid = escapeClickhouseString(puuid)
 
     // Brawl and League Classic are never listed (EXCLUDED_QUEUE_IDS).
     const whereClauses: string[] = [VISIBLE_QUEUES_SQL]
@@ -506,13 +506,14 @@ export class MatchRepository {
     const matchWindow = `
       SELECT match_id
       FROM participants
-      PREWHERE puuid = '${escapedPuuid}'
+      PREWHERE ${isPlayerSql(puuid)}
       WHERE 1=1 ${whereSql}
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${count} OFFSET ${offset}
     `
 
-    return this.readWindow(matchWindow, filters.view)
+    // A game another key stored first shows the player under their own PUUID.
+    return asCanonical(await this.readWindow(matchWindow, filters.view), puuid)
   }
 
   /**
@@ -520,8 +521,8 @@ export class MatchRepository {
    * (the friends page's games together). Custom games are left out, as in the friends report.
    */
   async getTogether(
-    puuid: string,
-    matePuuid: string,
+    puuid: PlayerPuuids,
+    matePuuid: PlayerPuuids,
     filters: { count?: number; offset?: number } = {}
   ) {
     const count = integer(filters.count, DEFAULT_MATCH_COUNT)
@@ -529,17 +530,17 @@ export class MatchRepository {
     const matchWindow = `
       SELECT match_id
       FROM participants
-      PREWHERE puuid = '${escapeClickhouseString(puuid)}'
+      PREWHERE ${isPlayerSql(puuid)}
       WHERE queue_id != 0 AND ${VISIBLE_QUEUES_SQL}
         AND (match_id, team_id) IN (
           SELECT match_id, team_id
           FROM participants
-          PREWHERE puuid = '${escapeClickhouseString(matePuuid)}'
+          PREWHERE ${isPlayerSql(matePuuid)}
         )
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${count} OFFSET ${offset}
     `
-    return this.readWindow(matchWindow, 'summary')
+    return asCanonical(asCanonical(await this.readWindow(matchWindow, 'summary'), puuid), matePuuid)
   }
 
   /**
@@ -638,12 +639,12 @@ export class MatchRepository {
    * app's onboarding needs no scoreboards, and reading them fetched every
    * other participant of every game by match id, ten rows for each one used.
    */
-  async getOwnRecent(puuid: string, count: number) {
+  async getOwnRecent(puuid: PlayerPuuids, count: number) {
     const rows = await rawRows(`
       WITH mine AS (
         SELECT match_id, champion_id, win, kills, deaths, assists
         FROM participants
-        PREWHERE puuid = '${escapeClickhouseString(puuid)}'
+        PREWHERE ${isPlayerSql(puuid)}
         WHERE ${VISIBLE_QUEUES_SQL}
         ORDER BY game_start_ms DESC, match_id DESC
         LIMIT ${integer(count, DEFAULT_MATCH_COUNT)}
@@ -795,6 +796,10 @@ export class MatchRepository {
    * a join here streams every participant row we have ever ingested.
    */
   async getRecentParticipants(
+    /**
+     * The site key's PUUID only: the players met are stored as profiles by their PUUID, and a
+     * game another key stored carries that key's PUUIDs, which the site key cannot use.
+     */
     puuid: string,
     limit: number = DEFAULT_MATCH_COUNT
   ): Promise<
@@ -806,12 +811,11 @@ export class MatchRepository {
       summonerLevel: number
     }>
   > {
-    const escapedPuuid = escapeClickhouseString(puuid)
     const rows = await rawRows(`
       WITH my_matches AS (
         SELECT match_id
         FROM participants
-        PREWHERE puuid = '${escapedPuuid}'
+        PREWHERE ${isPlayerSql(puuid)}
         ORDER BY game_start_ms DESC, match_id DESC
         LIMIT ${integer(limit, DEFAULT_MATCH_COUNT)}
       )

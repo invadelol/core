@@ -17,6 +17,7 @@ import Summoner from '#models/summoner'
 import SummonerHistory from '#models/summoner_history'
 import Rank from '#models/rank'
 import { QUEUE_IDS, type RiotQueueType, type RiotRole } from '#constants/riot'
+import playerIdentity from '#services/player_identity'
 import {
   SEARCH_CACHE_TTL,
   STORED_PROFILE_CACHE_TTL,
@@ -239,12 +240,17 @@ class SummonerService {
     return player
   }
 
+  /*
+   * A profile's games are read under every Riot key's PUUID of the player (`player_identity.ts`):
+   * a game a crawler stored first carries the crawler key's PUUID, never the site's.
+   */
+
   async getActivity(puuid: string) {
-    return statsRepository.getSummonerActivity(puuid)
+    return statsRepository.getSummonerActivity(await playerIdentity.puuidsOf(puuid))
   }
 
   async getFriends(puuid: string) {
-    return statsRepository.getSummonerFriends(puuid)
+    return statsRepository.getSummonerFriends(await playerIdentity.puuidsOf(puuid))
   }
 
   /**
@@ -322,7 +328,7 @@ class SummonerService {
   ) {
     const queueIds = filters.type && filters.type !== 'all' ? QUEUE_IDS[filters.type] || [] : []
 
-    return statsRepository.getSummonerStats(puuid, {
+    return statsRepository.getSummonerStats(await playerIdentity.puuidsOf(puuid), {
       queueIds,
       count: filters.count ?? DEFAULT_STATS_COUNT,
       offset: filters.offset ?? DEFAULT_OFFSET,
@@ -336,7 +342,8 @@ class SummonerService {
     count?: number,
     filters: { type?: RiotQueueType; role?: RiotRole } = {}
   ) {
-    return statsRepository.getSummonerChampionStats(puuid, count ?? DEFAULT_STATS_COUNT, {
+    const who = await playerIdentity.puuidsOf(puuid)
+    return statsRepository.getSummonerChampionStats(who, count ?? DEFAULT_STATS_COUNT, {
       queueIds: filters.type && filters.type !== 'all' ? QUEUE_IDS[filters.type] : undefined,
       role: filters.role,
     })
@@ -347,13 +354,14 @@ class SummonerService {
    * ranked and normal Rift games otherwise (`queue` says which). Stored games only.
    */
   async getSeasonPool(puuid: string) {
-    const solo = await statsRepository.getSeasonPool(puuid, {
+    const who = await playerIdentity.puuidsOf(puuid)
+    const solo = await statsRepository.getSeasonPool(who, {
       sinceMs: SEASON_START_MS,
       queueIds: QUEUE_IDS.ranked,
     })
     const total = (pool: typeof solo) => pool.champions.reduce((n, c) => n + c.games, 0)
     if (total(solo) >= SEASON_SOLO_ENOUGH) return { queue: 'solo' as const, ...solo }
-    const rift = await statsRepository.getSeasonPool(puuid, {
+    const rift = await statsRepository.getSeasonPool(who, {
       sinceMs: SEASON_START_MS,
       queueIds: [...QUEUE_IDS.ranked, ...QUEUE_IDS.flex, ...QUEUE_IDS.normal],
     })
@@ -376,7 +384,7 @@ class SummonerService {
   ) {
     const queueIds = filters.type && filters.type !== 'all' ? QUEUE_IDS[filters.type] || [] : []
 
-    const matches = await matchRepository.getByPuuid(puuid, {
+    const matches = await matchRepository.getByPuuid(await playerIdentity.puuidsOf(puuid), {
       queueIds,
       view: filters.view,
       count: filters.count ?? DEFAULT_MATCH_COUNT,
