@@ -159,6 +159,11 @@ export interface ProGame {
   account: string
   /** The PUUID it was stored under (never sent to a page: `publicGame` drops it). */
   puuid?: string
+  /**
+   * The account's Riot ID now (its newest stored game's), for links: after a rename, an older
+   * game's own Riot ID (`account`) may be nobody's, or someone else's.
+   */
+  current?: string
   platform: string
   startMs: number
   champion: number
@@ -708,6 +713,9 @@ export class ProService {
             detail: 20,
           })
         : []
+      // Each game links to its account under the Riot ID it carries now.
+      const current = await this.currentRiotIds([...new Set(games.map((g) => g.puuid ?? ''))])
+      for (const g of games) g.current = current.get(g.puuid ?? '') ?? g.account
       // Several players (a team): each game says whose it was.
       if (playerIds.length > 1 && games.length) {
         const playerOfPuuid = new Map(found.map((f) => [f.puuid, f.player_id]))
@@ -1231,6 +1239,24 @@ export class ProService {
     } catch {
       return null
     }
+  }
+
+  /** Each PUUID's newest stored Riot ID (`name#tag`); none on a failure. */
+  private async currentRiotIds(puuids: string[]) {
+    const ids = puuids.filter(Boolean)
+    if (!ids.length) return new Map<string, string>()
+    const found = await rows(
+      `SELECT puuid, argMax((riot_id_game_name, riot_id_tag_line), game_start_ms)
+       FROM participants WHERE puuid IN {ids:Array(String)} AND riot_id_game_name != ''
+       GROUP BY puuid`,
+      { ids }
+    ).catch(() => [])
+    return new Map(
+      found.map(([puuid, id]) => {
+        const [name, tag] = (id as unknown[]).map(String)
+        return [String(puuid), `${name}#${tag}`]
+      })
+    )
   }
 
   /** The pro player behind each of some PUUIDs (`pro_puuids`), by PUUID. */

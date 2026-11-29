@@ -39,6 +39,8 @@ interface Member {
 interface Game {
   matchId: string
   account: string
+  /** The account's Riot ID now (`name#tag`), for links. */
+  current?: string
   startMs: number
   champion: number
   win: boolean
@@ -136,10 +138,10 @@ const day = (ms: number) =>
   new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 const gamePath = (g: Game) => {
-  const at = g.account.lastIndexOf('#')
-  return at > 0
-    ? `${profilePath(g.account.slice(0, at), g.account.slice(at + 1))}/match/${g.matchId}`
-    : null
+  // The account's Riot ID now: an older game's own one may be nobody's after a rename.
+  const id = g.current || g.account
+  const at = id.lastIndexOf('#')
+  return at > 0 ? `${profilePath(id.slice(0, at), id.slice(at + 1))}/match/${g.matchId}` : null
 }
 const website = computed(() => props.team.socials.website ?? null)
 const site = computed(() =>

@@ -31,7 +31,12 @@ type Team = MatchDetail['teams'][number]
  * Builds and Timeline (the shared views). The game is
  * read from `/api/matches/:id` after the page opens; a game that just ended is waited for.
  */
-const props = defineProps<{ summoner: string; matchId: string }>()
+const props = defineProps<{
+  summoner: string
+  matchId: string
+  /** The PUUIDs of the player the address names, for a game under an older Riot ID. */
+  own?: string[]
+}>()
 
 const slug = computed(() => decodeSlug(props.summoner))
 const parsed = computed(() => parseSlug(props.summoner))
@@ -43,7 +48,10 @@ const error = ref<string | null>(null)
 
 const ownerPuuid = computed(
   () =>
-    match.value?.participants.find((p) => `${p.gameName}-${p.tagLine}` === slug.value)?.puuid ?? ''
+    (
+      match.value?.participants.find((p) => `${p.gameName}-${p.tagLine}` === slug.value) ??
+      match.value?.participants.find((p) => props.own?.includes(p.puuid))
+    )?.puuid ?? ''
 )
 const selected = ref(0)
 const me = computed(() => detail.value?.players.find((p) => p.puuid === ownerPuuid.value))
@@ -229,8 +237,7 @@ const STATS = computed(() => {
 
 /** The shared views keep the score on 0–10; the dial reads 0–100. */
 const score100 = (p: Player) => (p.score === null ? null : Math.round(p.score * 10))
-const placeWord = (rank: number) =>
-  rank ? ordinal(rank) : ''
+const placeWord = (rank: number) => (rank ? ordinal(rank) : '')
 const best = computed(() => detail.value?.players.find((p) => p.rank === 1) ?? null)
 const teamDamage = (p: Player) => sideOf(p.teamId).reduce((s, o) => s + o.damage, 0)
 const maxDamage = computed(() =>
@@ -697,12 +704,30 @@ async function copy() {
               <div class="tbl-h">
                 <span>Player</span>
                 <SortHead :sorter="statSort" col="kda" label="K / D / A" title="KDA" />
-                <SortHead :sorter="statSort" col="kp" label="KP" class="n" title="Kill participation" />
+                <SortHead
+                  :sorter="statSort"
+                  col="kp"
+                  label="KP"
+                  class="n"
+                  title="Kill participation"
+                />
                 <SortHead :sorter="statSort" col="damage" label="Damage" class="n" />
-                <SortHead :sorter="statSort" col="taken" label="Taken" class="n" title="Damage taken" />
+                <SortHead
+                  :sorter="statSort"
+                  col="taken"
+                  label="Taken"
+                  class="n"
+                  title="Damage taken"
+                />
                 <SortHead :sorter="statSort" col="cs" label="CS" class="n" />
                 <SortHead :sorter="statSort" col="csMin" label="CS/min" class="n" />
-                <SortHead :sorter="statSort" col="wards" label="Wards" class="n" title="Wards placed" />
+                <SortHead
+                  :sorter="statSort"
+                  col="wards"
+                  label="Wards"
+                  class="n"
+                  title="Wards placed"
+                />
                 <SortHead :sorter="statSort" col="vision" label="Vision" class="n" />
                 <span>Items</span>
               </div>

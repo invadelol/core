@@ -386,10 +386,14 @@ router.get('/:summoner/match/:matchId', async ({ inertia, params }) => {
   // card and its canonical address, for a stored game the player was in. Otherwise the page
   // keeps no social tags, as before.
   const share = await matchShareService.find(params.matchId, params.summoner).catch(() => null)
+  // The address names the player by their Riot ID now; an older game shows them under the one
+  // they had then. Their PUUIDs on the game's server let the page find them anyway.
+  const { ownPuuids } = await import('#services/player_identity')
   return inertia.render('match', {
     summoner: params.summoner,
     matchId: params.matchId,
     social: share?.social ?? null,
+    own: await ownPuuids(params.summoner, params.matchId).catch(() => []),
   })
 })
 
