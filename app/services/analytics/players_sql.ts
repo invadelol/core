@@ -39,17 +39,24 @@ export function notPlayerSql(who: PlayerPuuids, column = 'puuid'): string {
 
 /**
  * The matches with the player's line under their canonical PUUID: a game stored by another Riot
- * key carries that key's PUUID, and the pages find the player's line by PUUID.
+ * key carries that key's PUUID, and the pages find the player's line by PUUID. One line per game
+ * at most: two of the PUUIDs in one game are two people (`withoutStrangers` keeps that from
+ * happening), and the line kept is the canonical PUUID's, else the first alias's in order.
  */
 export function asCanonical<T>(matches: T[], who: PlayerPuuids): T[] {
   const all = puuidsOf(who)
   if (all.length < 2) return matches
   const canonical = all[0]
-  const aliases = new Set(all.slice(1))
+  const rank = new Map(all.map((puuid, i) => [puuid, i]))
   for (const match of matches as { participants?: { puuid?: unknown }[] }[]) {
-    for (const p of match?.participants ?? []) {
-      if (typeof p.puuid === 'string' && aliases.has(p.puuid)) p.puuid = canonical
-    }
+    const lines = (match?.participants ?? []).filter(
+      (p) => typeof p.puuid === 'string' && rank.has(p.puuid)
+    )
+    if (!lines.length || lines.some((p) => p.puuid === canonical)) continue
+    const mine = lines.sort(
+      (a, b) => rank.get(a.puuid as string)! - rank.get(b.puuid as string)!
+    )[0]
+    mine.puuid = canonical
   }
   return matches
 }

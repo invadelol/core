@@ -567,11 +567,12 @@ export class ProService {
     if (!playerIds.length) return []
     const [{ rows: found }, { rows: accounts }] = await Promise.all([
       db.rawQuery(
-        `SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, k.puuid
+        `SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, k.puuid,
+                k.key IS NOT NULL AS resolved
          FROM pro_account a JOIN pro_account_puuid k ON k.account_id = a.id
          WHERE a.player_id = ANY(?) AND k.puuid != ''
          UNION
-         SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, r.puuid
+         SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, r.puuid, true AS resolved
          FROM pro_account a
          JOIN riot_player r ON r.platform = a.platform AND r.game_name = a.game_name AND r.tag_line = a.tag_line
          WHERE a.player_id = ANY(?)`,
@@ -590,19 +591,29 @@ export class ProService {
       game_name: string
       tag_line: string
       puuid: string
+      /** Resolved by one of our keys (or the site's lookup), not matched by name. */
+      resolved?: boolean
     }
-    const out = found as Found[]
+    const out = (found as Found[]).map(({ resolved: _, ...f }) => f)
     const seen = new Set(out.map((f) => `${f.id}:${f.puuid}`))
     const ids = (accounts as Omit<Found, 'puuid'>[]).map((a) => ({
       account: a,
       key: identityKey({ platform: a.platform, gameName: a.game_name, tagLine: a.tag_line }),
     }))
+    // An alias never seen in a game with a PUUID a key resolved for the account (`withoutStrangers`).
+    const anchors = new Map<string, string[]>()
+    for (const f of found as Found[]) {
+      if (!f.resolved) continue
+      const key = identityKey({ platform: f.platform, gameName: f.game_name, tagLine: f.tag_line })
+      anchors.set(key, [...(anchors.get(key) ?? []), f.puuid])
+    }
     const aliases = await playerIdentity.aliases(
       ids.map(({ account: a }) => ({
         platform: a.platform,
         gameName: a.game_name,
         tagLine: a.tag_line,
-      }))
+      })),
+      anchors
     )
     for (const { account, key } of ids) {
       for (const puuid of aliases.get(key) ?? []) {

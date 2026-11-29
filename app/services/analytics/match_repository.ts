@@ -625,7 +625,6 @@ export class MatchRepository {
   private async readWindow(matchWindow: string, view: 'summary' | 'full' | undefined) {
     const participantPlan = view === 'summary' ? summaryParticipantPlan : fullParticipantPlan
     const matchIdAt = participantPlan.at('match_id')
-    const puuidAt = participantPlan.at('puuid')
     const reads = windowReads(matchWindow, participantPlan.select)
 
     const [matches, participantRows] = await Promise.all([
@@ -646,11 +645,9 @@ export class MatchRepository {
     const short = shortGames(matches, (id) => rowsOf.get(id)?.length ?? 0)
     if (short.length) {
       const again = await rawRows(gamesOneByOneSql(short, participantPlan.select))
+      // Each game's lines come from its own read only (bots all share the PUUID `BOT`).
       for (const id of short) rowsOf.set(id, [])
-      for (const row of again) {
-        const list = rowsOf.get(asString(row[matchIdAt]))!
-        if (!list.some((r) => r[puuidAt] === row[puuidAt])) list.push(row)
-      }
+      for (const row of again) rowsOf.get(asString(row[matchIdAt]))?.push(row)
       logger.debug({ games: short.length }, 'short games read again one by one')
     }
 

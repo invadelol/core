@@ -195,7 +195,11 @@ async function recentGamesOf(
           ]
         : []
     })
-    const found = await playerIdentity.aliases(named).catch(() => new Map<string, string[]>())
+    // Never an alias seen in a game with the live PUUID itself (`withoutStrangers`).
+    const anchors = new Map(named.map((p) => [identityKey(p), [p.puuid]] as [string, string[]]))
+    const found = await playerIdentity
+      .aliases(named, anchors)
+      .catch(() => new Map<string, string[]>())
     for (const p of named) {
       for (const alias of found.get(identityKey(p)) ?? []) {
         if (alias !== p.puuid && !ids.includes(alias)) liveOf.set(alias, p.puuid)

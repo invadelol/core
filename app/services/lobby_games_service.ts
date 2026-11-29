@@ -154,7 +154,8 @@ export class LobbyGamesService {
   constructor(private now: () => number = Date.now) {}
 
   /** Every Riot key's PUUIDs of some Riot IDs (`player_identity.ts`); tests stand in for it. */
-  aliases = (ids: RiotIdentity[]) => playerIdentity.aliases(ids)
+  aliases = (ids: RiotIdentity[], anchors?: ReadonlyMap<string, readonly string[]>) =>
+    playerIdentity.aliases(ids, anchors)
 
   /** The stored players named by `players`, by lowercase Riot ID. */
   async storedPlayers(players: readonly LobbyPlayerQuery[], platform: string | undefined) {
@@ -232,7 +233,14 @@ export class LobbyGamesService {
       if (row) ids.set(key, { canonical: row.puuid, all: [row.puuid] })
       if (server) asked.push({ key, platform: server, gameName: p.gameName, tagLine: p.tagLine })
     }
-    const aliases = asked.length ? await this.aliases(asked) : new Map<string, string[]>()
+    // Never an alias seen in a game with the stored profile's own PUUID.
+    const anchors = new Map(
+      asked.flatMap((a) => {
+        const row = stored.get(a.key)
+        return row ? [[identityKey(a), [row.puuid]] as [string, string[]]] : []
+      })
+    )
+    const aliases = asked.length ? await this.aliases(asked, anchors) : new Map<string, string[]>()
     for (const a of asked) {
       const found = aliases.get(identityKey(a)) ?? []
       if (!found.length) continue

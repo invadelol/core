@@ -20,6 +20,7 @@ import Rank from '#models/rank'
 import { QUEUE_IDS, type RiotQueueType, type RiotRole } from '#constants/riot'
 import playerIdentity from '#services/player_identity'
 import { rows } from '#services/ranked_games_service'
+import { AnswerCache } from '#services/ranked_stats'
 import {
   SEARCH_CACHE_TTL,
   STORED_PROFILE_CACHE_TTL,
@@ -295,59 +296,59 @@ class SummonerService {
     )
     // The crawlers read the ladders all day under their own keys' PUUIDs: a rank they saw after
     // the profile's last one is the current one (a pro's page and the ladders show it too).
-    for (const seen of await this.ladderRanks(puuid)) {
-      const at = current.findIndex((r) => r.queueType === seen.queueType)
-      const known = at >= 0 ? Date.parse(String(current[at].observedAt ?? '')) || 0 : 0
-      if (Date.parse(seen.observedAt) <= known) continue
-      if (at >= 0) current[at] = seen
-      else current.push(seen)
-    }
+    const merged = mergeLadderRanks(
+      current,
+      history.map((rank) => ({
+        queueType: rank.queueType,
+        wins: rank.wins ?? null,
+        losses: rank.losses ?? null,
+        fetchedAt: rank.fetchedAt.toMillis(),
+      })),
+      await this.ladderRanks(puuid)
+    ).map((r) => ({ ...r, puuid }))
 
     return {
-      current,
+      current: merged,
       history: history.map((rank) => describe(rank, false)),
     }
   }
 
+  #ladders = new AnswerCache(4096, 5 * 60_000)
+
   /**
    * The player's Solo/Duo and Flex ranks as the crawlers last read them on the ladders
-   * (`league_entries`, under the crawler keys' PUUIDs of the player). None without ClickHouse.
+   * (`league_entries`, under the crawler keys' PUUIDs of the player): one row per alias and
+   * queue, `mergeLadderRanks` picks. Kept five minutes; none without ClickHouse.
    */
-  private async ladderRanks(puuid: string) {
-    try {
-      const player = await Summoner.find(puuid)
-      if (!player) return []
-      const all = await playerIdentity.puuidsOf(puuid)
-      const aliases = all.filter((p) => p !== puuid)
-      if (!aliases.length) return []
-      const found = await rows(
-        `SELECT queue, tier, division, league_points, wins, losses, toUnixTimestamp(seen_at)
-         FROM league_entries FINAL
-         WHERE platform = {platform:String} AND queue IN {queues:Array(String)}
-           AND puuid IN {puuids:Array(String)}
-         ORDER BY seen_at DESC
-         LIMIT 1 BY queue`,
-        { platform: player.platform, queues: [...RANKED_QUEUE_TYPES], puuids: aliases }
-      )
-      return found.map(([queue, tier, division, lp, wins, losses, seenAt]) => {
-        const observedAt = new Date(Number(seenAt) * 1000).toISOString()
-        return {
-          puuid,
+  private async ladderRanks(puuid: string): Promise<LadderRank[]> {
+    return this.#ladders
+      .get(puuid, async () => {
+        const player = await Summoner.find(puuid)
+        if (!player) return []
+        const all = await playerIdentity.puuidsOf(puuid)
+        const aliases = all.filter((p) => p !== puuid)
+        if (!aliases.length) return []
+        const found = await rows(
+          `SELECT queue, tier, division, league_points, wins, losses, toUnixTimestamp(seen_at)
+           FROM league_entries FINAL
+           WHERE platform = {platform:String} AND queue IN {queues:Array(String)}
+             AND puuid IN {puuids:Array(String)}`,
+          { platform: player.platform, queues: [...RANKED_QUEUE_TYPES], puuids: aliases }
+        )
+        return found.map(([queue, tier, division, lp, wins, losses, seenAt]) => ({
           queueType: String(queue),
           tier: String(tier),
           division: String(division) || null,
           leaguePoints: Number(lp),
           wins: Number(wins),
           losses: Number(losses),
-          fetchedAt: observedAt,
-          source: 'riot',
-          observedAt,
-        }
+          observedAt: new Date(Number(seenAt) * 1000).toISOString(),
+        }))
       })
-    } catch (error) {
-      logger.warn({ err: error, puuid }, 'ladder ranks unavailable')
-      return []
-    }
+      .catch((error) => {
+        logger.warn({ err: error, puuid }, 'ladder ranks unavailable')
+        return []
+      })
   }
 
   /**
@@ -704,6 +705,59 @@ class SummonerService {
     )
     return players.length
   }
+}
+
+/** A rank a crawler read on a ladder, under one of the player's PUUIDs. */
+export interface LadderRank {
+  queueType: string
+  tier: string
+  division: string | null
+  leaguePoints: number
+  wins: number
+  losses: number
+  observedAt: string
+}
+
+/** A stored rank this recent still bounds the games a ladder rank of the same account counts. */
+const SAME_SPLIT_MS = 90 * 86_400_000
+
+/**
+ * The profile's current ranks with the ladders' newer ones in: per queue, the newest ladder rank
+ * seen after the profile's own, among those that can be the same account. A season's games only
+ * grow, so a ladder rank counting fewer games than a rank the profile stored lately belongs to
+ * someone else (an alias that is another player, such as the old owner of a recycled Riot ID).
+ */
+export function mergeLadderRanks<T extends Record<string, unknown>>(
+  current: T[],
+  history: { queueType: string; wins: number | null; losses: number | null; fetchedAt: number }[],
+  seen: LadderRank[],
+  now = Date.now()
+): (T | (LadderRank & { fetchedAt: string; source: string }))[] {
+  const out: (T | (LadderRank & { fetchedAt: string; source: string }))[] = [...current]
+  const queues = new Set(seen.map((r) => r.queueType))
+  for (const queue of queues) {
+    const stored = history
+      .filter(
+        (h) =>
+          h.queueType === queue &&
+          h.wins !== null &&
+          h.losses !== null &&
+          now - h.fetchedAt < SAME_SPLIT_MS
+      )
+      .sort((a, b) => b.fetchedAt - a.fetchedAt)[0]
+    const floor = stored ? stored.wins! + stored.losses! : 0
+    const pick = seen
+      .filter((r) => r.queueType === queue && r.wins + r.losses >= floor)
+      .sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt))[0]
+    if (!pick) continue
+    const at = out.findIndex((r) => r.queueType === queue)
+    const known = at >= 0 ? Date.parse(String(out[at].observedAt ?? '')) || 0 : 0
+    if (Date.parse(pick.observedAt) <= known) continue
+    const line = { ...pick, fetchedAt: pick.observedAt, source: 'riot' }
+    if (at >= 0) out[at] = line
+    else out.push(line)
+  }
+  return out
 }
 
 export default new SummonerService()
