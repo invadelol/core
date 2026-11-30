@@ -57,10 +57,11 @@ const FACTS_MS = 1500
 
 /**
  * A matchup page is indexed from this evidence level of the pair's record (0 to 3, see
- * `evidenceLevel`): 2 is a 95 % margin of 5 points or less, about 400 games. Below it the page is
- * a thin copy of the two champions' own pages.
+ * `evidenceLevel`): 1 is a 95 % margin of 10 points or less, about 100 games. Below it the page is
+ * a thin copy of the two champions' own pages. Not 2 (about 400 games): early in a patch most
+ * pairs are under it, so their pages would leave and rejoin the index every two weeks.
  */
-const MIN_PAIR_LEVEL = 2
+const MIN_PAIR_LEVEL = 1
 
 /** The sections below the first screen: always sent after the page, in one request. */
 const LOWER = ['byRank', 'details', 'pros'] as const
