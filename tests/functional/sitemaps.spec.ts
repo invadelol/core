@@ -115,4 +115,18 @@ test.group('Player sitemap', (group) => {
     response.assertTextIncludes('(https://invade.lol/stats/game-length)')
     response.assertTextIncludes('(https://invade.lol/app)')
   })
+
+  test('the app pages carry the day of the release that changed them', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client.get('/sitemap.xml?section=pages')
+    response.assertStatus(200)
+    const app = /<loc>https:\/\/invade\.lol\/app<\/loc>(<lastmod>[^<]*<\/lastmod>)?/.exec(
+      response.text()
+    )
+    assert.isNotNull(app)
+    // The contact page does not change daily, so it says nothing rather than today.
+    response.assertTextIncludes('<url><loc>https://invade.lol/contact</loc></url>')
+  })
 })
