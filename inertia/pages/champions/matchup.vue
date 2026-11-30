@@ -23,7 +23,8 @@ import {
   splashUrl,
   type RoleStat,
 } from '../../lib/champions.js'
-import { patchName } from '../../lib/patches.js'
+import { patchName, patchText } from '../../lib/patches.js'
+import { matchupTitle } from '../../lib/search_text.js'
 import { thousands, withQuery } from '../../lib/tier_lists.js'
 
 interface Matchup {
@@ -54,9 +55,15 @@ const props = defineProps<{
   opponent: { id: number; name: string; slug: string }
   position: string
   main: string | null
+  /** The opponent's most played role: its pages' addresses leave the role out there. */
+  opponentMain: string | null
   stat: RoleStat | null
   opponentStat: RoleStat | null
   expected: number | null
+  /** The pair's own record (the first champion's side), when counted in time for the page. */
+  pair: { games: number; win: number } | null
+  /** The line under the heading, written from the pair's numbers. */
+  intro: string | null
   ranked: number
   games: number
   patches: { patch: string; games: number }[]
@@ -71,10 +78,28 @@ const role = computed(() => roleOf(props.position))
 const query = computed(() => (page.url.includes('?') ? `?${page.url.split('?')[1]}` : ''))
 const champName = (id: number) => props.names[id]?.[0] ?? ''
 const champSlug = (id: number) => props.names[id]?.[1] ?? String(id)
-const champHref = (slug: string) => withQuery(`/champions/${slug}${query.value}`, { role: role.value.slug })
-const vsHref = (a: string, b: string) => withQuery(`/champions/${a}/matchups/${b}${query.value}`, { role: role.value.slug })
+/**
+ * The role in a link only off the linked champion's main role: at its main role a page's address
+ * (its canonical one) has none, and the links say the same as the canonical tags.
+ */
+const roleFor = (main: string | null) => (main && main !== props.position ? role.value.slug : null)
+const champHref = (slug: string, main: string | null) => withQuery(`/champions/${slug}${query.value}`, { role: roleFor(main) })
+const vsHref = (a: string, b: string, main: string | null) =>
+  withQuery(`/champions/${a}/matchups/${b}${query.value}`, { role: roleFor(main) })
+const mineHref = (slug: string) => champHref(slug, props.main)
+const theirHref = (slug: string) => champHref(slug, props.opponentMain)
 
-const against = computed(() => props.mine?.against ?? null)
+const title = computed(() =>
+  matchupTitle({
+    champion: props.champion.name,
+    opponent: props.opponent.name,
+    role: role.value.label.toLowerCase(),
+    withRole: !!props.main && props.main !== props.position,
+    patch: props.filter ? patchText(props.filter.patch) : null,
+  })
+)
+
+const against = computed(() => props.pair ?? props.mine?.against ?? null)
 const myWin = computed(() => against.value?.win ?? null)
 const fmt2 = (x: number | null | undefined) => (x === null || x === undefined ? '–' : (x * 100).toFixed(2))
 const fmt1 = (x: number | null | undefined) => (x === null || x === undefined ? '–' : (x * 100).toFixed(1))
@@ -124,11 +149,11 @@ const hardestForThem = computed(() => {
 })
 const tabs = computed(() => [
   { label: 'Overview', href: page.url, on: true },
-  { label: 'Build', href: `${champHref(props.champion.slug)}#items`, on: false },
-  { label: 'Runes', href: `${champHref(props.champion.slug)}#runes`, on: false },
+  { label: 'Build', href: `${mineHref(props.champion.slug)}#items`, on: false },
+  { label: 'Runes', href: `${mineHref(props.champion.slug)}#runes`, on: false },
   {
     label: `All ${props.champion.name} matchups`,
-    href: `${champHref(props.champion.slug)}#matchups`,
+    href: `${mineHref(props.champion.slug)}#matchups`,
     on: false,
     n: props.mine?.matchups.length ?? null,
   },
@@ -136,20 +161,24 @@ const tabs = computed(() => [
 </script>
 
 <template>
-  <Head :title="`${champion.name} vs ${opponent.name}: matchup, build and runes`" />
+  <Head :title="title" />
   <SiteLayout>
     <div class="wrap">
       <div class="mast mu-mast">
-        <nav class="crumbs" aria-label="Breadcrumb">
-          <Link href="/tier-list">Tier list</Link><Icon name="chevr" :size="12" /><Link :href="champHref(champion.slug)">{{
-            champion.name
-          }}</Link><Icon name="chevr" :size="12" /><span class="t1" aria-current="page">Against {{ opponent.name }}</span>
-        </nav>
+        <div class="col mu-head">
+          <nav class="crumbs" aria-label="Breadcrumb">
+            <Link href="/tier-list">Tier list</Link><Icon name="chevr" :size="12" /><Link :href="mineHref(champion.slug)">{{
+              champion.name
+            }}</Link><Icon name="chevr" :size="12" /><span class="t1" aria-current="page">Against {{ opponent.name }}</span>
+          </nav>
+          <h1 class="h2">{{ champion.name }} vs {{ opponent.name }}<span class="t3">, {{ role.label.toLowerCase() }} lane</span></h1>
+          <p v-if="intro" class="meta mu-intro">{{ intro }}</p>
+        </div>
         <StatFilters :filter="filter" :patches="patches" />
       </div>
 
       <section class="card mu2">
-        <Link class="fr l art2" :href="champHref(champion.slug)"
+        <Link class="fr l art2" :href="mineHref(champion.slug)"
           ><img :src="splashUrl(champion.id)" alt="" /><span class="cap"
             ><span class="h1">{{ champion.name }}</span><TierChip :tier="stat?.tier ?? null" /></span
         ></Link>
@@ -163,11 +192,11 @@ const tabs = computed(() => [
             {{ role.label }}<template v-if="filter">, <RankTag :bracket="filter.bracket" />, patch {{ patchName(filter.patch) }}</template
             ><template v-if="against">, {{ thousands(against.games) }} games</template>
           </p>
-          <Link class="btn sm" :href="vsHref(opponent.slug, champion.slug)" style="margin-top: 14px"
+          <Link class="btn sm" :href="vsHref(opponent.slug, champion.slug, opponentMain)" style="margin-top: 14px"
             ><Icon name="compare" />Swap sides</Link
           >
         </div>
-        <Link class="fr l art2 r" :href="champHref(opponent.slug)"
+        <Link class="fr l art2 r" :href="theirHref(opponent.slug)"
           ><img :src="splashUrl(opponent.id)" alt="" /><span class="cap"
             ><TierChip :tier="opponentStat?.tier ?? null" /><span class="h1">{{ opponent.name }}</span></span
           ></Link
@@ -260,12 +289,12 @@ const tabs = computed(() => [
 
           <div class="stk">
             <div class="card">
-              <CardHead :title="`${champion.name}’s most played lanes`" icon="swords" :more="{ label: 'All', href: `${champHref(champion.slug)}#matchups` }" />
+              <CardHead :title="`${champion.name}’s most played lanes`" icon="swords" :more="{ label: 'All', href: `${mineHref(champion.slug)}#matchups` }" />
               <Link
                 v-for="m in mostPlayed"
                 :key="m.champion"
                 class="lrow"
-                :href="vsHref(champion.slug, champSlug(m.champion))"
+                :href="vsHref(champion.slug, champSlug(m.champion), main)"
                 :style="m.champion === opponent.id ? { background: 'rgb(var(--v-rgb) / .08)' } : {}"
               >
                 <span class="fr s" style="width: 36px; height: 36px"><img :src="champIconUrl(m.champion)" alt="" /></span>
@@ -275,8 +304,8 @@ const tabs = computed(() => [
               <p v-if="!mostPlayed.length" class="meta cp-none">Too few games against one opponent yet.</p>
             </div>
             <div class="card">
-              <CardHead :title="`Hardest lanes for ${opponent.name}`" icon="shield" :more="{ label: 'All', href: `${champHref(opponent.slug)}#matchups` }" />
-              <Link v-for="m in hardestForThem" :key="m.champion" class="lrow" :href="vsHref(opponent.slug, champSlug(m.champion))">
+              <CardHead :title="`Hardest lanes for ${opponent.name}`" icon="shield" :more="{ label: 'All', href: `${theirHref(opponent.slug)}#matchups` }" />
+              <Link v-for="m in hardestForThem" :key="m.champion" class="lrow" :href="vsHref(opponent.slug, champSlug(m.champion), opponentMain)">
                 <span class="fr s" style="width: 36px; height: 36px"><img :src="champIconUrl(m.champion)" alt="" /></span>
                 <span class="col grow"><span class="h4">{{ champName(m.champion) }}</span><span class="meta">{{ thousands(m.games) }} games</span></span>
                 <span class="fg-xs num">{{ fmt2(m.win) }}<span class="u">%</span></span>

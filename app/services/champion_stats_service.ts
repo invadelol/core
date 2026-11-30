@@ -52,7 +52,7 @@ import {
   type Position,
   type Summary,
 } from '#services/champion_stats'
-import { matchupReport, type LanePhaseRow } from '#services/matchup_stats'
+import { lanePhase, matchupReport, type LanePhaseRow } from '#services/matchup_stats'
 import { tierListReport } from '#services/tier_list_stats'
 import statsQueue from '#services/stats_queue'
 import { areEventsCounted, areLanesCounted, isCounted } from '#services/stats_cells'
@@ -213,6 +213,16 @@ export class ChampionStatsService {
     ])
     const stat = summary.roles.find((r) => r.champion === champion && r.position === position)
     return matchupReport(filter, champion, position, opponents, stat ?? null, patches, lanes)
+  }
+
+  /**
+   * One lane pair at 15 minutes, from the champion's side (gold, CS and experience gaps, share of
+   * the games it led): null until the patch's lane cells are counted.
+   */
+  async laneAgainst(filter: Filter, champion: number, position: Position, opponent: number) {
+    const found = await this.lanePhases(filter, champion, position)
+    const row = found.find((r) => r[0] === opponent)
+    return row ? lanePhase(row) : null
   }
 
   /**

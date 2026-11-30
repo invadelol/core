@@ -38,7 +38,8 @@ interface Row {
 }
 
 const props = defineProps<{
-  champions: { id: number; name: string; slug: string }[]
+  /** `main`: the champion's most played role, where its page's address has no role. */
+  champions: { id: number; name: string; slug: string; main: Position | null }[]
   rows: Row[]
   previousPatch: string | null
   ranked: Record<Position, number> | null
@@ -57,7 +58,8 @@ const role = computed(() => (props.position ? roleOf(props.position) : null))
 const roleWord = (p: Position) => roleOf(p).label
 const href = (r: Row) => {
   const c = names.value.get(r.champion)
-  return c ? `/champions/${c.slug}?role=${roleOf(r.position).slug}` : '#'
+  if (!c) return '#'
+  return c.main && c.main === r.position ? `/champions/${c.slug}` : `/champions/${c.slug}?role=${roleOf(r.position).slug}`
 }
 
 const title = computed(() => (role.value ? `${role.value.label} tier list` : 'Tier list'))
