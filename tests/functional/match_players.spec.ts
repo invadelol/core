@@ -19,7 +19,9 @@ const stored = {
   platform: 'EUW1',
   gameStartMs: 1_791_874_323_206,
   duration: 1800,
-  participants: [{ puuid: PUUID, gameName: 'Ember Lark', tagLine: 'FR1' }],
+  participants: [
+    { puuid: PUUID, gameName: 'Ember Lark', tagLine: 'FR1', teamId: 200, championId: 56 },
+  ],
   timeline: [{}],
   events: [{}],
   shop: [{}],
@@ -88,7 +90,11 @@ test.group('A game’s pros and ranks', (group) => {
     }
     const res = await client.get(`/api/matches/${ID}/players`)
     res.assertStatus(200)
-    assert.deepEqual(res.body(), KEPT)
+    assert.deepEqual(res.body(), {
+      ...KEPT,
+      // Each player's side and champion, for a client that knows them under other PUUIDs.
+      seats: { [PUUID]: { teamId: 200, championId: 56 } },
+    })
   })
 
   test('of a game that is not stored: not found, and nothing is read', async ({ client }) => {

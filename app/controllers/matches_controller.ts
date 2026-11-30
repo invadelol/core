@@ -87,14 +87,25 @@ export default class MatchesController {
    * invade.lol stores, never a Riot request. A pro: their page's slug, name, team and photo
    * address. A rank: read around the time of the game (`at: "game"`), else their recent one
    * (`at: "now"`); unknown ranks are left out. Kept per game.
+   *
+   * `seats` gives each PUUID's side and champion (one champion per side in every queue): a client
+   * that knows the game under other PUUIDs, as the League client does, finds its players by them.
    * @paramPath id - Match id (EUW1_7998180573)
-   * @responseBody 200 - {"pros": {}, "ranks": {}}
+   * @responseBody 200 - {"pros": {}, "ranks": {}, "seats": {"<puuid>": {"teamId": 100, "championId": 64}}}
    * @responseBody 404 - {"message": "Match not found"}
    */
   async players({ request, params, response }: HttpContext) {
     await request.validateUsing(matchIdParamsValidator, { data: params })
     const match = await matchRepository.getSummaryById(params.id)
     if (!match) return response.notFound({ message: 'Match not found' })
-    return response.ok(await matchPlayersService.of(match))
+    const seats = Object.fromEntries(
+      match.participants
+        .filter((p: { puuid?: string }) => p.puuid)
+        .map((p: { puuid: string; teamId: number; championId: number }) => [
+          p.puuid,
+          { teamId: Number(p.teamId) || 0, championId: Number(p.championId) || 0 },
+        ])
+    )
+    return response.ok({ ...(await matchPlayersService.of(match)), seats })
   }
 }
