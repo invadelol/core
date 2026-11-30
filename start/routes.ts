@@ -20,6 +20,8 @@ const AutoSwagger = ((AutoSwaggerModule as unknown as { default?: unknown }).def
 import swagger from '#config/swagger'
 import { middleware } from '#start/middleware'
 import { ANALYTICS_PANELS, analyticsUrls } from '#constants/analytics'
+import { notFoundPage } from '#services/page_meta'
+import { isRiotIdAddress } from '#services/riot_id'
 import type { HttpContext } from '@adonisjs/core/http'
 import { BETA_URL, BUGS_URL, DISCORD_URL, X_URL } from '../inertia/lib/links.js'
 import { FORMATS, cardImagePath, parseCard } from '../inertia/lib/share_card.js'
@@ -412,9 +414,10 @@ router.get('/:summoner/:section?', async ({ inertia, params, request, response }
   if (
     !['overview', 'matches', 'lens', 'live', 'champions', 'mastery', 'friends', 'compare'].includes(
       section
-    )
+    ) ||
+    !isRiotIdAddress(params.summoner)
   )
-    return response.notFound()
+    return notFoundPage({ inertia, response })
   const { default: summonerService } = await import('#services/summoner_service')
   // A stored profile can render in the HTML and removes the client lookup waterfall.
   // Unknown profiles still resolve through the API, where Riot errors are translated.
