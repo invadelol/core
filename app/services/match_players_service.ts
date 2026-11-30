@@ -12,8 +12,8 @@ import type { Match } from '../../inertia/lib/types.js'
  * player's Solo/Duo rank, from what the site already stores. Never a request to Riot: a game
  * page is opened far more often than the Riot key can answer.
  *
- * - Pros: `ProService.inGame` (the PUUIDs our keys resolved for pro accounts, else the player's
- *   Riot ID on the game's server).
+ * - Pros: the PUUIDs our keys resolved for pro accounts (`pro_puuids`), else the player's Riot ID
+ *   (any server: a Riot ID is one Riot account everywhere).
  * - Ranks: the site's own rank reads (`riot_rank`, its key's PUUIDs: the player's by PUUID, or
  *   the stored profile with their Riot ID on that server) and the crawlers' ladder reads
  *   (`league_entries`, their keys' PUUIDs, which the games they stored carry). The read closest
@@ -185,8 +185,9 @@ async function clickhouseReads(platform: string, puuids: string[]): Promise<Stor
 /**
  * One Postgres statement for a game's players, under their Riot ID now:
  *
- * - `pros`: the pro behind each linked PUUID, and the pro accounts with a player's Riot ID on
- *   the game's server, with their current team (`how` 0 wins over 1).
+ * - `pros`: the pro behind each linked PUUID, and the pro accounts with a player's Riot ID, with
+ *   their current team (`how` 0 wins over 1). A Riot ID names one Riot account on every server:
+ *   a pro who moved to another server is still found by it, where pro data lists the old one.
  * - `ranks`: the site's own reads (`riot_rank`) of their stored profile (the one with their PUUID,
  *   else the one with their Riot ID on the server): the read closest to the game within its
  *   window, and the newest one. All `pickRank` needs, by the rank history's index.
@@ -201,7 +202,7 @@ export const SITE_SQL = `
     UNION ALL
     SELECT q.k, 1 AS how, p.id, p.slug, p.name, p.role, p.country, ct.*
     FROM q
-    JOIN pro_account a ON a.platform = ? AND a.game_name = q.n::citext AND a.tag_line = q.t::citext
+    JOIN pro_account a ON a.game_name = q.n::citext AND a.tag_line = q.t::citext
     JOIN pro_player p ON p.id = a.player_id
     ${CURRENT_TEAM}
   ),
@@ -251,7 +252,6 @@ async function siteReads(
         players.map((p) => p.tagLine),
         ids.map(([puuid]) => puuid),
         ids.map(([, player]) => player),
-        platform,
         platform,
         SOLO,
         game.startMs - GAME_BEFORE_MS,
@@ -323,10 +323,12 @@ class MatchPlayersService {
   /** The pros and ranks of a stored game's players, by the PUUIDs it stores. Never throws. */
   async of(match: Game): Promise<MatchPlayers> {
     if (!MATCH_ID.test(match.matchId) || !playersOf(match).length) return EMPTY
-    return this.#answers.get(match.matchId, () => this.#read(match)).catch((error) => {
-      logger.warn({ err: error, matchId: match.matchId }, 'players of a game unavailable')
-      return EMPTY
-    })
+    return this.#answers
+      .get(match.matchId, () => this.#read(match))
+      .catch((error) => {
+        logger.warn({ err: error, matchId: match.matchId }, 'players of a game unavailable')
+        return EMPTY
+      })
   }
 
   async #read(match: Game): Promise<MatchPlayers> {

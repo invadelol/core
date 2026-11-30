@@ -16,14 +16,15 @@ import { PLATFORMS } from '#constants/riot'
 import { starterLp, teamLp } from '#services/team_lp'
 import proPhotoService from '#services/pro_photo_service'
 import { notRemake } from '#services/analytics/remakes'
-import playerIdentity, { identityKey } from '#services/player_identity'
+import playerIdentity, { identityKey, type RiotIdentity } from '#services/player_identity'
 
 /**
  * Professional players, their teams and their accounts (`pro_*` tables), and what their games
  * say: the "Pro" tag of a profile, the search's pros and teams, the pro and team pages, and the
  * pro games of a champion. Games are found by PUUID: the ones our keys resolved for each account
- * (`pro_account_puuid`, `pro_puuids` in ClickHouse) and the site's own players with the same
- * Riot ID.
+ * (`pro_account_puuid`, `pro_puuids` in ClickHouse), the site's own players with the same
+ * Riot ID, the other keys' PUUIDs of that Riot ID, and, once an account was renamed or moved to
+ * another server, those of the Riot ID it carries now (`movedIdentities`).
  */
 
 /** Best first, for the search's order. */
@@ -54,10 +55,15 @@ const PRO_CACHE = { freshMs: 30 * 60_000, keepMs: 86_400_000 }
  * deploys and serves a stale one while its refresh runs, so a release that changes what a page
  * reads must bump it: otherwise the pages get the previous release's answers for up to a day.
  */
-export const PRO_SHAPE = 8
+export const PRO_SHAPE = 9
 /** How far back a pro's games are read. */
 const GAMES_DAYS = 30
+/** The games one player's page reads at most; a team reads this many per player, up to `TEAM_GAMES`. */
+const PLAYER_GAMES = 400
+const TEAM_GAMES = 4000
 const CHAMPION_GAMES_DAYS = 14
+/** A ten-player game read short of this many lines is read again on its own (ClickHouse 25.11). */
+const GAME_LINES = 10
 /** How long a champion's failed pro games read is not tried again. */
 const FAILED_MS = 5 * 60_000
 
@@ -79,6 +85,15 @@ export const LISTED_SIDES_SQL = `SELECT match_id, team_position, team_id, champi
 export const GAME_PLAYERS_SQL = `SELECT match_id, team_id, champion_id, puuid FROM participants
   WHERE match_id IN {ids:Array(String)}
   LIMIT 1 BY match_id, puuid`
+/**
+ * Every Riot ID some PUUIDs played under, on which server, with the newest game there: how an
+ * account is followed after a rename or a move (`movedIdentities`). Their slice of `participants`,
+ * which is sorted by PUUID.
+ */
+export const PLAYED_UNDER_SQL = `SELECT puuid, riot_id_game_name, riot_id_tag_line, platform, max(game_start_ms)
+  FROM participants
+  WHERE puuid IN {puuids:Array(String)} AND riot_id_game_name != ''
+  GROUP BY puuid, riot_id_game_name, riot_id_tag_line, platform`
 /** One game's ten lines for a pro's page (the last column is the PUUID): one game, by its id. */
 export const BOARD_SQL = `SELECT team_id, team_position, champion_id, riot_id_game_name, kills, deaths,
          assists, item0, item1, item2, item3, item4, item5, win, gold_earned, puuid
@@ -108,6 +123,112 @@ export function signatureOf(counted: unknown[][], least = SIGNATURE_GAMES) {
   return best && best.games >= least ? best : null
 }
 const STAFF = new Set(['COACH', 'MANAGER', 'ANALYST', 'STAFF', 'OWNER', 'CEO'])
+
+/** A Riot ID a PUUID played under, with its newest game there (`PLAYED_UNDER_SQL`). */
+export interface PlayedUnder extends RiotIdentity {
+  lastMs: number
+}
+
+/** A PUUID a Riot key (or the site's own lookup) resolved for a pro account, and when. */
+export interface AccountLink {
+  accountId: string
+  puuid: string
+  /** Epoch ms of the resolution; 0 when unknown. */
+  resolvedAt: number
+}
+
+/**
+ * The Riot IDs some pro accounts carry now, when pro data still has another one: by account id.
+ * A PUUID resolved for an account is that account. When its newest stored game carries another
+ * Riot ID (a rename) or another server (a move), and that game is newer than the last moment the
+ * account was known under its own Riot ID (any key's resolution of it, or any of its PUUIDs' last
+ * game under it), the account carries that one now. A Riot ID it played under before then is a
+ * former name and is left alone. Only resolved PUUIDs are given: a PUUID tied to the account by
+ * its name alone could be someone who held the name before.
+ */
+export function movedIdentities(
+  accounts: readonly ({ id: string } & RiotIdentity)[],
+  links: readonly AccountLink[],
+  played: ReadonlyMap<string, readonly PlayedUnder[]>
+): Map<string, RiotIdentity[]> {
+  const byId = new Map(accounts.map((a) => [a.id, a]))
+  const knownAt = new Map<string, number>()
+  for (const link of links) {
+    const account = byId.get(link.accountId)
+    if (!account) continue
+    const own = identityKey(account)
+    const under = (played.get(link.puuid) ?? []).filter((p) => identityKey(p) === own)
+    const at = Math.max(link.resolvedAt || 0, ...under.map((p) => p.lastMs))
+    knownAt.set(account.id, Math.max(knownAt.get(account.id) ?? 0, at))
+  }
+  const out = new Map<string, RiotIdentity[]>()
+  for (const link of links) {
+    const account = byId.get(link.accountId)
+    const list = played.get(link.puuid)
+    if (!account || !list?.length) continue
+    const newest = list.reduce((a, b) => (b.lastMs > a.lastMs ? b : a))
+    const key = identityKey(newest)
+    if (key === identityKey(account)) continue
+    const known = knownAt.get(account.id) ?? 0
+    if (!known || newest.lastMs <= known) continue
+    const ids = out.get(account.id) ?? []
+    if (!ids.some((id) => identityKey(id) === key)) {
+      ids.push({ platform: newest.platform, gameName: newest.gameName, tagLine: newest.tagLine })
+    }
+    out.set(account.id, ids)
+  }
+  return out
+}
+
+/**
+ * The games a page lists and adds up: the last 30 days; for one pro without a game in them, the
+ * signature's four months (`SIGNATURE_DAYS`), so a pro back from a break shows their last games
+ * rather than an empty page next to a signature champion. `windowDays` says which.
+ */
+export async function gamesWindow<T>(read: (days: number) => Promise<T[]>, single: boolean) {
+  const month = await read(GAMES_DAYS)
+  if (month.length || !single) return { games: month, windowDays: GAMES_DAYS }
+  const longer = await read(SIGNATURE_DAYS)
+  return longer.length
+    ? { games: longer, windowDays: SIGNATURE_DAYS }
+    : { games: month, windowDays: GAMES_DAYS }
+}
+
+/** The games a page of some players reads at most: 400 a player, 4,000 for a whole team. */
+export function gamesLimit(players: number) {
+  return Math.min(PLAYER_GAMES * Math.max(1, players), TEAM_GAMES)
+}
+
+/** A game's lines as the pro pages read them: side, champion, PUUID and the pro behind it, if any. */
+export interface GameLine {
+  team: number
+  champion: number
+  puuid: string
+  player: string | null
+}
+
+/**
+ * The other pros of one of a pro's games, each with their champion and side. The pro's own line is
+ * the one under the PUUID the game was read by (the same player can be behind two pro rows),
+ * else their champion played by one of `self`; without it, no side is known and none is an ally.
+ */
+export function otherPros(
+  game: Pick<ProGame, 'puuid' | 'champion'>,
+  lines: readonly GameLine[],
+  self: ReadonlySet<string>
+): { player: string; champion: number; puuid: string; ally: boolean }[] {
+  const mine =
+    lines.find((x) => game.puuid && x.puuid === game.puuid) ??
+    lines.find((x) => x.champion === game.champion && x.player !== null && self.has(x.player))
+  return lines
+    .filter((x) => x !== mine && x.player !== null)
+    .map((x) => ({
+      player: x.player!,
+      champion: x.champion,
+      puuid: x.puuid,
+      ally: mine !== undefined && x.team === mine.team,
+    }))
+}
 
 /** What a pro plays over a span of days (`ProService.pools`). */
 export interface ProPool {
@@ -151,6 +272,24 @@ export interface ProAccount {
   peakLp: number | null
   /** Its profile icon as last seen (its newest stored game, else the site's own lookup). */
   icon: number | null
+}
+
+/** A pro account as `storedLinks` reads it. */
+export interface StoredAccount {
+  id: string
+  player_id: string
+  platform: string
+  game_name: string
+  tag_line: string
+}
+
+/** A PUUID tied to a pro account (`storedLinks`). */
+export interface StoredLink extends StoredAccount {
+  puuid: string
+  /** Resolved by one of our keys (or the site's lookup), not matched by name. */
+  resolved?: boolean
+  /** When it was resolved (epoch ms, 0 when unknown). */
+  resolved_ms?: string | number
 }
 
 export interface ProGame {
@@ -280,6 +419,8 @@ export class ProService {
     freshMs: 86_400_000,
     keepMs: 7 * 86_400_000,
   })
+  /** Some players' PUUIDs (`puuids`), kept a minute: a page asks them for each of its reads. */
+  #puuids = new AnswerCache(512, 60_000)
 
   /** The pro behind a Riot ID, or null. Never throws: a profile renders without its tag. */
   async byRiotId(gameName: string, tagLine: string): Promise<ProTag | null> {
@@ -565,19 +706,34 @@ export class ProService {
 
   /**
    * The PUUIDs of some players' accounts, one row per account and PUUID: the ones a Riot key
-   * resolved for it (`pro_account_puuid`), the site's own player with its Riot ID, and every
-   * PUUID whose newest stored game carries its Riot ID on its server (`player_identity.ts`).
+   * resolved for it (`pro_account_puuid`), the site's own player with its Riot ID, every PUUID
+   * whose newest stored game carries its Riot ID on its server (`player_identity.ts`), and, when
+   * the account was renamed or moved since (`movedIdentities`), those of the Riot ID it carries
+   * now. Kept a minute per set of players.
    */
   async puuids(playerIds: string[]) {
     if (!playerIds.length) return []
+    const key = [...new Set(playerIds)].sort().join(',')
+    return this.#puuids.get(key, () => this.#readPuuids([...new Set(playerIds)]))
+  }
+
+  /**
+   * What Postgres holds of some players' accounts: each account, and each PUUID tied to one (a
+   * key's resolution, the site's own lookup with its Riot ID, or a name match: `resolved` false).
+   */
+  async storedLinks(
+    playerIds: string[]
+  ): Promise<{ found: StoredLink[]; accounts: StoredAccount[] }> {
     const [{ rows: found }, { rows: accounts }] = await Promise.all([
       db.rawQuery(
         `SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, k.puuid,
-                k.key IS NOT NULL AS resolved
+                k.key IS NOT NULL AS resolved,
+                coalesce(extract(epoch FROM k.resolved_at) * 1000, 0)::bigint AS resolved_ms
          FROM pro_account a JOIN pro_account_puuid k ON k.account_id = a.id
          WHERE a.player_id = ANY(?) AND k.puuid != ''
          UNION
-         SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, r.puuid, true AS resolved
+         SELECT a.id, a.player_id, a.platform, a.game_name, a.tag_line, r.puuid, true AS resolved,
+                coalesce(extract(epoch FROM coalesce(r.last_refresh_at, r.created_at)) * 1000, 0)::bigint
          FROM pro_account a
          JOIN riot_player r ON r.platform = a.platform AND r.game_name = a.game_name AND r.tag_line = a.tag_line
          WHERE a.player_id = ANY(?)`,
@@ -589,43 +745,99 @@ export class ProService {
         [playerIds]
       ),
     ])
-    type Found = {
-      id: string
-      player_id: string
-      platform: string
-      game_name: string
-      tag_line: string
-      puuid: string
-      /** Resolved by one of our keys (or the site's lookup), not matched by name. */
-      resolved?: boolean
+    return { found: found as StoredLink[], accounts: accounts as StoredAccount[] }
+  }
+
+  async #readPuuids(playerIds: string[]) {
+    const { found, accounts } = await this.storedLinks(playerIds)
+    const out: StoredLink[] = []
+    const seen = new Set<string>()
+    for (const f of found) {
+      if (seen.has(`${f.id}:${f.puuid}`)) continue
+      seen.add(`${f.id}:${f.puuid}`)
+      const { id, player_id: playerId, platform, game_name: gameName, tag_line: tagLine } = f
+      out.push({
+        id,
+        player_id: playerId,
+        platform,
+        game_name: gameName,
+        tag_line: tagLine,
+        puuid: f.puuid,
+      })
     }
-    const out = (found as Found[]).map(({ resolved: _, ...f }) => f)
-    const seen = new Set(out.map((f) => `${f.id}:${f.puuid}`))
-    const ids = (accounts as Omit<Found, 'puuid'>[]).map((a) => ({
+    const idOf = (a: StoredAccount): RiotIdentity => ({
+      platform: a.platform,
+      gameName: a.game_name,
+      tagLine: a.tag_line,
+    })
+    const ids = accounts.map((a) => ({
       account: a,
-      key: identityKey({ platform: a.platform, gameName: a.game_name, tagLine: a.tag_line }),
+      key: identityKey(idOf(a)),
     }))
     // An alias never seen in a game with a PUUID a key resolved for the account (`withoutStrangers`).
     const anchors = new Map<string, string[]>()
-    for (const f of found as Found[]) {
+    const ofAccount = new Map<string, string[]>()
+    const links: AccountLink[] = []
+    for (const f of found) {
       if (!f.resolved) continue
-      const key = identityKey({ platform: f.platform, gameName: f.game_name, tagLine: f.tag_line })
+      const key = identityKey(idOf(f))
       anchors.set(key, [...(anchors.get(key) ?? []), f.puuid])
+      ofAccount.set(f.id, [...(ofAccount.get(f.id) ?? []), f.puuid])
+      links.push({ accountId: f.id, puuid: f.puuid, resolvedAt: Number(f.resolved_ms) || 0 })
     }
-    const aliases = await playerIdentity.aliases(
-      ids.map(({ account: a }) => ({
-        platform: a.platform,
-        gameName: a.game_name,
-        tagLine: a.tag_line,
-      })),
-      anchors
-    )
-    for (const { account, key } of ids) {
-      for (const puuid of aliases.get(key) ?? []) {
+    const [aliases, played] = await Promise.all([
+      playerIdentity.aliases(
+        ids.map(({ account }) => idOf(account)),
+        anchors
+      ),
+      this.playedUnder([...new Set(links.map((l) => l.puuid))]),
+    ])
+    const add = (account: StoredAccount, puuids: readonly string[]) => {
+      for (const puuid of puuids) {
         if (seen.has(`${account.id}:${puuid}`)) continue
         seen.add(`${account.id}:${puuid}`)
         out.push({ ...account, puuid })
       }
+    }
+    for (const { account, key } of ids) add(account, aliases.get(key) ?? [])
+    // A renamed or moved account: the other keys' PUUIDs of the Riot ID it carries now, never one
+    // seen in a game with the account's own.
+    const moved = movedIdentities(
+      ids.map(({ account }) => ({ id: account.id, ...idOf(account) })),
+      links,
+      played
+    )
+    if (moved.size) {
+      const now = [...moved].flatMap(([accountId, list]) => list.map((id) => ({ accountId, id })))
+      const followed = await playerIdentity.aliases(
+        now.map((m) => m.id),
+        new Map(now.map((m) => [identityKey(m.id), ofAccount.get(m.accountId) ?? []]))
+      )
+      const byId = new Map(ids.map(({ account }) => [account.id, account]))
+      for (const { accountId, id } of now) {
+        add(byId.get(accountId)!, followed.get(identityKey(id)) ?? [])
+      }
+    }
+    return out
+  }
+
+  /** Every Riot ID some PUUIDs played under (`PLAYED_UNDER_SQL`), by PUUID; none on a failure. */
+  private async playedUnder(puuids: string[]): Promise<Map<string, PlayedUnder[]>> {
+    const out = new Map<string, PlayedUnder[]>()
+    if (!puuids.length) return out
+    const found = await rows(PLAYED_UNDER_SQL, { puuids }).catch((error) => {
+      logger.warn({ err: error }, 'pro accounts renames unavailable')
+      return []
+    })
+    for (const [puuid, gameName, tagLine, platform, last] of found) {
+      const list = out.get(String(puuid)) ?? []
+      list.push({
+        gameName: String(gameName),
+        tagLine: String(tagLine),
+        platform: String(platform),
+        lastMs: Number(last),
+      })
+      out.set(String(puuid), list)
     }
     return out
   }
@@ -704,22 +916,18 @@ export class ProService {
       await ready()
       const found = await this.puuids(playerIds)
       const riotIdOf = new Map(found.map((f) => [f.puuid, `${f.game_name}#${f.tag_line}`]))
+      // A team's record and pools add up all its players' games of the month, not its newest 400.
       const read = (days: number) =>
         this.readGames({
           puuids: [...riotIdOf.keys()],
           since: Date.now() - days * 86_400_000,
-          limit: 400,
+          limit: gamesLimit(playerIds.length),
           account: (puuid) => riotIdOf.get(puuid) ?? '',
           detail: 20,
         })
-      let windowDays = GAMES_DAYS
-      let games = found.length ? await read(GAMES_DAYS) : []
-      // A pro who took a month off still shows their last games, over the signature's window,
-      // rather than an empty page next to a signature champion.
-      if (!games.length && found.length && playerIds.length === 1) {
-        games = await read(SIGNATURE_DAYS)
-        if (games.length) windowDays = SIGNATURE_DAYS
-      }
+      const { games, windowDays } = found.length
+        ? await gamesWindow(read, playerIds.length === 1)
+        : { games: [] as ProGame[], windowDays: GAMES_DAYS }
       // Each game links to its account under the Riot ID it carries now.
       const current = await this.currentRiotIds([...new Set(games.map((g) => g.puuid ?? ''))])
       for (const g of games) g.current = current.get(g.puuid ?? '') ?? g.account
@@ -1145,40 +1353,47 @@ export class ProService {
 
   /**
    * Who played some games: for each, the lane opponent when a pro, and every other pro in it with
-   * their champion and side. One read of the games' players and their pro accounts.
+   * their champion and side (`otherPros`). One read of the games' players and their pro accounts;
+   * a game that comes back short of its ten players is read again on its own, like the match
+   * lists do (ClickHouse 25.11 leaves rows out of some wide reads by match id).
    */
   private async whoPlayed(games: ProGame[], self: Set<string>) {
     if (!games.length) return
-    const players = await rows(GAME_PLAYERS_SQL, { ids: games.map((g) => g.matchId) })
+    const ids = games.map((g) => g.matchId)
+    let players = await rows(GAME_PLAYERS_SQL, { ids })
+    const counted = new Map<string, number>()
+    for (const r of players) counted.set(String(r[0]), (counted.get(String(r[0])) ?? 0) + 1)
+    const short = ids.filter((id) => (counted.get(id) ?? 0) < GAME_LINES).slice(0, 5)
+    if (short.length) {
+      const again = await Promise.all(
+        short.map((id) => rows(GAME_PLAYERS_SQL, { ids: [id] }).catch(() => null))
+      )
+      const read = new Set(short.filter((_, i) => again[i]))
+      players = [
+        ...players.filter((r) => !read.has(String(r[0]))),
+        ...again.flatMap((list) => list ?? []),
+      ]
+    }
     const playerOf = await this.prosOf(players.map((r) => String(r[3])))
-    const found = players.flatMap(([m, team, champion, puuid]) => {
-      const player = playerOf.get(String(puuid))
-      return player ? [[m, team, champion, puuid, player]] : []
-    })
-    const tags = await this.tags([...new Set(found.map((r) => String(r[4])))])
-    const byMatch = new Map<
-      string,
-      { team: number; champion: number; puuid: string; player: string }[]
-    >()
-    for (const [m, team, champion, puuid, player] of found) {
+    const tags = await this.tags([...new Set(playerOf.values())])
+    const byMatch = new Map<string, GameLine[]>()
+    for (const [m, team, champion, puuid] of players) {
       const list = byMatch.get(String(m)) ?? []
       list.push({
         team: Number(team),
         champion: Number(champion),
         puuid: String(puuid),
-        player: String(player),
+        player: playerOf.get(String(puuid)) ?? null,
       })
       byMatch.set(String(m), list)
     }
     for (const g of games) {
-      const list = byMatch.get(g.matchId) ?? []
-      const mine = list.find((x) => x.champion === g.champion && self.has(x.player))
-      const myTeam = mine?.team
-      g.pros = list
-        .filter((x) => x !== mine && tags.has(x.player))
-        .map((x) => ({ pro: tags.get(x.player)!, champion: x.champion, ally: x.team === myTeam }))
-      const opp = list.find((x) => x.puuid === g.opponentPuuid)
-      g.opponentPro = opp ? (tags.get(opp.player) ?? null) : null
+      const lines = byMatch.get(g.matchId) ?? []
+      g.pros = otherPros(g, lines, self)
+        .filter((x) => tags.has(x.player))
+        .map((x) => ({ pro: tags.get(x.player)!, champion: x.champion, ally: x.ally }))
+      const opp = lines.find((x) => x.puuid === g.opponentPuuid && x.player !== null)
+      g.opponentPro = opp ? (tags.get(opp.player!) ?? null) : null
     }
   }
 
@@ -1268,16 +1483,42 @@ export class ProService {
     )
   }
 
-  /** The pro player behind each of some PUUIDs (`pro_puuids`), by PUUID. */
+  /**
+   * The pro player behind each of some PUUIDs, by PUUID: the PUUIDs our keys resolved or linked
+   * for pro accounts (`pro_puuids`), else the pro account with the Riot ID the PUUID's newest
+   * stored game carries. A Riot ID is one Riot account on every server, so a pro who moved to a
+   * server pro data does not list, whose games another key stored, is still found.
+   */
   private async prosOf(puuids: string[]) {
-    const ids = [...new Set(puuids.filter(Boolean))]
+    const ids = [...new Set(puuids.filter((p) => p && p !== 'BOT'))]
     if (!ids.length) return new Map<string, string>()
     const found = await rows(
       `SELECT puuid, toString(any(player_id)) FROM pro_puuids FINAL
        WHERE puuid IN {ids:Array(String)} GROUP BY puuid`,
       { ids }
     )
-    return new Map(found.map(([puuid, player]) => [String(puuid), String(player)]))
+    const out = new Map(found.map(([puuid, player]) => [String(puuid), String(player)]))
+    const rest = ids.filter((id) => !out.has(id))
+    const named = [...(await this.currentRiotIds(rest))].flatMap(([puuid, id]) => {
+      const at = id.lastIndexOf('#')
+      return at > 0 ? [{ puuid, gameName: id.slice(0, at), tagLine: id.slice(at + 1) }] : []
+    })
+    if (!named.length) return out
+    const { rows: accounts } = await db
+      .rawQuery(
+        `SELECT DISTINCT ON (q.k) q.k, a.player_id
+         FROM unnest(?::text[], ?::text[], ?::text[]) AS q(k, n, t)
+         JOIN pro_account a ON a.game_name = q.n::citext AND a.tag_line = q.t::citext
+         ORDER BY q.k, a.updated_at DESC`,
+        [named.map((n) => n.puuid), named.map((n) => n.gameName), named.map((n) => n.tagLine)]
+      )
+      .catch((error: unknown) => {
+        logger.warn({ err: error }, 'pro accounts by Riot ID unavailable')
+        return { rows: [] as { k: string; player_id: string }[] }
+      })
+    for (const r of accounts as { k: string; player_id: string }[])
+      out.set(r.k, String(r.player_id))
+    return out
   }
 
   /** Tags of players by id. */
