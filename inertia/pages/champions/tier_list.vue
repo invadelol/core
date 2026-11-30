@@ -18,7 +18,7 @@ import Fig from '../../components/champions/Fig.vue'
 import WinPickPlot, { type PlotChampion } from '../../components/champions/WinPickPlot.vue'
 import TrendSpark from '../../components/champions/TrendSpark.vue'
 import { TIERS, champIconUrl, roleOf } from '../../lib/champions.js'
-import { patchName } from '../../lib/patches.js'
+import { patchName, patchText } from '../../lib/patches.js'
 import { barWidth, movers, p1, thousands } from '../../lib/tier_lists.js'
 
 type Position = 'TOP' | 'JUNGLE' | 'MIDDLE' | 'BOTTOM' | 'UTILITY'
@@ -172,7 +172,7 @@ const since = (r: Row) => {
 </script>
 
 <template>
-  <Head :title="`LoL ${title.toLowerCase()}`" />
+  <Head :title="`LoL ${title.toLowerCase()}${filter ? `, ${patchText(filter.patch)}` : ''}`" />
   <SiteLayout>
     <div class="wrap">
       <Masthead
