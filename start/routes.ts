@@ -145,6 +145,9 @@ router
       .get('/matches/:id', [MatchesController, 'show'])
       .use([middleware.riotQuota({ kind: 'timeline' }), middleware.httpCache()])
 
+    /** The known pros and the Solo/Duo ranks of a stored game's players (stored data only). */
+    router.get('/matches/:id/players', [MatchesController, 'players'])
+
     /** Rune pages from our own ranked games, for any champion in any role. */
     router.get('/runes/:champion/:role', [RuneStatsController, 'show'])
 

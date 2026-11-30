@@ -432,3 +432,25 @@ export function ownPuuid(
   )
   return same.length === 1 ? same[0].puuid : puuid
 }
+
+/** The known pros and the Solo/Duo ranks of a game's players, by PUUID (`/api/matches/:id/players`). */
+export type MatchPlayers = Required<Pick<Match, 'pros' | 'ranks'>>
+
+/**
+ * Asks for a game's pros and ranks, apart from the game itself so it never waits for them: the
+ * page asks both at once and draws the game as soon as it is there. Null when they could not be
+ * read (the game then shows without them).
+ */
+export async function fetchPlayers(matchId: string): Promise<MatchPlayers | null> {
+  try {
+    const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/players`)
+    if (!res.ok) return null
+    const body = (await res.json()) as Partial<MatchPlayers>
+    return body && typeof body === 'object' ? { pros: body.pros ?? {}, ranks: body.ranks ?? {} } : null
+  } catch {
+    return null
+  }
+}
+
+/** Whether a game already carries its players' pros and ranks (the match answer had them kept). */
+export const hasPlayers = (match: Pick<Match, 'pros' | 'ranks'>) => !!match.pros && !!match.ranks

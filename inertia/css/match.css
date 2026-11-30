@@ -73,7 +73,78 @@
     height: 24px;
   }
   .vb .sbr .tagm {
-    margin-left: 6px;
+    margin-left: 0;
+  }
+  /* A player's name, then their MVP and pro tags. The name's link covers the whole row (the row
+     opens their profile), and the pro tag sits above it with its own link, to the pro's page. */
+  .vb .mx-nm {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .vb .mx-nm > .mx-go {
+    flex: 0 1 auto;
+    min-width: 0;
+    color: inherit;
+  }
+  .vb :is(.sbr, .tbl-r).go {
+    position: relative;
+    cursor: pointer;
+  }
+  .vb :is(.sbr, .tbl-r).go .mx-go::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .vb :is(.sbr, .tbl-r) .iv-pro {
+    position: relative;
+    z-index: 1;
+    flex: 0 1 auto;
+  }
+  /* The summary's rank: crest and short tier ("GM", "D1"); LP and "now" are in its tooltip and
+     on the Scoreboard tab. The line never spills into the K/D/A beside it. */
+  .vb .sbr .mx-kit {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .vb .sbr .mx-rank {
+    margin-left: 5px;
+  }
+  .vb .sbr .mx-rank small {
+    display: none;
+  }
+  /* With the side column beside it, the summary's name column is the narrowest: the K/D/A and
+     damage columns give it what they do not use, so a pro's tag and a rank fit. */
+  @media (min-width: 1200px) {
+    .vb .pg-mx .sbh,
+    .vb .pg-mx .sbr {
+      grid-template-columns: 46px minmax(0, 1fr) 88px 84px 44px 52px 44px 150px 44px;
+      column-gap: 10px;
+    }
+  }
+  /* The summary's name column is narrow: the pro tag keeps their photo, "Pro" and name whole
+     (the team is in its tooltip and on the Scoreboard tab), the Riot ID gives way. */
+  .vb .sbr .iv-pro {
+    flex: none;
+  }
+  .vb .sbr .iv-pro small {
+    display: none;
+  }
+  .vb .sbr .mx-go {
+    min-width: 3em;
+  }
+  .vb .mx-sb .mx-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .vb .mx-sb .mx-sub .iv-rank {
+    flex: none;
+  }
+  .vb .mx-sb .mx-go {
+    min-width: 5em;
   }
   @media (max-width: 1199px) {
     .vb .pg-mx .side2 {

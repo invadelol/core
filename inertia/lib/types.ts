@@ -1,4 +1,4 @@
-import type { Position } from '@invadelol/ui/logic'
+import type { Position, ProRef, SoloRank } from '@invadelol/ui/logic'
 
 export interface Summoner {
   puuid: string
@@ -130,6 +130,10 @@ export interface Match {
   events?: MatchEvent[]
   /** Every item bought and sold, loaded with the events (empty for matches stored before them). */
   shop?: { t: number; player: number; item: number; sold: boolean }[]
+  /** The known pros among the players, by PUUID (the opened game only, `/api/matches/:id`). */
+  pros?: Record<string, ProRef>
+  /** The players' Solo/Duo ranks the site stores, by PUUID (the opened game only). */
+  ranks?: Record<string, SoloRank>
 }
 
 /** A kill or an objective. Participant ids match `TimelineEntry.participantId`. */

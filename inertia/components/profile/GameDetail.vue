@@ -12,7 +12,7 @@ import { Breakdown, BuildTab, Icon, Scoreboard, Timeline, useFormat } from '@inv
 import { hasEvents } from '@invadelol/ui/logic'
 import MatchChart from '../match/MatchChart.vue'
 import { afterPaint } from '../../lib/after_paint.js'
-import { detailOf, ownPuuid } from '../../lib/match.js'
+import { detailOf, fetchPlayers, hasPlayers, ownPuuid } from '../../lib/match.js'
 import { profilePath } from '../../lib/format.js'
 import type { Match } from '../../lib/types.js'
 
@@ -34,13 +34,25 @@ async function load() {
   detail.value = cache.get(id) ?? detailOf(props.match)
   loading.value = !cache.has(id)
   if (!loading.value) return
+  // The players' pros and ranks are asked beside the game and fill its rows when they come:
+  // the game never waits for them.
+  const players = fetchPlayers(id)
   try {
     const res = await fetch(`/api/matches/${encodeURIComponent(id)}`)
     // 202 is a game not stored yet (the API is fetching it), never a match to draw.
     if (res.status !== 200) throw new Error()
-    const d = detailOf((await res.json()) as Match)
+    const full = (await res.json()) as Match
+    const d = detailOf(full)
     cache.set(id, d)
     if (id === props.match.matchId) detail.value = d
+    if (!hasPlayers(full)) {
+      void players.then((found) => {
+        if (!found || cache.get(id) !== d) return
+        const filled = detailOf({ ...full, ...found })
+        cache.set(id, filled)
+        if (id === props.match.matchId) detail.value = filled
+      })
+    }
   } catch {
     if (id === props.match.matchId) error.value = 'This game could not be loaded.'
   } finally {

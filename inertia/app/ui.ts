@@ -9,11 +9,13 @@ import { createInvadeUi, type LinkTarget } from '@invadelol/ui'
 import { assetUrl, nameOf } from '../lib/assets.js'
 import { profilePath } from '../lib/format.js'
 
-/** Only players have a page of their own on the site. */
+/** Players and pros have a page of their own on the site. */
 const linkTo = (to: LinkTarget) =>
   to.kind === 'player' && to.gameName && to.tagLine
     ? profilePath(to.gameName, to.tagLine)
-    : undefined
+    : to.kind === 'pro' && to.slug
+      ? `/pro/${encodeURIComponent(to.slug)}`
+      : undefined
 
 export const invadeUi = () =>
   createInvadeUi({

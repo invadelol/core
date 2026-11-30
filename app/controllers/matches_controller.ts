@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 
 import matchRepository from '#services/analytics/match_repository'
+import matchPlayersService from '#services/match_players_service'
 import matchSourceService from '#services/match_source_service'
 import matchesService from '#services/matches_service'
 import pendingMatches from '#services/pending_matches'
@@ -28,6 +29,8 @@ export default class MatchesController {
    * later) is queued to be fetched from Riot in the background, and the answer is 202 with
    * `Retry-After` until it is stored. 404 once Riot did not give it. Neither is ever cached.
    * @paramPath id - Match id (EUW1_7998180573)
+   * When they are already kept, the answer adds `pros` and `ranks` by PUUID (as `players` serves
+   * them); otherwise it leaves them out and `players` has them a moment later.
    * @responseBody 200 - <Match>
    * @responseBody 202 - {"status": "pending", "matchId": "EUW1_7998180573", "retryAfter": 5}
    * @responseBody 404 - {"message": "Match not found"}
@@ -72,6 +75,26 @@ export default class MatchesController {
       }
     }
 
-    return response.ok(Object.assign(match, provenance))
+    // The known pros among the players and their Solo/Duo ranks ride along only when already
+    // kept: otherwise they are read in the background and the page asks for them after
+    // (`players`), so the game never waits for them.
+    const players = await matchPlayersService.kept(match)
+    return response.ok(Object.assign(match, provenance, players ?? {}))
+  }
+
+  /**
+   * The known pros among a stored game's players and their Solo/Duo ranks, by PUUID: what
+   * invade.lol stores, never a Riot request. A pro: their page's slug, name, team and photo
+   * address. A rank: read around the time of the game (`at: "game"`), else their recent one
+   * (`at: "now"`); unknown ranks are left out. Kept per game.
+   * @paramPath id - Match id (EUW1_7998180573)
+   * @responseBody 200 - {"pros": {}, "ranks": {}}
+   * @responseBody 404 - {"message": "Match not found"}
+   */
+  async players({ request, params, response }: HttpContext) {
+    await request.validateUsing(matchIdParamsValidator, { data: params })
+    const match = await matchRepository.getSummaryById(params.id)
+    if (!match) return response.notFound({ message: 'Match not found' })
+    return response.ok(await matchPlayersService.of(match))
   }
 }

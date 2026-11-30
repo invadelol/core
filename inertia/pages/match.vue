@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
-import { BuildTab, ObjectiveIcon, Timeline } from '@invadelol/ui'
+import { BuildTab, ObjectiveIcon, ProTag, RankTag, Timeline } from '@invadelol/ui'
 import { hasEvents, queueName, type MatchDetail } from '@invadelol/ui/logic'
 import SiteLayout from '../components/SiteLayout.vue'
 import MatchChart from '../components/match/MatchChart.vue'
@@ -15,7 +15,7 @@ import SortHead from '../components/ui/SortHead.vue'
 import { useSort } from '../components/ui/sort.js'
 import { assetUrl, champIcon, championName, championSplash } from '../lib/assets.js'
 import { decodeSlug, ordinal, parseSlug, profilePath } from '../lib/format.js'
-import { detailOf } from '../lib/match.js'
+import { detailOf, fetchPlayers, hasPlayers, type MatchPlayers } from '../lib/match.js'
 import { patchName } from '../lib/patch.js'
 import { SERVER } from '../lib/board.js'
 import type { Match } from '../lib/types.js'
@@ -105,7 +105,24 @@ function askAgain(seconds: number) {
 function onVisible() {
   if (!disposed) void load()
 }
+/* The players' pros and ranks are asked beside the game, never before it: the game draws as
+   soon as it is here, and they fill their places in its rows when they come. */
+let playersAsk: Promise<MatchPlayers | null> | null = null
+const askPlayers = () => (playersAsk ??= fetchPlayers(props.matchId))
+async function fillPlayers(again: boolean): Promise<void> {
+  const players = await askPlayers()
+  if (disposed || !match.value || hasPlayers(match.value)) return
+  if (!players) {
+    // Asked while the game was not stored yet: once more now that it is.
+    if (!again) return
+    playersAsk = null
+    return fillPlayers(false)
+  }
+  match.value = { ...match.value, ...players }
+  detail.value = detailOf(match.value)
+}
 async function load() {
+  askPlayers()
   try {
     const res = await fetch(`/api/matches/${encodeURIComponent(props.matchId)}`, {
       cache: 'no-store',
@@ -127,6 +144,7 @@ async function load() {
     }
     match.value = await res.json()
     detail.value = detailOf(match.value!)
+    if (!hasPlayers(match.value!)) void fillPlayers(true)
     selected.value = Math.max(
       0,
       detail.value.players.findIndex((p) => p.puuid === ownerPuuid.value)
@@ -533,23 +551,26 @@ async function copy() {
                 >
                 <span>Items</span><span>Score</span>
               </div>
-              <component
-                :is="playerHref(p) ? Link : 'div'"
+              <div
                 v-for="p in sideOf(t.teamId)"
                 :key="p.participantId"
                 class="sbr"
-                :class="{ me: p.puuid === ownerPuuid }"
-                :href="playerHref(p) ?? undefined"
+                :class="{ me: p.puuid === ownerPuuid, go: !!playerHref(p) }"
               >
                 <span class="chq2"
                   ><Frame :src="champIcon(p.championId)" size="s" /><b>{{ p.level }}</b></span
                 >
                 <span class="col" style="min-width: 0">
-                  <span class="h5 ell"
-                    >{{ p.gameName || championName(p.championId)
-                    }}<span v-if="p.rank === 1" class="tagm">MVP</span></span
-                  >
-                  <span class="row" style="gap: 3px; margin-top: 4px">
+                  <span class="mx-nm"
+                    ><component
+                      :is="playerHref(p) ? Link : 'span'"
+                      :href="playerHref(p) ?? undefined"
+                      class="h5 ell mx-go"
+                      >{{ p.gameName || championName(p.championId) }}</component
+                    ><span v-if="p.rank === 1" class="tagm">MVP</span
+                    ><ProTag v-if="p.pro" :pro="p.pro"
+                  /></span>
+                  <span class="row mx-kit" style="gap: 3px; margin-top: 4px">
                     <img
                       v-if="p.perks[0]"
                       class="ico-s"
@@ -565,6 +586,7 @@ async function copy() {
                       alt=""
                       style="width: 18px; height: 18px"
                     />
+                    <RankTag v-if="p.solo" :rank="p.solo" :size="13" short class="mx-rank" />
                   </span>
                 </span>
                 <span class="col">
@@ -591,7 +613,7 @@ async function copy() {
                     alt=""
                 /></span>
                 <ScoreDial :value="score100(p)" size="sm" :place="placeWord(p.rank)" />
-              </component>
+              </div>
             </div>
 
             <div v-if="lanes.length" class="card">
@@ -731,22 +753,27 @@ async function copy() {
                 <SortHead :sorter="statSort" col="vision" label="Vision" class="n" />
                 <span>Items</span>
               </div>
-              <component
-                :is="playerHref(p) ? Link : 'div'"
+              <div
                 v-for="p in sortedSide(t.teamId)"
                 :key="p.participantId"
                 class="tbl-r"
-                :class="{ me: p.puuid === ownerPuuid }"
-                :href="playerHref(p) ?? undefined"
+                :class="{ me: p.puuid === ownerPuuid, link: !!playerHref(p), go: !!playerHref(p) }"
               >
                 <span class="who"
                   ><Frame :src="champIcon(p.championId)" :width="32" size="xs" /><span
                     class="col"
                     style="min-width: 0"
-                    ><span class="h5 ell">{{ p.gameName || championName(p.championId) }}</span
-                    ><span class="meta"
-                      >{{ championName(p.championId) }}, level {{ p.level }}</span
-                    ></span
+                    ><span class="mx-nm"
+                      ><component
+                        :is="playerHref(p) ? Link : 'span'"
+                        :href="playerHref(p) ?? undefined"
+                        class="h5 ell mx-go"
+                        >{{ p.gameName || championName(p.championId) }}</component
+                      ><ProTag v-if="p.pro" :pro="p.pro" /></span
+                    ><span class="meta mx-sub"
+                      ><span class="ell">{{ championName(p.championId) }}, level {{ p.level }}</span
+                      ><RankTag v-if="p.solo" :rank="p.solo"
+                    /></span></span
                   ></span
                 >
                 <span class="kda" style="font-size: 14px"
@@ -767,7 +794,7 @@ async function copy() {
                     :src="assetUrl('item', it)"
                     alt=""
                 /></span>
-              </component>
+              </div>
             </div>
           </div>
         </section>

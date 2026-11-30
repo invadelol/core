@@ -200,7 +200,7 @@ const leagueOf = (teamSlug: string | null | undefined): LeagueRef | null => {
 }
 
 /** What every page loader reads first: the leagues and which pros have a photo. */
-const ready = () => Promise.all([leagueCatalog(), proPhotoService.index()])
+export const ready = () => Promise.all([leagueCatalog(), proPhotoService.index()])
 
 /** A photo version, only when there is one (most tags are sent without). */
 const photoOf = (slug: string) => {
@@ -221,7 +221,7 @@ const teamOf = (r: Record<string, any>): TeamRef | null =>
       }
     : null
 
-const tagOf = (r: Record<string, any>): ProTag => ({
+export const tagOf = (r: Record<string, any>): ProTag => ({
   slug: r.slug,
   name: r.name,
   role: r.role ?? null,
@@ -232,7 +232,7 @@ const tagOf = (r: Record<string, any>): ProTag => ({
 })
 
 /** A player's current team (an active one first, the newest). */
-const CURRENT_TEAM = `
+export const CURRENT_TEAM = `
   LEFT JOIN LATERAL (
     SELECT t.id AS team_id, t.slug AS team_slug, t.name AS team_name, t.short_name AS team_short,
            t.region AS team_region
