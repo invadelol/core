@@ -704,15 +704,22 @@ export class ProService {
       await ready()
       const found = await this.puuids(playerIds)
       const riotIdOf = new Map(found.map((f) => [f.puuid, `${f.game_name}#${f.tag_line}`]))
-      const games = found.length
-        ? await this.readGames({
-            puuids: [...riotIdOf.keys()],
-            since: Date.now() - GAMES_DAYS * 86_400_000,
-            limit: 400,
-            account: (puuid) => riotIdOf.get(puuid) ?? '',
-            detail: 20,
-          })
-        : []
+      const read = (days: number) =>
+        this.readGames({
+          puuids: [...riotIdOf.keys()],
+          since: Date.now() - days * 86_400_000,
+          limit: 400,
+          account: (puuid) => riotIdOf.get(puuid) ?? '',
+          detail: 20,
+        })
+      let windowDays = GAMES_DAYS
+      let games = found.length ? await read(GAMES_DAYS) : []
+      // A pro who took a month off still shows their last games, over the signature's window,
+      // rather than an empty page next to a signature champion.
+      if (!games.length && found.length && playerIds.length === 1) {
+        games = await read(SIGNATURE_DAYS)
+        if (games.length) windowDays = SIGNATURE_DAYS
+      }
       // Each game links to its account under the Riot ID it carries now.
       const current = await this.currentRiotIds([...new Set(games.map((g) => g.puuid ?? ''))])
       for (const g of games) g.current = current.get(g.puuid ?? '') ?? g.account
@@ -733,6 +740,7 @@ export class ProService {
       const kinds = playerIds.length === 1 ? await itemKinds() : null
       return {
         games: recent.map(publicGame),
+        windowDays,
         ...summary,
         builds: kinds ? buildsOf(games, kinds, summary.champions.slice(0, 8)) : [],
         pools: playerIds.length > 1 ? poolsOf(games) : {},
@@ -749,6 +757,7 @@ export class ProService {
       return {
         failed: true,
         games: [] as ProGame[],
+        windowDays: GAMES_DAYS,
         ...emptySummary(),
         builds: [] as ProBuild[],
         pools: {} as Record<string, { champion: number; games: number; wins: number }[]>,

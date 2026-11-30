@@ -69,6 +69,8 @@ const props = defineProps<{
     }[]
     games: Game[]
     record: { games: number; wins: number; kills: number; deaths: number; assists: number }
+    /** The days the games and record cover: 30, or longer when a month holds none. */
+    windowDays?: number
     builds: Build[]
   }
   roster: {
@@ -164,7 +166,20 @@ const peakWords = computed(() => {
   const lp = APEX.includes(p.peakTier) && p.peakLp !== null ? ` ${n(p.peakLp)}` : ''
   return `${rankWords(p.peakTier, p.peakDivision)}${lp}`
 })
-/** Their last 30 days of solo queue, every account. */
+/** The span the games cover: the last 30 days, or the last months when a month holds none. */
+const windowDays = computed(() => props.pro.windowDays ?? 30)
+const windowWords = computed(() =>
+  windowDays.value <= 30 ? `${windowDays.value} days` : `${Math.round(windowDays.value / 30)} months`
+)
+/** How long ago their newest stored solo queue game was, when it is older than a month. */
+const lastPlayed = computed(() => {
+  if (windowDays.value <= 30) return null
+  const newest = Math.max(0, ...props.pro.games.map((g) => g.startMs ?? 0))
+  if (!newest) return null
+  const days = Math.max(1, Math.floor((Date.now() - newest) / 86_400_000))
+  return `${days} days ago`
+})
+/** Their solo queue over that span, every account. */
 const rec = computed(() => {
   const r = props.pro.record
   return {
@@ -344,10 +359,10 @@ const accountSort = useSort(
                 >
               </span>
             </div>
-            <div class="pp-rc-figs" title="Solo queue, every account, last 30 days">
+            <div class="pp-rc-figs" :title="`Solo queue, every account, last ${windowWords}`">
               <span class="pp-fig"
                 ><span class="fg-s num">{{ n(rec.games) }}</span
-                ><span class="meta">Games, 30 days</span></span
+                ><span class="meta">Games, {{ windowWords }}</span></span
               >
               <span class="pp-fig"
                 ><span class="fg-s num"
@@ -431,7 +446,7 @@ const accountSort = useSort(
           <CardHead
             title="Champions and builds"
             icon="grid"
-            meta="Their own solo queue games, last 30 days"
+            :meta="`Their own solo queue games, last ${windowWords}`"
           />
           <div v-for="b in pro.builds" :key="b.champion" class="es-bd">
             <Link
@@ -481,7 +496,7 @@ const accountSort = useSort(
             v-if="!pro.builds.length"
             compact
             icon="grid"
-            title="No stored solo queue game in 30 days"
+            :title="`No stored solo queue game in ${windowWords}`"
           />
         </div>
       </section>
@@ -592,7 +607,14 @@ const accountSort = useSort(
         </div>
       </section>
       <p v-if="tab !== 'accounts'" class="meta" style="margin-top: 14px">
-        Solo queue: the games Invade stored of their accounts in the last 30 days.
+        <template v-if="lastPlayed"
+          >No solo queue game in the last 30 days: their last stored games, the newest
+          {{ lastPlayed }}.</template
+        >
+        <template v-else
+          >Solo queue: the games Invade stored of their accounts in the last
+          {{ windowWords }}.</template
+        >
       </p>
     </div>
   </SiteLayout>
