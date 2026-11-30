@@ -5,11 +5,16 @@ import proService from '#services/pro_service'
 import { championSlug } from '../../inertia/lib/champions.js'
 import { DISCORD_URL, REPO_URL, X_URL } from '../../inertia/lib/links.js'
 import { RENDERER } from '#services/og/version'
+import { ENTITY } from '#services/page_meta'
 
 const SITE = 'https://invade.lol'
 
 const DESCRIPTION =
   'Look up any League of Legends player: rank, match history and a score for every game. Get Invade, the free desktop app for Windows and macOS.'
+
+/** Who makes the site and the app, for the Organization in the home page's structured data. */
+const ORGANIZATION_DESCRIPTION =
+  'Invade makes invade.lol, a League of Legends statistics website, and Invade, a free League of Legends companion app for Windows and macOS. Not endorsed by Riot Games.'
 
 export default class HomeController {
   /**
@@ -38,11 +43,13 @@ export default class HomeController {
         {
           '@context': 'https://schema.org',
           '@type': 'WebSite',
+          '@id': ENTITY.website,
           'name': 'invade.lol',
           'alternateName': 'Invade',
           'url': `${SITE}/`,
           'description': DESCRIPTION,
           'inLanguage': 'en',
+          'publisher': { '@id': ENTITY.organization },
           'potentialAction': {
             '@type': 'SearchAction',
             'target': { '@type': 'EntryPoint', 'urlTemplate': `${SITE}/search?q={query}` },
@@ -52,9 +59,11 @@ export default class HomeController {
         {
           '@context': 'https://schema.org',
           '@type': 'Organization',
+          '@id': ENTITY.organization,
           'name': 'Invade',
           'url': `${SITE}/`,
           'logo': `${SITE}/icons/icon-512.png`,
+          'description': ORGANIZATION_DESCRIPTION,
           'sameAs': [X_URL, DISCORD_URL, REPO_URL],
         },
       ],

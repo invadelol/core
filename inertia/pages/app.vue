@@ -7,12 +7,14 @@ import Glyph from '../components/ui/Glyph.vue'
 import Icon from '../components/ui/Icon.vue'
 import MoreLink from '../components/ui/MoreLink.vue'
 import { patchName } from '../lib/patch.js'
+import { APP_FAQ } from '../lib/app_faq.js'
 import '../css/app-facet.css'
 
 /**
  * /app, the desktop app's page (Facet): the app in one line with the download and its Home, then
  * the build in champion select and the score after each game, each beside the app's own screen,
- * then what the newest version changed and what it runs on. The screens are captures of the app
+ * then what the newest version changed and what it runs on, then the questions people ask about
+ * it (lib/app_faq.ts, also the page's FAQPage data). The screens are captures of the app
  * itself (public/app-page), with fictional players.
  */
 const props = defineProps<{
@@ -54,9 +56,7 @@ const SHOTS = {
 </script>
 
 <template>
-  <Head title="Invade for desktop">
-    <link rel="canonical" href="https://invade.lol/app" />
-  </Head>
+  <Head title="Invade for desktop" />
   <SiteLayout>
     <div class="wrap">
       <section class="ap-hero">
@@ -167,6 +167,16 @@ const SHOTS = {
                 >{{ n(discord.members) }} players, {{ n(discord.online) }} online</span
               >
             </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ap-faq" aria-labelledby="questions">
+        <h2 id="questions" class="h1">Questions</h2>
+        <div class="ap-qs">
+          <div v-for="item in APP_FAQ" :key="item.q" class="ap-q">
+            <h3>{{ item.q }}</h3>
+            <p>{{ item.a }}</p>
           </div>
         </div>
       </section>
