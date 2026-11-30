@@ -10,6 +10,13 @@ import logger from '@adonisjs/core/services/logger'
  * release built into the site covers the time before the first answer (or a
  * GitHub outage). Any installer of the releases repo is a fine landing: the
  * app updates itself on its first launch.
+ *
+ * Windows goes to Invade Setup once it is published: a small installer on the
+ * releases repo's `installer` release that downloads, verifies and installs the
+ * newest release itself. It stays the same file across releases, so SmartScreen's
+ * trust in it builds up instead of starting over with every new setup.exe. Until
+ * it is there (or while GitHub has not said so), Windows gets the release's own
+ * setup.exe.
  */
 
 export const DESKTOP_PLATFORMS = ['windows', 'mac-arm', 'mac-intel'] as const
@@ -27,6 +34,8 @@ const DOWNLOADS = `${REPOSITORY}releases/download/`
 const API_URL = 'https://api.github.com/repos/invadelol/releases/releases/latest'
 /** The app's own update feed: a plain file download, outside the API's hourly limit. */
 const FEED_URL = `${REPOSITORY}releases/latest/download/latest.json`
+/** Invade Setup, at a fixed address for good: SmartScreen's trust belongs to that one file. */
+export const SETUP_URL = `${DOWNLOADS}installer/Invade-Setup.exe`
 
 /** How long an answer is used before it is read again in the background. */
 const FRESH_MS = 5 * 60_000
@@ -172,9 +181,30 @@ export function fetchJson(url: string, ms: number): Promise<unknown> {
   })
 }
 
+/**
+ * Whether a release file exists, within `ms`: GitHub answers a download with a redirect
+ * to the file, or 404. A plain download, outside the API's hourly limit.
+ */
+export function probeDownload(url: string, ms: number): Promise<boolean> {
+  const host = new URL(url).host
+  return withDeadline(ms, host, async (signal) => {
+    const response = await fetch(url, {
+      method: 'HEAD',
+      redirect: 'manual',
+      headers: { 'user-agent': 'invade.lol' },
+      signal,
+    })
+    if (response.status === 404) return false
+    if (response.status >= 200 && response.status < 400) return true
+    throw new Error(`${host} answered ${response.status}`)
+  })
+}
+
 interface Options {
   /** Reads one JSON document; GitHub in production, a stand-in in tests. */
   read: (url: string, ms: number) => Promise<unknown>
+  /** Whether a release file exists; GitHub in production, a stand-in in tests. */
+  probe: (url: string, ms: number) => Promise<boolean>
   readTimeoutMs: number
   firstWaitMs: number
 }
@@ -185,11 +215,14 @@ export class DesktopReleases {
   #retryAt = 0
   #failing = false
   #waitedInVain = false
+  /** What the last check of Invade Setup said; kept when a check gets no answer. */
+  #setupPublished = false
   #options: Options
 
   constructor(options: Partial<Options> = {}) {
     this.#options = {
       read: fetchJson,
+      probe: probeDownload,
       readTimeoutMs: READ_TIMEOUT_MS,
       firstWaitMs: FIRST_WAIT_MS,
       ...options,
@@ -262,8 +295,33 @@ export class DesktopReleases {
     return this.#reading
   }
 
-  /** The release list first (it names every file), then the update feed. */
+  /** The newest release, with Invade Setup for Windows once it is published. */
   async #readRelease(): Promise<DesktopRelease> {
+    const [release, setup] = await Promise.all([this.#readLatest(), this.#readSetup()])
+    return setup ? { ...release, urls: { ...release.urls, windows: SETUP_URL } } : release
+  }
+
+  /**
+   * Whether Invade Setup is published. A check without an answer keeps the last one, and
+   * never fails or holds up the release read.
+   */
+  async #readSetup(): Promise<boolean> {
+    try {
+      const ms = this.#options.readTimeoutMs
+      this.#setupPublished = await withDeadline(ms, 'Invade Setup', () =>
+        this.#options.probe(SETUP_URL, ms)
+      )
+    } catch (error) {
+      logger.warn(
+        { err: error, serving: this.#setupPublished ? 'setup' : 'installer' },
+        'could not check Invade Setup'
+      )
+    }
+    return this.#setupPublished
+  }
+
+  /** The release list first (it names every file), then the update feed. */
+  async #readLatest(): Promise<DesktopRelease> {
     let apiError: unknown
     try {
       const release = parseRelease(await this.#options.read(API_URL, this.#options.readTimeoutMs))
@@ -288,6 +346,7 @@ export class DesktopReleases {
     this.#retryAt = 0
     this.#failing = false
     this.#waitedInVain = false
+    this.#setupPublished = false
   }
 }
 
