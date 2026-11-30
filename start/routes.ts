@@ -372,6 +372,14 @@ router.get('/presence/:file', [() => import('#controllers/presence_cards_control
 
 router.get('/sitemap.xml', [() => import('#controllers/sitemaps_controller'), 'index'])
 
+/** What the site is and where its pages live, for language models (llmstxt.org). */
+router.get('/llms.txt', async ({ response }) => {
+  const { llmsFacts, llmsTxt } = await import('#services/llms_txt')
+  response.header('Content-Type', 'text/plain; charset=utf-8')
+  response.header('Cache-Control', 'public, max-age=3600')
+  return response.send(llmsTxt(await llmsFacts()))
+})
+
 router.get('/', [HomeController, 'show']).use(middleware.httpCache({ page: true }))
 
 /** What the header's menus show beside their links: the tier list's picks and the top pros. */
