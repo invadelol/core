@@ -382,6 +382,18 @@ router.get('/llms.txt', async ({ response }) => {
   return response.send(llmsTxt(await llmsFacts()))
 })
 
+/** The IndexNow key file (`/<key>.txt`, app/services/indexnow.ts), before the summoner catch-all. */
+router
+  .get('/:keyFile', async ({ inertia, params, response }) => {
+    const { indexNowKey } = await import('#services/indexnow')
+    const key = indexNowKey()
+    if (!key || params.keyFile !== `${key}.txt`) return notFoundPage({ inertia, response })
+    response.header('Content-Type', 'text/plain; charset=utf-8')
+    response.header('Cache-Control', 'public, max-age=3600')
+    return response.send(key)
+  })
+  .where('keyFile', /^[A-Za-z0-9-]{8,128}\.txt$/)
+
 router.get('/', [HomeController, 'show']).use(middleware.httpCache({ page: true }))
 
 /** What the header's menus show beside their links: the tier list's picks and the top pros. */
