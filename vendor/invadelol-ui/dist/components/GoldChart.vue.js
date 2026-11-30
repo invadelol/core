@@ -71,7 +71,7 @@ const ot = { class: "iv-gch" }, ut = { class: "iv-gch-head" }, it = {
       const m = (o) => F + (1 - o / _) * W, N = [];
       for (let o = 0; o <= _ + 1e-9; o += M) N.push({ y: m(o), label: o ? ye(o) : "0" });
       const D = e > 2700 ? 600 : 300, U = [];
-      for (let o = D; o < e - D / 3; o += D) U.push({ x: s(o), label: j(o) });
+      for (let o = D; o < e - D / 3 && s(e) - s(o) >= 44; o += D) U.push({ x: s(o), label: j(o) });
       const Xe = H.value.map((o) => {
         let C = "";
         for (let K = 0; K < Math.min(l, o.length); K++) C += `${K ? "L" : "M"}${s(t[K]).toFixed(1)} ${m(o[K]).toFixed(1)}`;

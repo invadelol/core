@@ -1,47 +1,47 @@
-const i = /* @__PURE__ */ new Map();
-function a(t, e = 0, n = "en") {
-  const r = `${n}|${e}`;
-  let o = i.get(r);
-  return o || i.set(r, o = new Intl.NumberFormat(n, { minimumFractionDigits: e, maximumFractionDigits: e })), o.format(t);
+const s = /* @__PURE__ */ new Map();
+function o(t, n = 0, e = "en") {
+  const r = `${e}|${n}`;
+  let a = s.get(r);
+  return a || s.set(r, a = new Intl.NumberFormat(e, { minimumFractionDigits: n, maximumFractionDigits: n })), a.format(t);
 }
 function f(t) {
-  const e = Math.max(0, Math.floor(t));
-  return `${Math.floor(e / 60)}:${String(e % 60).padStart(2, "0")}`;
+  const n = Math.max(0, Math.floor(t));
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
 }
-function c(t, e = "en") {
-  const n = t > 0 ? "+" : t < 0 ? "-" : "", r = Math.abs(t);
-  return n + (r >= 1e3 ? `${a(r / 1e3, 1, e)}k` : a(r, 0, e));
+function c(t, n = "en") {
+  const e = t > 0 ? "+" : t < 0 ? "-" : "", r = Math.abs(t);
+  return e + (r >= 1e3 ? `${o(r / 1e3, 1, n)}k` : o(r, 0, n));
 }
-function h(t, e = "en") {
-  return `${a(Math.round(t * 100), 0, e)}%`;
+function h(t, n = "en") {
+  return `${o(Math.round(t * 100), 0, n)}%`;
 }
-function d(t, e = "en") {
-  return t >= 1e5 ? `${a(Math.round(t / 1e3), 0, e)}k` : t >= 1e3 ? `${a(t / 1e3, 1, e)}k` : a(t, 0, e);
+function d(t, n = "en") {
+  return t >= 1e5 ? `${o(Math.round(t / 1e3), 0, n)}k` : t >= 1e3 ? `${o(t / 1e3, 1, n)}k` : o(t, 0, n);
 }
-function M(t, e = "en") {
-  if (e.startsWith("en")) {
-    const n = t % 100, r = n >= 11 && n <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[t % 10] ?? "th";
+function M(t, n = "en") {
+  if (n.startsWith("en")) {
+    const e = t % 100, r = e >= 11 && e <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[t % 10] ?? "th";
     return `${t}${r}`;
   }
-  return e.startsWith("fr") ? t === 1 ? "1er" : `${t}e` : `#${t}`;
+  return n.startsWith("fr") ? t === 1 ? "1er" : `${t}e` : `#${t}`;
 }
-const g = (t) => Math.round(Math.max(0, Math.min(10, t)) * 10), $ = (t, e, n, r = "en") => e === 0 ? t + n > 0 ? "∞" : "0" : a((t + n) / e, 2, r), l = (t) => `${t > 0 ? "+" : t < 0 ? "−" : "±"}${Math.abs(t)}`;
-function w(t, e = "en") {
-  const n = (t - Date.now()) / 1e3, r = new Intl.RelativeTimeFormat(e, { numeric: "auto", style: "short" }), o = Math.abs(n);
-  return o < 3600 ? r.format(Math.round(n / 60), "minute") : o < 86400 ? r.format(Math.round(n / 3600), "hour") : o < 86400 * 30 ? r.format(Math.round(n / 86400), "day") : r.format(Math.round(n / (86400 * 30)), "month");
+const g = (t) => Math.round(Math.max(0, Math.min(10, t)) * 10), $ = (t, n, e, r = "en") => n === 0 ? t + e > 0 ? "∞" : "0" : o((t + e) / n, 2, r), l = (t) => `${t > 0 ? "+" : t < 0 ? "−" : "±"}${Math.abs(t)}`;
+function w(t, n = "en") {
+  const e = Math.min(0, (t - Date.now()) / 1e3), r = new Intl.RelativeTimeFormat(n, { numeric: "auto", style: "short" }), a = Math.abs(e);
+  return a < 3600 ? r.format(Math.min(-1, Math.round(e / 60)), "minute") : a < 86400 ? r.format(Math.round(e / 3600), "hour") : a < 86400 * 30 ? r.format(Math.round(e / 86400), "day") : r.format(Math.round(e / (86400 * 30)), "month");
 }
-function D(t, e, n, r = "en") {
-  const o = new Date(t), u = /* @__PURE__ */ new Date();
+function D(t, n, e, r = "en") {
+  const a = new Date(t), u = /* @__PURE__ */ new Date();
   u.setHours(0, 0, 0, 0);
-  const s = Math.round((u.getTime() - new Date(o.getFullYear(), o.getMonth(), o.getDate()).getTime()) / 864e5);
-  if (s <= 0) return e;
-  if (s === 1) return n;
-  const m = o.getFullYear() === u.getFullYear();
-  return new Intl.DateTimeFormat(r, { weekday: "long", day: "numeric", month: "long", year: m ? void 0 : "numeric" }).format(o);
+  const i = Math.round((u.getTime() - new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime()) / 864e5);
+  if (i <= 0) return n;
+  if (i === 1) return e;
+  const m = a.getFullYear() === u.getFullYear();
+  return new Intl.DateTimeFormat(r, { weekday: "long", day: "numeric", month: "long", year: m ? void 0 : "numeric" }).format(a);
 }
 const y = (t) => {
-  const e = new Date(t);
-  return `${e.getFullYear()}-${e.getMonth()}-${e.getDate()}`;
+  const n = new Date(t);
+  return `${n.getFullYear()}-${n.getMonth()}-${n.getDate()}`;
 };
 export {
   w as ago,
@@ -50,7 +50,7 @@ export {
   D as dayLabel,
   $ as kdaRatio,
   f as mmss,
-  a as num,
+  o as num,
   M as ordinal,
   h as pct,
   g as score100,

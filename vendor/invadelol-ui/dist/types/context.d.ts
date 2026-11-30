@@ -26,6 +26,9 @@ export type LinkTarget = {
 } | {
     kind: 'champion';
     id: number;
+} | {
+    kind: 'pro';
+    slug: string;
 };
 /** A game saved to favorites: what its row shows offline, and the ids that open it again. */
 export type GameFavorite = Pick<MatchSummary, 'gameId' | 'matchId' | 'queueId' | 'championId' | 'win' | 'remake' | 'kills' | 'deaths' | 'assists' | 'creation' | 'duration'> & {

@@ -1,29 +1,27 @@
 import '../styles/base.css';
 import '../styles/primitives.css';
 import '../styles/profile.css';
-import { defineComponent as B, useModel as D, shallowRef as $, computed as y, openBlock as l, createElementBlock as i, normalizeClass as r, createElementVNode as t, toDisplayString as o, unref as s, createCommentVNode as b, Fragment as I, renderList as x, withKeys as K, withModifiers as L, createTextVNode as E, mergeModels as F } from "vue";
-import { useInvadeUi as W, useFormat as q, useNames as z } from "../context.js";
+import { defineComponent as B, useModel as D, shallowRef as x, computed as y, openBlock as l, createElementBlock as i, normalizeClass as v, createElementVNode as o, toDisplayString as a, unref as t, createCommentVNode as g, Fragment as w, renderList as L, createTextVNode as k, mergeModels as E } from "vue";
+import { useInvadeUi as F, useFormat as q, useNames as A } from "../context.js";
+import { count as K } from "../logic/labels.js";
 /* empty css                 */
 /* empty css                       */
 /* empty css                    */
-const G = { class: "iv-panel-head" }, U = {
+const U = { class: "iv-pf-ground-head" }, W = {
   key: 0,
   class: "iv-seg sm"
 }, j = {
   key: 1,
   class: "meta"
-}, H = {
+}, G = {
   key: 0,
-  class: "iv-table iv-pf-table"
-}, J = { class: "num" }, O = { class: "num" }, Q = { class: "num iv-pf-col-opt" }, X = { class: "num iv-pf-col-cs" }, Y = ["title"], Z = ["title", "onClick", "onKeydown"], ee = { class: "iv-pf-champ" }, te = { class: "iv-pf-portrait" }, se = ["src"], ne = { class: "num" }, oe = ["title"], ae = ["title"], le = { class: "num iv-pf-col-cs" }, ie = { class: "num" }, ce = {
+  class: "iv-pf-rows"
+}, H = ["aria-pressed", "title", "onClick"], J = { class: "iv-pf-pic" }, O = ["src"], Q = { class: "iv-pf-row-t" }, X = ["title"], Y = { class: "iv-pf-row-v" }, Z = {
   key: 1,
-  class: "iv-pf-dim"
-}, me = {
-  key: 1,
-  class: "iv-table iv-pf-table"
-}, de = { class: "num iv-pf-col-opt" }, he = { class: "num" }, pe = { class: "num" }, ue = ["onClick", "onKeydown"], re = { class: "iv-pf-champ" }, ve = { class: "iv-pf-portrait" }, _e = ["src"], fe = { class: "num iv-pf-col-opt" }, ye = { class: "num" }, ge = { class: "num iv-pf-dim2" }, C = 6, Me = /* @__PURE__ */ B({
+  class: "iv-pf-rows"
+}, ee = ["aria-pressed", "title", "onClick"], se = { class: "iv-pf-pic" }, te = ["src"], oe = { class: "iv-pf-row-t" }, ae = { class: "iv-pf-row-v" }, C = 6, pe = /* @__PURE__ */ B({
   __name: "ChampionTable",
-  props: /* @__PURE__ */ F({
+  props: /* @__PURE__ */ E({
     profile: {},
     games: {},
     scores: {}
@@ -32,142 +30,126 @@ const G = { class: "iv-panel-head" }, U = {
     championModifiers: {}
   }),
   emits: ["update:champion"],
-  setup(p) {
-    const m = p, v = D(p, "champion"), { t: a } = W(), { ago: S, compact: N, kdaRatio: T, num: _, pct: P, score100: R } = q(), { champIcon: M, champName: g } = z(), d = $(m.profile.champions.length || !m.profile.card.mastery.length ? "recent" : "mastery"), u = $(!1), w = y(() => {
-      const h = /* @__PURE__ */ new Map();
-      for (const n of m.games) {
-        const e = m.scores.get(n.gameId);
+  setup(u) {
+    const r = u, d = D(u, "champion"), { t: n } = F(), { ago: N, compact: S, kdaRatio: T, num: _, pct: R, score100: z } = q(), { champIcon: M, champName: f } = A(), m = x(r.profile.champions.length || !r.profile.card.mastery.length ? "recent" : "mastery"), h = x(!1), b = y(() => {
+      const p = /* @__PURE__ */ new Map();
+      for (const s of r.games) {
+        const e = r.scores.get(s.gameId);
         if (!e) continue;
-        const c = h.get(n.championId) ?? [0, 0];
-        h.set(n.championId, [c[0] + e.score, c[1] + 1]);
+        const c = p.get(s.championId) ?? [0, 0];
+        p.set(s.championId, [c[0] + e.score, c[1] + 1]);
       }
-      return m.profile.champions.map((n) => {
-        const e = h.get(n.championId), c = Math.max(1, n.games);
+      return r.profile.champions.map((s) => {
+        const e = p.get(s.championId), c = Math.max(1, s.games);
         return {
-          id: n.championId,
-          games: n.games,
-          wins: n.wins,
-          wr: n.games ? n.wins / n.games : 0,
-          kda: T(n.kills, n.deaths, n.assists),
-          avg: `${_(n.kills / c, 1)} / ${_(n.deaths / c, 1)} / ${_(n.assists / c, 1)}`,
-          csMin: n.cs / Math.max(1, n.seconds / 60),
-          score: e ? R(e[0] / e[1]) : null
+          id: s.championId,
+          games: s.games,
+          wins: s.wins,
+          wr: s.games ? s.wins / s.games : 0,
+          kda: T(s.kills, s.deaths, s.assists),
+          avg: `${_(s.kills / c, 1)} / ${_(s.deaths / c, 1)} / ${_(s.assists / c, 1)}`,
+          csMin: s.cs / Math.max(1, s.seconds / 60),
+          score: e ? z(e[0] / e[1]) : null
         };
       });
-    }), V = y(() => u.value ? w.value : w.value.slice(0, C)), A = y(() => m.profile.card.mastery.slice(0, u.value ? 20 : C)), k = y(() => d.value === "recent" ? w.value.length : Math.min(20, m.profile.card.mastery.length)), f = (h) => v.value = v.value === h ? 0 : h;
-    return (h, n) => p.profile.champions.length || p.profile.card.mastery.length ? (l(), i("section", {
+    }), P = y(() => h.value ? b.value : b.value.slice(0, C)), V = y(() => r.profile.card.mastery.slice(0, h.value ? 20 : C)), I = y(() => m.value === "recent" ? b.value.length : Math.min(20, r.profile.card.mastery.length)), $ = (p) => d.value = d.value === p ? 0 : p;
+    return (p, s) => u.profile.champions.length || u.profile.card.mastery.length ? (l(), i("section", {
       key: 0,
-      class: r(["iv-panel iv-pf-panel iv-pf-champs", { all: u.value }])
+      class: v(["iv-pf-ground iv-pf-champs", { all: h.value }])
     }, [
-      t("header", G, [
-        t("h3", null, o(s(a)("Champions")), 1),
-        p.profile.card.mastery.length && p.profile.champions.length ? (l(), i("div", U, [
-          t("button", {
+      o("header", U, [
+        o("h3", null, a(t(n)("Champions")), 1),
+        u.profile.card.mastery.length && u.profile.champions.length ? (l(), i("div", W, [
+          o("button", {
             type: "button",
-            class: r({ on: d.value === "recent" }),
-            onClick: n[0] || (n[0] = (e) => d.value = "recent")
-          }, o(s(a)("Recent")), 3),
-          t("button", {
+            class: v({ on: m.value === "recent" }),
+            onClick: s[0] || (s[0] = (e) => m.value = "recent")
+          }, a(t(n)("Recent")), 3),
+          o("button", {
             type: "button",
-            class: r({ on: d.value === "mastery" }),
-            onClick: n[1] || (n[1] = (e) => d.value = "mastery")
-          }, o(s(a)("Mastery")), 3)
-        ])) : d.value === "mastery" ? (l(), i("span", j, o(s(a)("Mastery")), 1)) : b("", !0)
+            class: v({ on: m.value === "mastery" }),
+            onClick: s[1] || (s[1] = (e) => m.value = "mastery")
+          }, a(t(n)("Mastery")), 3)
+        ])) : m.value === "mastery" ? (l(), i("span", j, a(t(n)("Mastery")), 1)) : g("", !0)
       ]),
-      d.value === "recent" ? (l(), i("table", H, [
-        t("thead", null, [
-          t("tr", null, [
-            t("th", null, o(s(a)("Champion")), 1),
-            t("th", J, o(s(a)("Games")), 1),
-            t("th", O, o(s(a)("Win")), 1),
-            t("th", Q, o(s(a)("KDA")), 1),
-            t("th", X, o(s(a)("CS/min")), 1),
-            t("th", {
-              class: "num",
-              title: s(a)("Average Invade score")
-            }, o(s(a)("Score")), 9, Y)
-          ])
-        ]),
-        t("tbody", null, [
-          (l(!0), i(I, null, x(V.value, (e) => (l(), i("tr", {
-            key: e.id,
-            class: r({ self: v.value === e.id }),
-            title: s(a)("Show only {champion} games", { champion: s(g)(e.id) }),
-            tabindex: "0",
-            onClick: (c) => f(e.id),
-            onKeydown: K(L((c) => f(e.id), ["prevent"]), ["enter"])
+      m.value === "recent" ? (l(), i("ul", G, [
+        (l(!0), i(w, null, L(P.value, (e) => (l(), i("li", {
+          key: e.id
+        }, [
+          o("button", {
+            type: "button",
+            class: v(["iv-pf-row", { on: d.value === e.id }]),
+            "aria-pressed": d.value === e.id,
+            title: t(n)("Show only {champion} games", { champion: t(f)(e.id) }),
+            onClick: (c) => $(e.id)
           }, [
-            t("td", null, [
-              t("span", ee, [
-                t("span", te, [
-                  t("img", {
-                    src: s(M)(e.id),
-                    alt: ""
-                  }, null, 8, se)
-                ]),
-                t("b", null, o(s(g)(e.id)), 1)
-              ])
+            o("span", J, [
+              o("img", {
+                src: t(M)(e.id),
+                alt: "",
+                loading: "lazy"
+              }, null, 8, O)
             ]),
-            t("td", ne, o(e.games), 1),
-            t("td", {
-              class: "num",
-              title: s(a)("{w}W {l}L", { w: e.wins, l: e.games - e.wins })
-            }, o(s(P)(e.wr)), 9, oe),
-            t("td", {
-              class: "num iv-pf-col-opt",
-              title: e.avg
-            }, o(e.kda), 9, ae),
-            t("td", le, o(s(_)(e.csMin, 1)), 1),
-            t("td", ie, [
-              e.score !== null ? (l(), i(I, { key: 0 }, [
-                E(o(e.score), 1)
-              ], 64)) : (l(), i("span", ce, "–"))
+            o("span", Q, [
+              o("b", null, a(t(f)(e.id)), 1),
+              o("small", {
+                title: e.avg
+              }, [
+                k(a(t(K)(e.games, "games", t(n))) + " · " + a(e.kda) + " " + a(t(n)("KDA")), 1),
+                e.score !== null ? (l(), i(w, { key: 0 }, [
+                  k(" · " + a(t(n)("score {s}", { s: e.score })), 1)
+                ], 64)) : g("", !0)
+              ], 8, X)
+            ]),
+            o("span", Y, [
+              o("b", null, a(t(R)(e.wr)), 1),
+              o("small", null, a(t(n)("{w}W {l}L", { w: e.wins, l: e.games - e.wins })), 1)
             ])
-          ], 42, Z))), 128))
-        ])
-      ])) : (l(), i("table", me, [
-        t("thead", null, [
-          t("tr", null, [
-            t("th", null, o(s(a)("Champion")), 1),
-            t("th", de, o(s(a)("Level")), 1),
-            t("th", he, o(s(a)("Points")), 1),
-            t("th", pe, o(s(a)("Last played")), 1)
-          ])
-        ]),
-        t("tbody", null, [
-          (l(!0), i(I, null, x(A.value, (e) => (l(), i("tr", {
-            key: e.championId,
-            class: r({ self: v.value === e.championId }),
-            tabindex: "0",
-            onClick: (c) => f(e.championId),
-            onKeydown: K(L((c) => f(e.championId), ["prevent"]), ["enter"])
+          ], 10, H)
+        ]))), 128))
+      ])) : (l(), i("ul", Z, [
+        (l(!0), i(w, null, L(V.value, (e) => (l(), i("li", {
+          key: e.championId
+        }, [
+          o("button", {
+            type: "button",
+            class: v(["iv-pf-row", { on: d.value === e.championId }]),
+            "aria-pressed": d.value === e.championId,
+            title: t(n)("Show only {champion} games", { champion: t(f)(e.championId) }),
+            onClick: (c) => $(e.championId)
           }, [
-            t("td", null, [
-              t("span", re, [
-                t("span", ve, [
-                  t("img", {
-                    src: s(M)(e.championId),
-                    alt: ""
-                  }, null, 8, _e)
-                ]),
-                t("b", null, o(s(g)(e.championId)), 1)
+            o("span", se, [
+              o("img", {
+                src: t(M)(e.championId),
+                alt: "",
+                loading: "lazy"
+              }, null, 8, te)
+            ]),
+            o("span", oe, [
+              o("b", null, a(t(f)(e.championId)), 1),
+              o("small", null, [
+                k(a(t(n)("Level {n}", { n: e.championLevel })), 1),
+                e.lastPlayTime ? (l(), i(w, { key: 0 }, [
+                  k(" · " + a(t(N)(e.lastPlayTime)), 1)
+                ], 64)) : g("", !0)
               ])
             ]),
-            t("td", fe, o(e.championLevel), 1),
-            t("td", ye, o(s(N)(e.championPoints)), 1),
-            t("td", ge, o(e.lastPlayTime ? s(S)(e.lastPlayTime) : "–"), 1)
-          ], 42, ue))), 128))
-        ])
+            o("span", ae, [
+              o("b", null, a(t(S)(e.championPoints)), 1),
+              o("small", null, a(t(n)("pts")), 1)
+            ])
+          ], 10, ee)
+        ]))), 128))
       ])),
-      k.value > 3 ? (l(), i("button", {
+      I.value > 3 ? (l(), i("button", {
         key: 2,
         type: "button",
-        class: r(["iv-btn ghost sm iv-pf-more-rows", { few: k.value <= C }]),
-        onClick: n[2] || (n[2] = (e) => u.value = !u.value)
-      }, o(u.value ? s(a)("Show less") : s(a)("Show all {n}", { n: k.value })), 3)) : b("", !0)
-    ], 2)) : b("", !0);
+        class: v(["iv-btn ghost sm iv-pf-more-rows", { few: I.value <= C }]),
+        onClick: s[2] || (s[2] = (e) => h.value = !h.value)
+      }, a(h.value ? t(n)("Show less") : t(n)("Show all {n}", { n: I.value })), 3)) : g("", !0)
+    ], 2)) : g("", !0);
   }
 });
 export {
-  Me as default
+  pe as default
 };
