@@ -98,5 +98,11 @@ test.group('Player sitemap', (group) => {
     const response = await client.get('/robots.txt')
     response.assertStatus(200)
     response.assertTextIncludes('Sitemap: https://invade.lol/sitemap.xml')
+    // AI answer engines are named, with the same rules as everyone.
+    response.assertTextIncludes('User-agent: OAI-SearchBot')
+    response.assertTextIncludes('User-agent: PerplexityBot')
+    response.assertTextIncludes('Disallow: /api/')
+    // A crawler never reads a robots.txt older than an hour.
+    response.assertHeader('cache-control', 'public, max-age=3600')
   })
 })
