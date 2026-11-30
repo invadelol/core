@@ -310,7 +310,7 @@ export default class ProsController {
       now: Date.now(),
       names: await championNames(),
       ...meta({
-        title: `${pro.name}${pro.team ? `, ${pro.team.name}` : ''}: ranked accounts, builds and games`,
+        title: `${pro.name}${pro.team ? ` (${pro.team.name})` : ''}: LoL pro, soloqueue accounts and stats`,
         description: `${pro.name}: ${facts.join(', ')}.`,
         path: `/pro/${pro.slug}`,
         image: `/og/pro/${pro.slug}.jpg`,
@@ -383,7 +383,7 @@ export default class ProsController {
         roster: team.roster.map(({ playerId: _, ...m }: Record<string, unknown>) => m),
       },
       ...meta({
-        title: `${team.name}${team.league ? ` (${team.league.code})` : ''}: roster and solo queue`,
+        title: `${team.name} LoL roster${team.league ? ` (${team.league.code})` : ''}: players and soloqueue accounts`,
         description: `${team.name}: ${players.map((m) => m.name).join(', ') || 'no current roster'}${games ? `. ${games} solo queue games in 30 days, ${percent(team.record.wins / games, 0)} won` : ''}.`,
         path: `/team/${team.slug}`,
         image: `/og/team/${team.slug}.jpg`,

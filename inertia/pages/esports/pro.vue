@@ -261,7 +261,7 @@ const accountSort = useSort(
 </script>
 
 <template>
-  <Head :title="`${pro.name}: soloqueue accounts and stats`" />
+  <Head :title="`${pro.name}${pro.team ? ` (${pro.team.name})` : ''}: LoL pro, soloqueue accounts and stats`" />
   <SiteLayout>
     <div class="wrap pg-es">
       <div class="mast" style="padding-bottom: 16px">

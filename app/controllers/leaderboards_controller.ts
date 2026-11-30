@@ -507,8 +507,8 @@ export default class LeaderboardsController {
         ...all.flatMap((t) => (t.trick.also ? [t.trick.also.champion] : [])),
       ]),
       ...meta({
-        title: `One-tricks, ${server.label}: the best player of every champion`,
-        description: `${count(all.length)} one-tricks in Master and above on ${server.label}: players with at least half of their ranked games on one champion.`,
+        title: `LoL one-tricks on ${server.label}: the best one-trick of every champion`,
+        description: `${count(all.length)} League of Legends one-tricks in Master and above on ${server.label}, the best of every champion first: players with at least half of their ranked games on one champion.`,
         path: `/leaderboards/one-tricks${server.slug === DEFAULT_SERVER.slug ? '' : `?region=${server.slug}`}`,
         image: `/og/leaderboards/one-tricks.jpg${server.slug === DEFAULT_SERVER.slug ? '' : `?region=${server.slug}`}`,
         version: today(),
