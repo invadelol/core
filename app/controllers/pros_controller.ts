@@ -8,6 +8,7 @@ import { leagueCatalog, leagueRef } from '#services/pro_leagues'
 import { ORIGIN, breadcrumbs, count, meta, notFoundPage, percent, today } from '#services/page_meta'
 import esportsService from '#services/esports_service'
 import esportsLandingService from '#services/esports_landing_service'
+import { spanWords } from '../../inertia/lib/pro_pages.js'
 
 /** What the league pages read of a league's players (`proService.league`). */
 interface LeaguePlayer {
@@ -262,7 +263,7 @@ export default class ProsController {
         ? `${best.tier.charAt(0)}${best.tier.slice(1).toLowerCase()}${best.lp !== null ? ` ${count(best.lp)} LP` : ''}`
         : null,
       played
-        ? `${played} solo queue games in 30 days, ${percent(pro.record.wins / played, 0)} won`
+        ? `${played} solo queue games in ${spanWords(pro.windowDays)}, ${percent(pro.record.wins / played, 0)} won`
         : null,
     ].filter(Boolean)
     const crumbs = [{ name: 'Esports', path: '/esports' }]
