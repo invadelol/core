@@ -27,7 +27,7 @@ export const APP_FAQ: AppQuestion[] = [
   },
   {
     q: 'What does Invade send to invade.lol?',
-    a: 'Each game you play, as it ends, with your LP change, so your profile on invade.lol is up to date. Nothing the League client shows about other players leaves your computer, and neither do your recordings. Once a day it sends its version and your operating system, which you can switch off in Settings, Data. The privacy policy lists all of it.',
+    a: 'Each game you play, as it ends, with your LP change, so your profile on invade.lol is up to date. To show the other players of your game, it asks invade.lol for the games it already stores under their Riot IDs. Your recordings never leave your computer. Once a day it sends its version and your operating system, which you can switch off in Settings, Data. The privacy policy lists all of it.',
   },
   {
     q: 'Where do the statistics come from?',
