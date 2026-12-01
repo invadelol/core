@@ -119,6 +119,16 @@ export default class CreateInvadeCommunity extends BaseSchema {
       ON invade_gg (target_kind, target_id, created_at DESC)
     `)
 
+    // People by the start of their handle or name (the community's search).
+    this.schema.raw(`
+      CREATE INDEX IF NOT EXISTS invade_user_handle_prefix_idx
+      ON invade_user (handle text_pattern_ops)
+    `)
+    this.schema.raw(`
+      CREATE INDEX IF NOT EXISTS invade_user_name_prefix_idx
+      ON invade_user (lower(display_name) text_pattern_ops)
+    `)
+
     /** A GG on a feed item. */
     this.schema.raw(`
       ALTER TABLE invade_gg

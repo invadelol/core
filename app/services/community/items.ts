@@ -1,10 +1,11 @@
 import db from '@adonisjs/lucid/services/db'
+import { plainQuery } from '#services/community/sql'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { AccountError } from '#services/accounts/errors'
 import type { SignedIn } from '#services/accounts/session_service'
 import moderation from '#services/moderation/moderation'
 import { keyEvent } from '#services/clips/events'
-import { absolute, UUID } from '#services/social/cards'
+import { absolute, PUUID, UUID } from '#services/social/cards'
 import communityPeople, { proPerson } from '#services/community/people'
 import privacyService, { itemSeen, ITEM_JOINS } from '#services/community/privacy'
 import communityGames from '#services/community/games'
@@ -37,6 +38,7 @@ import type { ClipEvent } from '../../../inertia/lib/clip_types.js'
  */
 
 export const ITEM_ID = /^\d{1,18}$/
+const DAY_MS = 86_400_000
 const MATCH_ID = /^[A-Z0-9]{2,6}_\d{1,15}$/
 
 /** A row of `ITEM_COLUMNS`. */
@@ -295,7 +297,7 @@ class CommunityItems {
     const list = ids.filter((id) => ITEM_ID.test(id)).slice(0, 100)
     if (!list.length) return []
     const visible = await moderation.visibility()
-    const result = await db.rawQuery(
+    const result = await plainQuery(
       `SELECT ${ITEM_COLUMNS} FROM invade_feed_item i ${ITEM_JOINS}
        WHERE i.id = ANY(:ids::bigint[]) AND ${itemSeen(visible)}
        ORDER BY i.created_at DESC, i.id DESC`,
@@ -315,6 +317,10 @@ class CommunityItems {
    * The Friends tab: the newest items of the people the viewer follows (friends see more), their
    * own, and the pros they follow. One range per author on `(author_id, created_at)`, merged.
    * `since`: only what came after (the "Show N new" bar).
+   *
+   * The ranges are read in widening windows back from the cursor (three days, a month, then all):
+   * when a window already holds a full page, nothing older can belong on it, so someone who
+   * follows two thousand people reads a few hundred rows instead of twenty per person.
    */
   async friends(
     viewerId: string,
@@ -322,14 +328,40 @@ class CommunityItems {
   ): Promise<FeedPage> {
     const limit = q.limit ?? COMMUNITY_LIMITS.page
     const after = decodeCursor(q.cursor)
+    const top = after ? Date.parse(after.at) : Date.now()
+    const windows = q.since ? [null] : [3 * DAY_MS, 30 * DAY_MS, null]
+    let rows: ItemRow[] = []
+    for (const span of windows) {
+      rows = await this.friendRows(viewerId, {
+        ...q,
+        limit,
+        after,
+        floor: span === null ? null : new Date(top - span),
+      })
+      if (rows.length > limit) break
+    }
+    return this.page(rows, viewerId, limit)
+  }
+
+  private async friendRows(
+    viewerId: string,
+    q: {
+      filter: FeedFilter
+      since?: number | null
+      limit: number
+      after: { at: string; id: string } | null
+      floor: Date | null
+    }
+  ): Promise<ItemRow[]> {
     const facet = FACET_OF[q.filter]
     const visible = await moderation.visibility()
     const range = [
       facet ? 'AND i.facet = :facet' : "AND i.facet <> 'none'",
-      after ? 'AND (i.created_at, i.id) < (:at::timestamptz, :id::bigint)' : '',
+      q.after ? 'AND (i.created_at, i.id) < (:at::timestamptz, :id::bigint)' : '',
       q.since ? 'AND i.created_at > :since::timestamptz' : '',
+      q.floor ? 'AND i.created_at > :floor::timestamptz' : '',
     ].join(' ')
-    const result = await db.rawQuery(
+    const result = await plainQuery(
       `WITH authors AS (
          SELECT :viewer::uuid AS id
          UNION
@@ -361,13 +393,14 @@ class CommunityItems {
       {
         viewer: viewerId,
         facet,
-        at: after?.at ?? null,
-        id: after?.id ?? null,
+        at: q.after?.at ?? null,
+        id: q.after?.id ?? null,
         since: q.since ? new Date(q.since) : null,
-        take: limit + 1,
+        floor: q.floor,
+        take: q.limit + 1,
       }
     )
-    return this.page(result.rows as ItemRow[], viewerId, limit)
+    return result.rows as ItemRow[]
   }
 
   /** One person's items (their profile's Posts), or a pro's, as the viewer may see them. */
@@ -375,9 +408,20 @@ class CommunityItems {
     const limit = COMMUNITY_LIMITS.page
     const after = decodeCursor(cursor)
     const pro = personId.startsWith('pro:') ? personId.slice(4) : null
+    // A League account (its API PUUID) names its owner, when they show it on their profile.
+    if (!pro && PUUID.test(personId) && !UUID.test(personId)) {
+      const owner = await db
+        .from('invade_owned_account')
+        .where({ puuid: personId, shown: true })
+        .whereNull('removed_at')
+        .select('user_id')
+        .first()
+      if (!owner) return { items: [], next: null }
+      personId = String(owner.user_id)
+    }
     if (!pro && !UUID.test(personId)) throw AccountError.notFound('This person is not on Invade.')
     const visible = await moderation.visibility()
-    const result = await db.rawQuery(
+    const result = await plainQuery(
       `SELECT ${ITEM_COLUMNS} FROM invade_feed_item i ${ITEM_JOINS}
        WHERE ${pro ? 'i.pro_slug = :who' : 'i.author_id = :who::uuid'} AND i.facet <> 'none'
          ${after ? 'AND (i.created_at, i.id) < (:at::timestamptz, :id::bigint)' : ''}

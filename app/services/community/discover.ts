@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { plainQuery } from '#services/community/sql'
 import clickhouse from 'adonisjs-clickhouse/services/main'
 import { AccountError } from '#services/accounts/errors'
 import type { SignedIn } from '#services/accounts/session_service'
@@ -54,6 +55,33 @@ export function prefixQuery(q: string) {
   return words.length ? words.map((w) => `${w}:*`).join(' & ') : null
 }
 
+/**
+ * A case-insensitive prefix as a range of `citext` values, which the Riot ID index reads
+ * directly: from the prefix to the same prefix with its last character moved up by one.
+ */
+export function prefixRange(q: string) {
+  const lower = q.toLowerCase()
+  const points = [...lower]
+  const last = points.pop() ?? ''
+  const next = String.fromCodePoint((last.codePointAt(0) ?? 0) + 1)
+  return { low: lower, high: points.join('') + next, lower }
+}
+
+/**
+ * Search newest first in widening windows (three days, two months, then all): a common word
+ * matches too many rows to sort them all, and a full page from a window is the newest overall.
+ */
+async function newestFirst<T extends { rows: unknown[] }>(
+  read: (since: Date | null) => Promise<T>
+) {
+  let found: T | null = null
+  for (const days of [3, 60, null]) {
+    found = await read(days === null ? null : new Date(Date.now() - days * 86_400_000))
+    if (found.rows.length >= COMMUNITY_LIMITS.search) break
+  }
+  return found!
+}
+
 /** `%` and `_` taken literally in a LIKE pattern. */
 const likePrefix = (q: string) => `${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
@@ -73,34 +101,41 @@ class Discover {
     const champions = await this.championsNamed(q)
 
     const [people, posts, comments, played] = await Promise.all([
-      db.rawQuery(
+      plainQuery(
         `SELECT ${PERSON_COLUMNS}, ${RELATION_COLUMNS} FROM (
            SELECT id FROM invade_user WHERE handle LIKE :handle
            UNION SELECT id FROM invade_user WHERE lower(display_name) LIKE :name
-           UNION SELECT oa.user_id FROM invade_owned_account oa
-             JOIN riot_player p ON p.puuid = oa.puuid
-             WHERE oa.shown AND oa.removed_at IS NULL AND p.game_name::text ILIKE :name
+           UNION SELECT oa.user_id FROM riot_player p
+             JOIN invade_owned_account oa
+               ON oa.puuid = p.puuid AND oa.shown AND oa.removed_at IS NULL
+             WHERE p.game_name >= :low::citext AND p.game_name < :high::citext
+               AND starts_with(lower(p.game_name::text), :lower)
          ) hit JOIN invade_user u ON u.id = hit.id ${PERSON_JOIN}
          WHERE ${visible.person('u.id')} AND ${notBlocked('u.id')}
          LIMIT ${limit}`,
         {
           handle: likePrefix(q.toLowerCase().replace(/[^a-z0-9_]/g, '')),
           name: likePrefix(q.toLowerCase()),
+          ...prefixRange(q),
           viewer: user.id,
         }
       ),
       words
-        ? db.rawQuery(
-            `SELECT i.id::text, i.author_id, i.text, i.created_at FROM invade_feed_item i ${ITEM_JOINS}
-             WHERE i.text <> '' AND to_tsvector('simple', i.text) @@ to_tsquery('simple', :words)
-               AND i.facet <> 'none' AND ${itemSeen(visible)}
-             ORDER BY i.created_at DESC LIMIT ${limit}`,
-            { words, viewer: user.id }
+        ? newestFirst((since) =>
+            plainQuery(
+              `SELECT i.id::text, i.author_id, i.text, i.created_at FROM invade_feed_item i ${ITEM_JOINS}
+               WHERE i.text <> '' AND to_tsvector('simple', i.text) @@ to_tsquery('simple', :words)
+                 AND i.facet <> 'none' AND ${itemSeen(visible)}
+                 ${since ? 'AND i.created_at > :since' : ''}
+               ORDER BY i.created_at DESC LIMIT ${limit}`,
+              { words, viewer: user.id, since }
+            )
           )
         : Promise.resolve({ rows: [] }),
       words
-        ? db.rawQuery(
-            `SELECT cc.id::text, cc.user_id, cc.body, cc.created_at, cc.clip_id,
+        ? newestFirst((since) =>
+            plainQuery(
+              `SELECT cc.id::text, cc.user_id, cc.body, cc.created_at, cc.clip_id,
                     COALESCE(i.id, ci.id)::text AS item, cc.champion_id,
                     COALESCE(i.author_id, c.user_id) AS owner, i.data,
                     COALESCE(c.champion_id, i.champion_id) AS about_champion
@@ -110,6 +145,7 @@ class Discover {
              LEFT JOIN invade_feed_item ci ON ci.clip_id = cc.clip_id
              LEFT JOIN invade_social_settings ss ON ss.user_id = i.author_id
              WHERE to_tsvector('simple', cc.body) @@ to_tsquery('simple', :words)
+               ${since ? 'AND cc.created_at > :since' : ''}
                AND ${visible.thread('cc')} AND ${notBlocked('cc.user_id')}
                AND (
                  (cc.clip_id IS NOT NULL AND c.status = 'ready' AND ${visible.clip('c.id')}
@@ -117,7 +153,8 @@ class Discover {
                  OR (i.id IS NOT NULL AND i.kind <> 'game' AND ${itemSeen(visible)})
                )
              ORDER BY cc.created_at DESC LIMIT ${limit}`,
-            { words, viewer: user.id }
+              { words, viewer: user.id, since }
+            )
           )
         : Promise.resolve({ rows: [] }),
       champions.length
@@ -425,7 +462,7 @@ class Discover {
     const [comments] = await Promise.all([
       communityThreads.load([ref], user.id, {
         top: COMMUNITY_LIMITS.thread,
-        replies: 1000,
+        replies: 50,
         owners: new Map([[threadKey(ref), null]]),
       }),
     ])

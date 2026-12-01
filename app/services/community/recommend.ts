@@ -1,4 +1,5 @@
 import db from '@adonisjs/lucid/services/db'
+import { plainQuery } from '#services/community/sql'
 import logger from '@adonisjs/core/services/logger'
 import moderation from '#services/moderation/moderation'
 import communityPeople from '#services/community/people'
@@ -64,7 +65,7 @@ class Recommend {
   private async build(): Promise<Snapshot> {
     const visible = await moderation.visibility()
     const since = new Date(this.now() - WINDOW_MS)
-    const result = await db.rawQuery(
+    const result = await plainQuery(
       `SELECT i.id::text, i.author_id, i.kind, i.facet, i.champion_id,
               (extract(epoch FROM i.created_at) * 1000)::bigint AS at,
               CASE WHEN i.clip_id IS NULL
