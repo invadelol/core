@@ -134,6 +134,11 @@ export default await Env.create(new URL('../', import.meta.url), {
   CLIPS_DIR: Env.schema.string.optional(),
   CLIPS_BUCKET: Env.schema.string.optional(),
   CLIPS_MAX_MB: Env.schema.number.optional(),
+  /**
+   * IndexNow (app/services/indexnow.ts): the key served at `/<key>.txt`, 8 to 128 letters, digits
+   * or dashes. Set on the production site only; unset, nothing is submitted.
+   */
+  INDEXNOW_KEY: Env.schema.string.optional(),
 
   /** Local only: a made-up live game for the fictional demo accounts. Ignored in production. */
   DEMO_LIVE: Env.schema.boolean.optional(),

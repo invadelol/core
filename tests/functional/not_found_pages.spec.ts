@@ -15,7 +15,13 @@ test.group('Not found pages', (group) => {
     }
   })
 
-  for (const path of ['/champions/notachampion', '/pro/notapro', '/team/notateam']) {
+  for (const path of [
+    '/champions/notachampion',
+    '/pro/notapro',
+    '/team/notateam',
+    // An address that cannot be a Riot ID is not a player still to look up.
+    '/2026-04-19-an-article-that-was-never-here',
+  ]) {
     test(`${path} is the site’s 404 page, on an Inertia visit too`, async ({ client }) => {
       const page = await client.get(path)
       page.assertStatus(404)

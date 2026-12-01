@@ -19,10 +19,15 @@ export default class PresenceCardsController {
     let body = cards.get(key)
     if (!body) {
       const art = await riotAssets.get('centered', champion)
-      // An unknown champion, or the art unavailable for now: nothing worth keeping.
       if (art.placeholder) {
+        // The art is unavailable for now. A missing picture shows as a broken "?" on Discord, so
+        // a known champion still gets its score on the plain card, kept nowhere so the art takes
+        // over once it is back. Anything else is not a champion.
         response.header('Cache-Control', 'no-store')
-        return response.notFound()
+        const champions = await riotAssets.championList()
+        if (!champions.some((entry) => String(entry.id) === champion)) return response.notFound()
+        response.header('Content-Type', 'image/png')
+        return response.send(await renderPresenceCard(card))
       }
       body = await renderPresenceCard(card, art.body)
       cards.set(key, body, body.byteLength, 3_600_000)

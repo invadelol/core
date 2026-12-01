@@ -20,11 +20,22 @@ function profiles() {
     .distinct('game_name', 'tag_line')
 }
 
+/** The players are counted at most every ten minutes: the count reads the whole player table. */
+const COUNT_TTL_MS = 600_000
+let counted: { at: number; total: Promise<number> } | null = null
+
 /** Only public Riot IDs are read; duplicate identities yield one canonical URL. */
 export const sitemapPlayers = {
-  async count(): Promise<number> {
-    const row = await db.from(profiles().as('profiles')).count('* as total').first()
-    return Number(row.total)
+  count(): Promise<number> {
+    if (counted && Date.now() - counted.at < COUNT_TTL_MS) return counted.total
+    const total = db
+      .from(profiles().as('profiles'))
+      .count('* as total')
+      .first()
+      .then((row) => Number(row.total))
+    counted = { at: Date.now(), total }
+    total.catch(() => (counted = null))
+    return total
   },
   async page(page: number): Promise<SitemapPlayer[]> {
     return profiles()

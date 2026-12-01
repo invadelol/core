@@ -2,6 +2,7 @@ import clickhouse from 'adonisjs-clickhouse/services/main'
 import db from '@adonisjs/lucid/services/db'
 import { asString, escapeClickhouseString } from '#utils/clickhouse'
 import { VISIBLE_QUEUES_SQL } from '#constants/riot'
+import playerIdentity, { identityKey, type RiotIdentity } from '#services/player_identity'
 
 /**
  * The stored games of the players of one lobby, each player's own line only, for the desktop
@@ -152,6 +153,10 @@ export class LobbyGamesService {
 
   constructor(private now: () => number = Date.now) {}
 
+  /** Every Riot key's PUUIDs of some Riot IDs (`player_identity.ts`); tests stand in for it. */
+  aliases = (ids: RiotIdentity[], anchors?: ReadonlyMap<string, readonly string[]>) =>
+    playerIdentity.aliases(ids, anchors)
+
   /** The stored players named by `players`, by lowercase Riot ID. */
   async storedPlayers(players: readonly LobbyPlayerQuery[], platform: string | undefined) {
     if (!players.length) return new Map<string, StoredPlayer>()
@@ -216,26 +221,59 @@ export class LobbyGamesService {
     count: number
   ): Promise<LobbyPlayerGames[]> {
     const stored = await this.storedPlayers(players, platform)
-    const now = this.now()
-    const wanted = new Set<string>()
-    for (const row of stored.values()) {
-      const held = this.#cache.get(row.puuid)
-      if (!held || held.expires <= now) wanted.add(row.puuid)
+    // A player is their Riot ID on a server: their games may sit under several Riot keys'
+    // PUUIDs, the stored profile's first (the cache's key).
+    const ids = new Map<string, { canonical: string; all: string[] }>()
+    const asked: (RiotIdentity & { key: string })[] = []
+    for (const p of players) {
+      const key = riotIdKey(p.gameName, p.tagLine)
+      if (ids.has(key)) continue
+      const row = stored.get(key)
+      const server = row?.platform ?? platform
+      if (row) ids.set(key, { canonical: row.puuid, all: [row.puuid] })
+      if (server) asked.push({ key, platform: server, gameName: p.gameName, tagLine: p.tagLine })
     }
-    if (wanted.size) {
-      const read = await this.storedGames(Array.from(wanted), LOBBY_GAMES_MAX)
-      for (const puuid of wanted) {
-        this.#cache.set(puuid, { games: read.get(puuid) ?? [], expires: now + TTL_MS })
+    // Never an alias seen in a game with the stored profile's own PUUID.
+    const anchors = new Map(
+      asked.flatMap((a) => {
+        const row = stored.get(a.key)
+        return row ? [[identityKey(a), [row.puuid]] as [string, string[]]] : []
+      })
+    )
+    const aliases = asked.length ? await this.aliases(asked, anchors) : new Map<string, string[]>()
+    for (const a of asked) {
+      const found = aliases.get(identityKey(a)) ?? []
+      if (!found.length) continue
+      const held = ids.get(a.key) ?? { canonical: found[0], all: [] }
+      held.all = [...new Set([...held.all, ...found])]
+      ids.set(a.key, held)
+    }
+    const now = this.now()
+    const wanted = [...ids.values()].filter((id) => {
+      const held = this.#cache.get(id.canonical)
+      return !held || held.expires <= now
+    })
+    if (wanted.length) {
+      const read = await this.storedGames(
+        wanted.flatMap((id) => id.all),
+        LOBBY_GAMES_MAX
+      )
+      for (const id of wanted) {
+        const games = id.all
+          .flatMap((puuid) => read.get(puuid) ?? [])
+          .sort((a, b) => b.startMs - a.startMs || (a.matchId < b.matchId ? 1 : -1))
+          .slice(0, LOBBY_GAMES_MAX)
+        this.#cache.set(id.canonical, { games, expires: now + TTL_MS })
       }
       this.#trim(now)
     }
     return players.map((p) => {
-      const row = stored.get(riotIdKey(p.gameName, p.tagLine))
-      const games = row ? (this.#cache.get(row.puuid)?.games ?? []) : []
+      const id = ids.get(riotIdKey(p.gameName, p.tagLine))
+      const games = id ? (this.#cache.get(id.canonical)?.games ?? []) : []
       return {
         gameName: p.gameName,
         tagLine: p.tagLine,
-        known: !!row,
+        known: !!id,
         games: games.slice(0, count),
       }
     })

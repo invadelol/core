@@ -1,5 +1,6 @@
 import matchRepository from '#services/analytics/match_repository'
 import lensRepository from '#services/analytics/lens_repository'
+import playerIdentity from '#services/player_identity'
 import { QUEUE_IDS, type RiotQueueType } from '#constants/riot'
 import { LENS_ROLES, readLens, type LensPayload, type LensRole } from '../../inertia/lib/lens.js'
 import type { Match } from '../../inertia/lib/types.js'
@@ -38,7 +39,10 @@ class LensService {
     const queueIds = queue === 'all' ? [] : [...(QUEUE_IDS[queue] ?? [])]
     const count = Math.min(Math.max(Math.trunc(options.count ?? DEFAULT_LENS_WINDOW), 1), 50)
 
-    const counted = lensRepository.roles(puuid, queueIds)
+    // Every Riot key's PUUID of the player (`player_identity.ts`), theirs first.
+    const who = await playerIdentity.puuidsOf(puuid)
+    const aliases = new Set(who.slice(1))
+    const counted = lensRepository.roles(who, queueIds)
     const asked = lensRole(options.role)
     const role = asked ?? mainRole(await counted)
 
@@ -68,13 +72,17 @@ class LensService {
       }
     }
 
-    const window = { puuid, queueIds, role, count }
-    const [matches, frames, events, played] = await Promise.all([
-      matchRepository.getByPuuid(puuid, { view: 'summary', queueIds, role, count }),
+    const window = { puuid: who, queueIds, role, count }
+    const [matches, stored, events, played] = await Promise.all([
+      matchRepository.getByPuuid(who, { view: 'summary', queueIds, role, count }),
       lensRepository.frames(window),
       lensRepository.events(window),
       roles(),
     ])
+    // Frames of a game another key stored name the player by that key's PUUID.
+    const frames = aliases.size
+      ? stored.map((f) => (aliases.has(f.puuid) ? { ...f, puuid } : f))
+      : stored
     const lens = readLens({ puuid, role, matches: matches as Match[], frames, events })
     return { ...lens, roles: played, queue, window: count }
   }

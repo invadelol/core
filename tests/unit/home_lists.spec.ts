@@ -4,6 +4,7 @@ import {
   bestPicks,
   climbersOf,
   laneRows,
+  bestPerRole,
   mostBanned,
   movesOf,
   otherSplus,
@@ -166,6 +167,24 @@ test.group('Home lists', () => {
         [1, 'MIDDLE'],
         [2, 'TOP'],
       ]
+    )
+  })
+})
+
+test.group('Home | first bloods', () => {
+  test('one champion per role, in role order, a role without one left out', ({ assert }) => {
+    const row = (championId: number, position: string, value: number) =>
+      ({ championId, position, value, name: '', slug: '' }) as never
+    const rows = bestPerRole([
+      row(1, 'UTILITY', 0.39),
+      row(2, 'UTILITY', 0.34),
+      row(3, 'JUNGLE', 0.33),
+      row(4, 'TOP', 0.2),
+      row(5, 'JUNGLE', 0.3),
+    ])
+    assert.deepEqual(
+      rows.map((r: { championId: number }) => r.championId),
+      [4, 3, 1]
     )
   })
 })

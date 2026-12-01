@@ -261,7 +261,7 @@ const topBully = (rows: { value: number }[]) => rows[0]?.value || 1
                   tone="auto"
                 /><b>{{ card.key === 'bullies' ? 'Lane bullies' : 'First bloods' }}</b
                 ><span class="lc-m">{{
-                  card.key === 'bullies' ? 'Gold ahead at 10 min' : 'Share of games'
+                  card.key === 'bullies' ? 'Gold ahead at 10 min' : 'Best per role, share of games'
                 }}</span></span
               >
               <span v-for="r in card.rows" :key="`${r.championId}-${r.position}`" class="lc-r">

@@ -50,9 +50,17 @@ defineProps<{ publisher: LegalPublisher }>()
         profiles.
       </li>
       <li>
-        Your device, with its first game or crash report: a random device token and its signing
-        secret, the app version and operating system, and a keyed hash of your IP address used
-        against abuse. We never store the address itself.
+        Your device, a few seconds after the app first starts (before version 0.3.9, with its first
+        game or crash report): a random device token and its signing secret, the app version and
+        operating system, and a keyed hash of your IP address used against abuse. We never store the
+        address itself.
+      </li>
+      <li>
+        Once a day while the app runs (since version 0.3.9): the app version and operating system,
+        under the device’s random id, and nothing else. We keep one line per device and day (the
+        date, the version, the system) to count how many computers run the app each day and which
+        versions they use. Switch it off in Settings, Data; the app then registers only with its
+        first game or crash report.
       </li>
       <li>
         The Riot IDs it looks up on invade.lol (one you type, a player you keep in the app, the
@@ -125,8 +133,8 @@ defineProps<{ publisher: LegalPublisher }>()
         service.
       </li>
       <li>
-        Anonymous usage statistics: our legitimate interest in knowing how many people use the app.
-        You can opt out.
+        Anonymous usage statistics and the daily ping: our legitimate interest in knowing how many
+        people use the app and which versions are still in use. You can switch off either.
       </li>
     </ul>
 
@@ -147,7 +155,10 @@ defineProps<{ publisher: LegalPublisher }>()
         Profiles and matches: while the profile is shown on invade.lol, or until you ask us to
         remove it.
       </li>
-      <li>Device records: until the device has been inactive for 12 months.</li>
+      <li>
+        Device records, with the days each device was seen: until the device has been inactive for
+        12 months.
+      </li>
       <li>
         Your Invade account, its favorites and your clips: until you delete them, or the account
         (Account, Delete account), which deletes its clips too.

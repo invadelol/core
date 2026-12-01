@@ -5,7 +5,7 @@ import runeStatsService from '#services/rune_stats_service'
 import spellStatsService from '#services/spell_stats_service'
 import championStatsService, { DEFAULT_BRACKET } from '#services/champion_stats_service'
 import proService from '#services/pro_service'
-import { onceEach, settle } from '#services/page_blocks'
+import { onceEach, settle, within } from '#services/page_blocks'
 import {
   POSITIONS,
   ROLE_OF,
@@ -29,6 +29,14 @@ import statsExplorerService from '#services/stats_explorer_service'
 import { log5 } from '#services/matchup_stats'
 import { CHAMPION_TABS, type ChampionTab } from '../../inertia/lib/champions.js'
 import { patchText } from '../../inertia/lib/patches.js'
+import {
+  championTitle,
+  hardestLanes,
+  matchupDescription,
+  matchupIntro,
+  matchupTitle,
+  opponentList,
+} from '../../inertia/lib/search_text.js'
 
 /**
  * How long a page waits for its first screen's blocks before it is sent: an answer the stats
@@ -39,6 +47,21 @@ const READY_MS = 150
 
 /** Blocks that load together: matchups and teammates are one query. */
 const BLOCK_GROUP: Record<string, string> = { matchups: 'lane', teammates: 'lane' }
+
+/**
+ * How long a matchup or champion page waits for the numbers its heading's line is written from (a
+ * pair's record, a champion's hardest lanes): longer than its blocks, as the line is what search
+ * engines read first; the answer is cached for every later visit.
+ */
+const FACTS_MS = 1500
+
+/**
+ * A matchup page is indexed from this evidence level of the pair's record (0 to 3, see
+ * `evidenceLevel`): 1 is a 95 % margin of 10 points or less, about 100 games. Below it the page is
+ * a thin copy of the two champions' own pages. Not 2 (about 400 games): early in a patch most
+ * pairs are under it, so their pages would leave and rejoin the index every two weeks.
+ */
+const MIN_PAIR_LEVEL = 1
 
 /** The sections below the first screen: always sent after the page, in one request. */
 const LOWER = ['byRank', 'details', 'pros'] as const
@@ -157,6 +180,13 @@ export default class ChampionsController {
     const top = rows[0] ? byId.get(rows[0].champion) : null
     const path = role ? `/tier-list?role=${role.slug}` : '/tier-list'
     const ids = [...new Set(rows.map((r) => r.champion))]
+    // Each champion's most played role: its page's address leaves the role out there.
+    const most = new Map<number, { position: Position; games: number }>()
+    for (const r of summary?.roles ?? []) {
+      const was = most.get(r.champion)
+      if (!was || r.games > was.games)
+        most.set(r.champion, { position: r.position, games: r.games })
+    }
     return inertia.render('champions/tier_list', {
       // Each role's last two weeks, once the background has read them (null until then).
       trends: inertia.defer(async () => {
@@ -169,7 +199,9 @@ export default class ChampionsController {
       }, 'extras'),
       champions: ids.flatMap((id) => {
         const c = byId.get(id)
-        return c ? [{ id: c.id, name: c.name, slug: c.slug }] : []
+        return c
+          ? [{ id: c.id, name: c.name, slug: c.slug, main: most.get(id)?.position ?? null }]
+          : []
       }),
       rows,
       previousPatch: previous?.patch ?? null,
@@ -246,7 +278,18 @@ export default class ChampionsController {
         ? { ready: {}, waiting: Object.keys(first) }
         : await settle(first, READY_MS)
       data = ready
-      for (const k of waiting) late[k] = inertia.defer(blocks[k], BLOCK_GROUP[k] ?? k)
+      let pending = waiting
+      // The lane opponents name the hardest lanes in the heading's line and the description:
+      // worth a longer wait than the other blocks (one read gives the teammates too).
+      if (!partial && waiting.includes('matchups')) {
+        const lane = await within(Promise.all([blocks.matchups(), blocks.teammates()]), FACTS_MS)
+        if (lane) {
+          data.matchups = lane[0]
+          data.teammates = lane[1]
+          pending = waiting.filter((k) => k !== 'matchups' && k !== 'teammates')
+        }
+      }
+      for (const k of pending) late[k] = inertia.defer(blocks[k], BLOCK_GROUP[k] ?? k)
       for (const k of LOWER) late[k] = inertia.defer(blocks[k], 'lower')
     }
     const [labels, updatedAt] = await Promise.all([
@@ -258,6 +301,11 @@ export default class ChampionsController {
     const isMain = position === main || !main
     const path = `/champions/${champion.slug}${isMain ? '' : `?role=${role.slug}`}`
     const sample = stat ? `${count(stat.games)} games` : 'few games'
+    const nameOf = new Map(champions.map((c) => [c.id, c.name]))
+    const hardest = hardestLanes((data?.matchups as Parameters<typeof hardestLanes>[0]) ?? [])
+    const counters = hardest.length
+      ? ` Hardest lanes: ${opponentList(hardest, (id) => nameOf.get(id) ?? '')}.`
+      : ''
     return inertia.render('champions/show', {
       ...late,
       champion: entryOf(champion),
@@ -282,9 +330,13 @@ export default class ChampionsController {
       now: Date.now(),
       names: Object.fromEntries(champions.map((c) => [c.id, [c.name, c.slug]])),
       ...meta({
-        title: `${champion.name} ${role.label.toLowerCase()} build, runes and counters${stat ? `, ${percent(stat.win)} win rate` : ''}`,
+        title: championTitle({
+          champion: champion.name,
+          role: role.label.toLowerCase(),
+          patch: filter ? patchText(filter.patch) : null,
+        }),
         description: stat
-          ? `${champion.name} ${role.label.toLowerCase()} on ${patchText(filter!.patch)}, ${BRACKET_TEXT[filter!.bracket]}: ${percent(stat.win)} win rate, ${percent(stat.pick)} pick rate, ${percent(stat.ban)} ban rate over ${sample}. Build, runes, skill order, counters and pro games.`
+          ? `${champion.name} ${role.label.toLowerCase()} on ${patchText(filter!.patch)}, ${BRACKET_TEXT[filter!.bracket]}: ${percent(stat.win)} win rate, ${percent(stat.pick)} pick rate, ${percent(stat.ban)} ban rate over ${sample}.${counters} Build, runes, skill order and pro games.`
           : `${champion.name}'s build, runes, matchups and statistics from our own ranked games.`,
         path,
         image: `/og/champion/${champion.slug}/${role.slug}.jpg`,
@@ -332,6 +384,23 @@ export default class ChampionsController {
     const position: Position = asked ?? main ?? 'MIDDLE'
     const stat = of(champion.id).find((r) => r.position === position) ?? null
     const theirs = of(opponent.id).find((r) => r.position === position) ?? null
+    const opponentMain = [...of(opponent.id)].sort((a, b) => b.games - a.games)[0]?.position ?? null
+    const partial = Boolean(request.header('x-inertia-partial-data'))
+
+    // The pair's own record and its lane at 15 minutes, for the heading's line and for whether
+    // the page is indexed (undefined: not counted in time, the page says less and stays indexed).
+    const facts =
+      filter && !partial
+        ? within(
+            Promise.all([
+              championStatsService.matchups(filter, champion.id, position),
+              championStatsService
+                .laneAgainst(filter, champion.id, position, opponent.id)
+                .catch(() => null),
+            ]),
+            FACTS_MS
+          ).catch(() => undefined)
+        : Promise.resolve(undefined)
 
     // Each side loads once; what the cache holds within a short wait comes with the page.
     const sides = onceEach(
@@ -342,7 +411,6 @@ export default class ChampionsController {
           }
         : {}
     )
-    const partial = Boolean(request.header('x-inertia-partial-data'))
     const { ready, waiting } = partial
       ? { ready: {}, waiting: Object.keys(sides) }
       : await settle(sides, READY_MS)
@@ -350,9 +418,25 @@ export default class ChampionsController {
     for (const k of waiting) late[k] = inertia.defer(sides[k], 'sides')
 
     const role = ROLE_OF[position]
+    const roleWord = role.label.toLowerCase()
     const isMain = position === main || !main
     const path = `/champions/${champion.slug}/matchups/${opponent.slug}${isMain ? '' : `?role=${role.slug}`}`
-    const title = `${champion.name} vs ${opponent.name}, ${role.label.toLowerCase()}`
+    const expected = stat && theirs ? log5(stat.win, theirs.win) : null
+    const found = await facts
+    const record = found ? (found[0].find((m) => m.champion === opponent.id) ?? null) : undefined
+    const pair = record ? { games: record.games, win: record.win } : null
+    const said = {
+      champion: champion.name,
+      opponent: opponent.name,
+      role: roleWord,
+      bracket: filter ? BRACKET_TEXT[filter.bracket] : '',
+      patch: filter ? patchText(filter.patch) : '',
+      pair,
+      expected,
+      lane: found?.[1] ?? null,
+    }
+    // Too few games of the pair (or none) for its own page: the two champions' pages say the rest.
+    const thin = record !== undefined && (!record || record.level < MIN_PAIR_LEVEL)
     return inertia.render('champions/matchup', {
       ...ready,
       ...late,
@@ -361,23 +445,34 @@ export default class ChampionsController {
       position,
       main,
       stat,
+      opponentMain,
       opponentStat: theirs,
       // What the two win rates alone predict for the pair (log5), to set its record against.
-      expected: stat && theirs ? log5(stat.win, theirs.win) : null,
+      expected,
+      // The pair's own record, and the line under the heading written from it.
+      pair,
+      intro: filter ? matchupIntro(said) : null,
       ranked: summary?.ranked[position] ?? 0,
       games: summary?.games ?? 0,
       patches,
       filter,
       names: Object.fromEntries(champions.map((c) => [c.id, [c.name, c.slug]])),
       ...meta({
-        title,
-        description: `${champion.name} against ${opponent.name} in the ${role.label.toLowerCase()} lane${filter ? ` on ${patchText(filter.patch)}, ${BRACKET_TEXT[filter.bracket]}` : ''}: their win rate together, both champions side by side and their builds.`,
+        title: matchupTitle({
+          champion: champion.name,
+          opponent: opponent.name,
+          role: roleWord,
+          withRole: !isMain,
+          patch: filter ? patchText(filter.patch) : null,
+        }),
+        description: matchupDescription(said),
         path,
         image: `/og/champion/${champion.slug}/${role.slug}.jpg`,
         version: filter?.patch ?? 'none',
-        alt: `${champion.name}'s splash art and ${role.label.toLowerCase()} win rate`,
+        alt: `${champion.name}'s splash art and ${roleWord} win rate`,
       }),
-      robots: !stat || !theirs || !filter || !(await isDefault(filter)) ? 'noindex,follow' : null,
+      robots:
+        !stat || !theirs || !filter || thin || !(await isDefault(filter)) ? 'noindex,follow' : null,
       jsonld: [
         breadcrumbs([
           { name: 'Tier list', path: '/tier-list' },

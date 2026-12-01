@@ -83,6 +83,8 @@
   --score-gold-rgb: 176 124 22;
   --score-peak-rgb: 196 140 18;
   --score-glow: 0.35;
+  --ace: #2b8a3e;
+  --ace-rgb: 43 138 62;
   --warn: #b26b00;
   --tier-iron: #6e6460;
   --tier-bronze: #8f5534;
@@ -178,6 +180,8 @@
     --score-gold-rgb: 176 124 22;
     --score-peak-rgb: 196 140 18;
     --score-glow: 0.35;
+    --ace: #2b8a3e;
+    --ace-rgb: 43 138 62;
     --warn: #b26b00;
     --tier-iron: #6e6460;
     --tier-bronze: #8f5534;

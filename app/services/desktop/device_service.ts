@@ -26,6 +26,17 @@ export function profileUrl(gameName: string, tagLine: string) {
   return `${SITE_ORIGIN}/${encodeURIComponent(`${gameName}-${tagLine}`)}`
 }
 
+/** The days of `desktop_device_day` run from midnight in Paris, like the admin's "today". */
+export const DAY_ZONE = 'Europe/Paris'
+
+/** The day (`YYYY-MM-DD`, in {@link DAY_ZONE}) a device seen at `at` counts for. */
+export function deviceDay(at: DateTime = DateTime.now()): string {
+  return at.setZone(DAY_ZONE).toISODate()!
+}
+
+/** Postgres' `undefined_table`: the day table before its migration ran. */
+const UNDEFINED_TABLE = '42P01'
+
 export function isTrusted(
   device: Pick<
     DesktopDevice,
@@ -54,6 +65,9 @@ export interface Rollback {
  * trusted (docs/desktop-sync.md §2.2, §2.3, §4.2).
  */
 class DeviceService {
+  /** Said once per process: a missing day table must not flood the log. */
+  private dayTableMissing = false
+
   async register(app: string, os: string) {
     const token = generateToken()
     const secret = generateSecret()
@@ -67,6 +81,7 @@ class DeviceService {
       verifiedDays: 0,
       mismatches: 0,
     })
+    await this.recordDay(device.id, app, os)
     // The only time the token and the secret exist outside the app.
     return { deviceId: device.id, token, secret }
   }
@@ -93,7 +108,9 @@ class DeviceService {
   /**
    * `last_seen_at` is for spotting abandoned devices, not an audit log: one
    * write a minute per device is plenty, and the condition makes the other
-   * requests of that minute a no-op on the database side too.
+   * requests of that minute a no-op on the database side too. The same write
+   * records the day (`desktop_device_day`), so a game or a crash report
+   * counts the device as seen that day too, under the version it last said.
    */
   async touch(device: DesktopDevice) {
     if (device.lastSeenAt && device.lastSeenAt > DateTime.now().minus({ minutes: 1 })) return
@@ -104,6 +121,50 @@ class DeviceService {
         query.whereNull('last_seen_at').orWhereRaw(`last_seen_at < now() - interval '1 minute'`)
       )
       .update({ last_seen_at: new Date() })
+    await this.recordDay(device.id, device.app, device.os)
+  }
+
+  /**
+   * The app's daily ping (§2.7): the version and system it runs now, and the
+   * day it was seen. Unlike {@link touch}, never skipped within the minute: a
+   * ping right after a registration still updates the version.
+   */
+  async seen(device: DesktopDevice, app: string, os: string) {
+    await db
+      .from('desktop_device')
+      .where('id', device.id)
+      .update({ app, os, last_seen_at: new Date() })
+    await this.recordDay(device.id, app, os, { version: true })
+  }
+
+  /**
+   * One row per device per day (§2.7), written the first time the device is
+   * seen that day. `version`: the app said which version it runs, so it
+   * replaces the one a request of the same day recorded from the device row.
+   * Never fails the request that saw the device.
+   */
+  async recordDay(deviceId: string, app: string, os: string, options: { version?: boolean } = {}) {
+    const conflict = options.version
+      ? `DO UPDATE SET app = EXCLUDED.app, os = EXCLUDED.os
+         WHERE desktop_device_day.app <> EXCLUDED.app OR desktop_device_day.os <> EXCLUDED.os`
+      : 'DO NOTHING'
+    try {
+      await db.rawQuery(
+        `INSERT INTO desktop_device_day (device_id, day, app, os, first_seen_at)
+         VALUES (?, ?::date, ?, ?, now())
+         ON CONFLICT (device_id, day) ${conflict}`,
+        [deviceId, deviceDay(), app, os]
+      )
+    } catch (error) {
+      if ((error as { code?: string })?.code === UNDEFINED_TABLE) {
+        if (!this.dayTableMissing) {
+          this.dayTableMissing = true
+          logger.warn('desktop_device_day does not exist yet: run the migrations')
+        }
+        return
+      }
+      logger.warn({ err: error, deviceId }, 'desktop device day not recorded')
+    }
   }
 
   async revoke(deviceId: string, reason: string) {

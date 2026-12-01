@@ -1,10 +1,10 @@
 import '../styles/base.css';
 import '../styles/primitives.css';
 import '../styles/profile.css';
-import { defineComponent as ie, useSlots as ue, useModel as L, computed as w, shallowRef as V, watch as re, nextTick as ce, openBlock as a, createElementBlock as n, createElementVNode as r, Fragment as k, renderList as C, normalizeClass as N, createTextVNode as v, toDisplayString as i, unref as s, createCommentVNode as g, createVNode as b, withDirectives as z, vModelSelect as x, renderSlot as de, createBlock as me, mergeModels as D } from "vue";
-import { useInvadeUi as ve, useFormat as pe, useNames as he } from "../context.js";
+import { defineComponent as ie, useSlots as ue, useModel as L, computed as w, shallowRef as V, watch as re, nextTick as ce, openBlock as n, createElementBlock as i, createElementVNode as r, toDisplayString as a, unref as l, createTextVNode as v, createCommentVNode as y, Fragment as k, renderList as C, normalizeClass as N, createVNode as b, withDirectives as z, vModelSelect as x, renderSlot as de, createBlock as me, mergeModels as D } from "vue";
+import { useInvadeUi as ve, useFormat as he, useNames as pe } from "../context.js";
 import { dayKey as fe } from "../logic/format.js";
-import { QUEUE_FILTERS as F, QUEUE_SHORT as ye, positionName as A, count as ge } from "../logic/labels.js";
+import { QUEUE_FILTERS as F, QUEUE_SHORT as ye, count as ge, positionName as A } from "../logic/labels.js";
 import T from "./Icon.vue.js";
 import ke from "./MatchRow.vue.js";
 /* empty css              */
@@ -15,28 +15,28 @@ import we from "./RoleIcon.vue.js";
 /* empty css                 */
 /* empty css                       */
 /* empty css                    */
-const _e = {
+const _e = { class: "iv-pf-feed-head" }, Me = {
+  key: 0,
+  class: "iv-pf-sum-figs"
+}, qe = { class: "w" }, Ce = { class: "l" }, $e = ["title"], Se = ["title"], Te = ["title"], Le = {
   key: 0,
   class: "iv-pf-bar"
-}, qe = { class: "iv-seg" }, Me = ["onClick"], Ce = { key: 0 }, $e = {
+}, Ne = { class: "iv-seg" }, Ee = ["onClick"], Ue = { key: 0 }, Be = {
   key: 0,
   class: "iv-seg iv-pf-roleseg"
-}, Se = ["title", "aria-label", "aria-pressed", "onClick"], Te = ["aria-label"], Le = { value: 0 }, Ne = ["value"], Ee = ["aria-label"], Ue = { value: "recent" }, Be = { value: "champion" }, Oe = {
+}, Oe = ["title", "aria-label", "aria-pressed", "onClick"], Re = ["aria-label"], Ve = { value: 0 }, ze = ["value"], xe = ["aria-label"], De = { value: "recent" }, Fe = { value: "champion" }, Ae = {
   key: 1,
-  class: "iv-pf-sum"
-}, Re = { class: "iv-pf-sum-figs" }, Ve = ["title"], ze = ["title"], xe = ["title"], De = {
-  key: 2,
   class: "iv-pf-feed-skel"
-}, Fe = {
+}, Pe = {
+  key: 2,
+  class: "iv-pf-state"
+}, Ke = { key: 0 }, Qe = { class: "iv-error" }, We = {
   key: 3,
   class: "iv-pf-state"
-}, Ae = { key: 0 }, Pe = { class: "iv-error" }, Ke = {
+}, Ge = { key: 0 }, He = { key: 1 }, Je = {
   key: 4,
   class: "iv-pf-state"
-}, Qe = { key: 0 }, We = { key: 1 }, Ge = {
-  key: 5,
-  class: "iv-pf-state"
-}, He = { class: "iv-mr-day" }, Je = { class: "iv-mr-list" }, je = ["data-game"], dt = /* @__PURE__ */ ie({
+}, je = { class: "iv-mr-day" }, Xe = { class: "iv-mr-list" }, Ye = ["data-game"], vt = /* @__PURE__ */ ie({
   __name: "MatchList",
   props: /* @__PURE__ */ D({
     puuid: {},
@@ -61,162 +61,136 @@ const _e = {
   }),
   emits: /* @__PURE__ */ D(["retry"], ["update:queue", "update:champion", "update:role", "update:order"]),
   setup(c, { emit: P }) {
-    const h = c, K = P, Q = ue(), { t: o } = ve(), { dayLabel: W, kdaRatio: G, num: H, pct: J, score100: j, signedLp: X } = pe(), { champName: I } = he(), _ = L(c, "queue"), y = L(c, "champion"), f = L(c, "role"), q = L(c, "order"), Y = (t) => F.find((l) => l.id === t)?.queues, U = (t, l) => {
-      const e = Y(l);
+    const p = c, K = P, Q = ue(), { t: o } = ve(), { dayLabel: W, kdaRatio: G, num: H, pct: J, score100: j, signedLp: X } = he(), { champName: I } = pe(), _ = L(c, "queue"), g = L(c, "champion"), f = L(c, "role"), M = L(c, "order"), Y = (t) => F.find((s) => s.id === t)?.queues, U = (t, s) => {
+      const e = Y(s);
       return !e || e.includes(t.queueId);
     }, Z = w(
-      () => F.map((t) => ({ id: t.id, label: ye[t.id] ?? t.label, n: h.games.filter((l) => U(l, t.id)).length })).filter(
+      () => F.map((t) => ({ id: t.id, label: ye[t.id] ?? t.label, n: p.games.filter((s) => U(s, t.id)).length })).filter(
         (t) => t.id === "all" || t.n > 0 || t.id === _.value
       )
-    ), ee = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"], B = w(() => ee.filter((t) => t === f.value || h.games.some((l) => l.lane === t))), te = w(() => {
+    ), ee = ["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"], B = w(() => ee.filter((t) => t === f.value || p.games.some((s) => s.lane === t))), te = w(() => {
       const t = /* @__PURE__ */ new Map();
-      for (const l of h.games) t.set(l.championId, (t.get(l.championId) ?? 0) + 1);
-      return y.value && !t.has(y.value) && t.set(y.value, 0), [...t].sort((l, e) => I(l[0]).localeCompare(I(e[0]))).map(([l, e]) => ({ id: l, n: e }));
-    }), le = w(() => _.value !== "all" || !!y.value || !!f.value);
+      for (const s of p.games) t.set(s.championId, (t.get(s.championId) ?? 0) + 1);
+      return g.value && !t.has(g.value) && t.set(g.value, 0), [...t].sort((s, e) => I(s[0]).localeCompare(I(e[0]))).map(([s, e]) => ({ id: s, n: e }));
+    }), se = w(() => _.value !== "all" || !!g.value || !!f.value);
     function E() {
-      _.value = "all", y.value = 0, f.value = "";
+      _.value = "all", g.value = 0, f.value = "";
     }
     const $ = w(() => {
-      const t = h.games.filter(
-        (l) => U(l, _.value) && (!y.value || l.championId === y.value) && (!f.value || l.lane === f.value)
+      const t = p.games.filter(
+        (s) => U(s, _.value) && (!g.value || s.championId === g.value) && (!f.value || s.lane === f.value)
       );
-      return q.value === "champion" ? [...t].sort((l, e) => I(l.championId).localeCompare(I(e.championId)) || e.creation - l.creation) : [...t].sort((l, e) => e.creation - l.creation);
-    }), p = w(() => {
-      const t = $.value.filter((u) => !u.remake), l = t.filter((u) => u.win).length, e = (u) => t.reduce((S, ne) => S + u(ne), 0), d = e((u) => u.duration) / 60, m = t.map((u) => h.scores.get(u.gameId)?.score).filter((u) => u != null);
+      return M.value === "champion" ? [...t].sort((s, e) => I(s.championId).localeCompare(I(e.championId)) || e.creation - s.creation) : [...t].sort((s, e) => e.creation - s.creation);
+    }), h = w(() => {
+      const t = $.value.filter((u) => !u.remake), s = t.filter((u) => u.win).length, e = (u) => t.reduce((S, ne) => S + u(ne), 0), d = e((u) => u.duration) / 60, m = t.map((u) => p.scores.get(u.gameId)?.score).filter((u) => u != null);
       return {
         games: t.length,
-        wins: l,
-        losses: t.length - l,
+        wins: s,
+        losses: t.length - s,
         kda: G(e((u) => u.kills), e((u) => u.deaths), e((u) => u.assists)),
         csMin: d ? e((u) => u.cs) / d : 0,
         score: m.length ? j(m.reduce((u, S) => u + S, 0) / m.length) : null,
         /** Oldest to newest, the latest 20. */
         form: [...$.value.slice(0, 20)].sort((u, S) => u.creation - S.creation)
       };
-    }), se = w(() => {
-      const t = [], l = /* @__PURE__ */ new Map();
+    }), le = w(() => {
+      const t = [], s = /* @__PURE__ */ new Map();
       for (const e of $.value) {
-        const d = q.value === "champion" ? String(e.championId) : fe(e.creation);
-        let m = l.get(d);
+        const d = M.value === "champion" ? String(e.championId) : fe(e.creation);
+        let m = s.get(d);
         if (!m) {
-          const u = q.value === "champion" ? I(e.championId) : W(e.creation);
-          m = { key: d, label: u, games: [], wins: 0, losses: 0, lp: null }, l.set(d, m), t.push(m);
+          const u = M.value === "champion" ? I(e.championId) : W(e.creation);
+          m = { key: d, label: u, games: [], wins: 0, losses: 0, lp: null }, s.set(d, m), t.push(m);
         }
         m.games.push(e), e.remake || (e.win ? m.wins++ : m.losses++);
       }
       for (const e of t) {
         const d = e.games.filter((m) => !m.remake && (m.queueId === 420 || m.queueId === 440));
-        d.length && d.every((m) => h.lp.has(m.gameId)) && (e.lp = d.reduce((m, u) => m + h.lp.get(u.gameId), 0));
+        d.length && d.every((m) => p.lp.has(m.gameId)) && (e.lp = d.reduce((m, u) => m + p.lp.get(u.gameId), 0));
       }
       return t;
-    }), M = V(null), ae = (t) => Q.detail && (M.value = M.value === t ? null : t), O = V(null);
+    }), q = V(null), ae = (t) => Q.detail && (q.value = q.value === t ? null : t), O = V(null);
     let R = null;
     re(
-      () => [h.focus, h.games],
+      () => [p.focus, p.games],
       async ([t]) => {
         if (!t || t === R) return;
-        const l = h.games.find((e) => e.gameId === t);
-        l && (R = t, $.value.includes(l) || E(), q.value = "recent", M.value = t, await ce(), O.value?.querySelector(`[data-game="${t}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+        const s = p.games.find((e) => e.gameId === t);
+        s && (R = t, $.value.includes(s) || E(), M.value = "recent", q.value = t, await ce(), O.value?.querySelector(`[data-game="${t}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
       },
       { immediate: !0 }
     );
     const oe = (t) => `${I(t.championId)} · ${t.remake ? o("Remake") : t.win ? o("Win") : o("Loss")} · ${t.kills}/${t.deaths}/${t.assists}`;
-    return (t, l) => (a(), n("section", {
+    return (t, s) => (n(), i("section", {
       ref_key: "root",
       ref: O,
       class: "iv-pf-feed"
     }, [
-      c.games.length ? (a(), n("div", _e, [
-        r("div", qe, [
-          (a(!0), n(k, null, C(Z.value, (e) => (a(), n("button", {
+      r("header", _e, [
+        r("h3", null, a(l(o)("Match history")), 1),
+        c.status === "ready" && h.value.games ? (n(), i("span", Me, [
+          r("span", null, a(l(ge)(h.value.games, "games", l(o))), 1),
+          r("span", null, [
+            r("b", qe, a(h.value.wins) + a(l(o)("W")), 1),
+            s[3] || (s[3] = v()),
+            r("b", Ce, a(h.value.losses) + a(l(o)("L")), 1),
+            v(" " + a(l(J)(h.value.wins / h.value.games)), 1)
+          ]),
+          r("span", null, [
+            r("b", null, a(h.value.kda), 1),
+            v(" " + a(l(o)("KDA")), 1)
+          ]),
+          r("span", null, [
+            r("b", null, a(l(H)(h.value.csMin, 1)), 1),
+            v(" " + a(l(o)("CS/min")), 1)
+          ]),
+          h.value.score !== null ? (n(), i("span", {
+            key: 0,
+            title: l(o)("Average Invade score")
+          }, [
+            r("b", null, a(h.value.score), 1),
+            v(" " + a(l(o)("avg score")), 1)
+          ], 8, $e)) : y("", !0)
+        ])) : y("", !0),
+        c.status === "ready" && h.value.games ? (n(), i("span", {
+          key: 1,
+          class: "iv-form iv-pf-form",
+          title: l(o)("Oldest to newest")
+        }, [
+          (n(!0), i(k, null, C(h.value.form, (e) => (n(), i("i", {
+            key: e.gameId,
+            class: N(e.remake ? "r" : e.win ? "w" : "l"),
+            title: oe(e)
+          }, null, 10, Te))), 128))
+        ], 8, Se)) : y("", !0)
+      ]),
+      c.games.length ? (n(), i("div", Le, [
+        r("div", Ne, [
+          (n(!0), i(k, null, C(Z.value, (e) => (n(), i("button", {
             key: e.id,
             type: "button",
             class: N({ on: _.value === e.id }),
             onClick: (d) => _.value = e.id
           }, [
-            v(i(s(o)(e.label)), 1),
-            e.id !== "all" ? (a(), n("small", Ce, i(e.n), 1)) : g("", !0)
-          ], 10, Me))), 128))
+            v(a(l(o)(e.label)), 1),
+            e.id !== "all" ? (n(), i("small", Ue, a(e.n), 1)) : y("", !0)
+          ], 10, Ee))), 128))
         ]),
-        B.value.length > 1 || f.value ? (a(), n("div", $e, [
-          (a(!0), n(k, null, C(B.value, (e) => (a(), n("button", {
+        B.value.length > 1 || f.value ? (n(), i("div", Be, [
+          (n(!0), i(k, null, C(B.value, (e) => (n(), i("button", {
             key: e,
             type: "button",
             class: N({ on: f.value === e }),
-            title: s(A)(e, s(o)),
-            "aria-label": s(A)(e, s(o)),
+            title: l(A)(e, l(o)),
+            "aria-label": l(A)(e, l(o)),
             "aria-pressed": f.value === e,
             onClick: (d) => f.value = f.value === e ? "" : e
           }, [
             b(we, { lane: e }, null, 8, ["lane"])
-          ], 10, Se))), 128))
-        ])) : g("", !0),
-        z(r("select", {
-          "onUpdate:modelValue": l[0] || (l[0] = (e) => y.value = e),
-          class: "iv-select iv-pf-select",
-          "aria-label": s(o)("Filter games by champion")
-        }, [
-          r("option", Le, i(s(o)("All champions")), 1),
-          (a(!0), n(k, null, C(te.value, (e) => (a(), n("option", {
-            key: e.id,
-            value: e.id
-          }, i(s(I)(e.id)) + " (" + i(e.n) + ")", 9, Ne))), 128))
-        ], 8, Te), [
-          [
-            x,
-            y.value,
-            void 0,
-            { number: !0 }
-          ]
-        ]),
-        z(r("select", {
-          "onUpdate:modelValue": l[1] || (l[1] = (e) => q.value = e),
-          class: "iv-select iv-pf-select iv-pf-order",
-          "aria-label": s(o)("Sort games")
-        }, [
-          r("option", Ue, i(s(o)("By date")), 1),
-          r("option", Be, i(s(o)("By champion")), 1)
-        ], 8, Ee), [
-          [x, q.value]
-        ])
-      ])) : g("", !0),
-      c.status === "ready" && p.value.games ? (a(), n("div", Oe, [
-        r("span", Re, [
-          r("span", null, [
-            r("b", null, i(s(ge)(p.value.games, "games", s(o))), 1)
-          ]),
-          r("span", null, [
-            r("b", null, i(s(o)("{w}W {l}L", { w: p.value.wins, l: p.value.losses })), 1),
-            v(" " + i(s(J)(p.value.wins / p.value.games)), 1)
-          ]),
-          r("span", null, [
-            r("b", null, i(p.value.kda), 1),
-            v(" " + i(s(o)("KDA")), 1)
-          ]),
-          r("span", null, [
-            r("b", null, i(s(H)(p.value.csMin, 1)), 1),
-            v(" " + i(s(o)("CS/min")), 1)
-          ]),
-          p.value.score !== null ? (a(), n("span", {
-            key: 0,
-            title: s(o)("Average Invade score")
-          }, [
-            r("b", null, i(p.value.score), 1),
-            v(" " + i(s(o)("avg score")), 1)
-          ], 8, Ve)) : g("", !0)
-        ]),
-        r("span", {
-          class: "iv-form iv-pf-form",
-          title: s(o)("Oldest to newest")
-        }, [
-          (a(!0), n(k, null, C(p.value.form, (e) => (a(), n("i", {
-            key: e.gameId,
-            class: N(e.remake ? "r" : e.win ? "w" : "l"),
-            title: oe(e)
-          }, null, 10, xe))), 128))
-        ], 8, ze),
-        le.value ? (a(), n("button", {
-          key: 0,
+          ], 10, Oe))), 128))
+        ])) : y("", !0),
+        se.value ? (n(), i("button", {
+          key: 1,
           type: "button",
           class: "iv-btn ghost sm iv-pf-clear",
           onClick: E
@@ -225,93 +199,121 @@ const _e = {
             name: "x",
             size: 13
           }),
-          v(i(s(o)("Clear filters")), 1)
-        ])) : g("", !0)
-      ])) : g("", !0),
-      c.status === "loading" ? (a(), n("div", De, [
-        l[3] || (l[3] = r("span", { class: "iv-skel iv-pf-skel-day" }, null, -1)),
+          v(a(l(o)("Clear filters")), 1)
+        ])) : y("", !0),
+        z(r("select", {
+          "onUpdate:modelValue": s[0] || (s[0] = (e) => g.value = e),
+          class: "iv-select iv-pf-select",
+          "aria-label": l(o)("Filter games by champion")
+        }, [
+          r("option", Ve, a(l(o)("All champions")), 1),
+          (n(!0), i(k, null, C(te.value, (e) => (n(), i("option", {
+            key: e.id,
+            value: e.id
+          }, a(l(I)(e.id)) + " (" + a(e.n) + ")", 9, ze))), 128))
+        ], 8, Re), [
+          [
+            x,
+            g.value,
+            void 0,
+            { number: !0 }
+          ]
+        ]),
+        z(r("select", {
+          "onUpdate:modelValue": s[1] || (s[1] = (e) => M.value = e),
+          class: "iv-select iv-pf-select iv-pf-order",
+          "aria-label": l(o)("Sort games")
+        }, [
+          r("option", De, a(l(o)("By date")), 1),
+          r("option", Fe, a(l(o)("By champion")), 1)
+        ], 8, xe), [
+          [x, M.value]
+        ])
+      ])) : y("", !0),
+      c.status === "loading" ? (n(), i("div", Ae, [
+        s[4] || (s[4] = r("span", { class: "iv-skel iv-pf-skel-day" }, null, -1)),
         b(be, { count: 7 })
-      ])) : c.status === "error" ? (a(), n("div", Fe, [
-        c.private ? (a(), n("p", Ae, [
+      ])) : c.status === "error" ? (n(), i("div", Pe, [
+        c.private ? (n(), i("p", Ke, [
           b(T, {
             name: "eye",
             size: 15
           }),
-          v(i(s(o)("This player's match history is private.")), 1)
-        ])) : (a(), n(k, { key: 1 }, [
-          r("p", Pe, [
+          v(a(l(o)("This player's match history is private.")), 1)
+        ])) : (n(), i(k, { key: 1 }, [
+          r("p", Qe, [
             b(T, {
               name: "x",
               size: 15
             }),
-            v(i(c.error || s(o)("Something went wrong")), 1)
+            v(a(c.error || l(o)("Something went wrong")), 1)
           ]),
           r("button", {
             type: "button",
             class: "iv-btn sm",
-            onClick: l[2] || (l[2] = (e) => K("retry"))
+            onClick: s[2] || (s[2] = (e) => K("retry"))
           }, [
             b(T, {
               name: "refresh",
               size: 13
             }),
-            v(i(s(o)("Try again")), 1)
+            v(a(l(o)("Try again")), 1)
           ])
         ], 64))
-      ])) : c.games.length ? $.value.length ? (a(!0), n(k, { key: 6 }, C(se.value, (e) => (a(), n("section", {
+      ])) : c.games.length ? $.value.length ? (n(!0), i(k, { key: 5 }, C(le.value, (e) => (n(), i("section", {
         key: e.key,
         class: "iv-pf-day"
       }, [
-        r("h3", He, [
-          v(i(e.label) + " ", 1),
+        r("h3", je, [
+          v(a(e.label) + " ", 1),
           r("span", null, [
-            v(i(s(o)("{w}W {l}L", { w: e.wins, l: e.losses })), 1),
-            e.lp !== null ? (a(), n(k, { key: 0 }, [
-              v(" · " + i(s(X)(e.lp)) + " " + i(s(o)("LP")), 1)
-            ], 64)) : g("", !0)
+            v(a(l(o)("{w}W {l}L", { w: e.wins, l: e.losses })), 1),
+            e.lp !== null ? (n(), i(k, { key: 0 }, [
+              v(" · " + a(l(X)(e.lp)) + " " + a(l(o)("LP")), 1)
+            ], 64)) : y("", !0)
           ])
         ]),
-        r("ul", Je, [
-          (a(!0), n(k, null, C(e.games, (d) => (a(), n("li", {
+        r("ul", Xe, [
+          (n(!0), i(k, null, C(e.games, (d) => (n(), i("li", {
             key: d.gameId,
-            class: N(["iv-pf-match", { open: M.value === d.gameId }]),
+            class: N(["iv-pf-match", { open: q.value === d.gameId }]),
             "data-game": d.gameId
           }, [
             b(ke, {
               game: d,
               score: c.scores.get(d.gameId) ?? null,
               lp: c.lp.get(d.gameId) ?? null,
-              open: M.value === d.gameId,
+              open: q.value === d.gameId,
               puuid: c.puuid,
               onToggle: (m) => ae(d.gameId)
             }, null, 8, ["game", "score", "lp", "open", "puuid", "onToggle"]),
-            M.value === d.gameId ? de(t.$slots, "detail", { game: d }, void 0, void 0, 0) : g("", !0)
-          ], 10, je))), 128))
+            q.value === d.gameId ? de(t.$slots, "detail", { game: d }, void 0, void 0, 0) : y("", !0)
+          ], 10, Ye))), 128))
         ])
-      ]))), 128)) : (a(), n("div", Ge, [
-        r("p", null, i(s(o)("No games match these filters in the {n} loaded.", { n: c.games.length })), 1),
+      ]))), 128)) : (n(), i("div", Je, [
+        r("p", null, a(l(o)("No games match these filters in the {n} loaded.", { n: c.games.length })), 1),
         r("button", {
           type: "button",
           class: "iv-btn sm",
           onClick: E
-        }, i(s(o)("Clear filters")), 1)
-      ])) : (a(), n("div", Ke, [
-        c.private ? (a(), n("p", Qe, [
+        }, a(l(o)("Clear filters")), 1)
+      ])) : (n(), i("div", We, [
+        c.private ? (n(), i("p", Ge, [
           b(T, {
             name: "eye",
             size: 15
           }),
-          v(i(s(o)("This player's match history is private.")), 1)
-        ])) : (a(), n("p", We, i(s(o)("No games in this history yet.")), 1))
+          v(a(l(o)("This player's match history is private.")), 1)
+        ])) : (n(), i("p", He, a(l(o)("No games in this history yet.")), 1))
       ])),
-      c.loadMore && c.status === "ready" && c.games.length ? (a(), me(Ie, {
+      c.loadMore && c.status === "ready" && c.games.length ? (n(), me(Ie, {
         key: c.puuid,
         more: c.more,
         load: c.loadMore
-      }, null, 8, ["more", "load"])) : g("", !0)
+      }, null, 8, ["more", "load"])) : y("", !0)
     ], 512));
   }
 });
 export {
-  dt as default
+  vt as default
 };

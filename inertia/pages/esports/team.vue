@@ -16,7 +16,7 @@ import Flag from '../../components/pros/Flag.vue'
 import { champIcon } from '../../lib/assets.js'
 import { countryName } from '../../lib/board.js'
 import { laneOf, n, rankWords, roleLabel } from '../../lib/ladders.js'
-import { profilePath } from '../../lib/format.js'
+import { ordinal, profilePath } from '../../lib/format.js'
 import { rememberTeam } from '../../lib/recent.js'
 import { matchList, type ProMatch } from '../../lib/pro_matches.js'
 import { lpText } from '../../lib/esports_landing.js'
@@ -39,6 +39,8 @@ interface Member {
 interface Game {
   matchId: string
   account: string
+  /** The account's Riot ID now (`name#tag`), for links. */
+  current?: string
   startMs: number
   champion: number
   win: boolean
@@ -135,13 +137,11 @@ const nameOf = (id: number) => props.names[id]?.[0] ?? ''
 const day = (ms: number) =>
   new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-const ordinal = (k: number) =>
-  `${k}${k % 10 === 1 && k !== 11 ? 'st' : k % 10 === 2 && k !== 12 ? 'nd' : k % 10 === 3 && k !== 13 ? 'rd' : 'th'}`
 const gamePath = (g: Game) => {
-  const at = g.account.lastIndexOf('#')
-  return at > 0
-    ? `${profilePath(g.account.slice(0, at), g.account.slice(at + 1))}/match/${g.matchId}`
-    : null
+  // The account's Riot ID now: an older game's own one may be nobody's after a rename.
+  const id = g.current || g.account
+  const at = id.lastIndexOf('#')
+  return at > 0 ? `${profilePath(id.slice(0, at), id.slice(at + 1))}/match/${g.matchId}` : null
 }
 const website = computed(() => props.team.socials.website ?? null)
 const site = computed(() =>
@@ -160,7 +160,7 @@ const wonBy = (m: ProMatch) => (m.winner ? m.teams[m.winner - 1].id === props.te
 </script>
 
 <template>
-  <Head :title="`${team.name}: roster and soloqueue accounts`" />
+  <Head :title="`${team.name} LoL roster${team.league ? ` (${team.league.code})` : ''}: players and soloqueue accounts`" />
   <SiteLayout>
     <div class="wrap pg-es">
       <div class="mast" style="padding-bottom: 16px">

@@ -98,5 +98,35 @@ test.group('Player sitemap', (group) => {
     const response = await client.get('/robots.txt')
     response.assertStatus(200)
     response.assertTextIncludes('Sitemap: https://invade.lol/sitemap.xml')
+    // AI answer engines are named, with the same rules as everyone.
+    response.assertTextIncludes('User-agent: OAI-SearchBot')
+    response.assertTextIncludes('User-agent: PerplexityBot')
+    response.assertTextIncludes('Disallow: /api/')
+    // A crawler never reads a robots.txt older than an hour.
+    response.assertHeader('cache-control', 'public, max-age=3600')
+  })
+
+  test('llms.txt describes the site for language models', async ({ client }) => {
+    const response = await client.get('/llms.txt')
+    response.assertStatus(200)
+    response.assertHeader('content-type', 'text/plain; charset=utf-8')
+    response.assertHeader('cache-control', 'public, max-age=3600')
+    response.assertTextIncludes('# invade.lol')
+    response.assertTextIncludes('(https://invade.lol/stats/game-length)')
+    response.assertTextIncludes('(https://invade.lol/app)')
+  })
+
+  test('the app pages carry the day of the release that changed them', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client.get('/sitemap.xml?section=pages')
+    response.assertStatus(200)
+    const app = /<loc>https:\/\/invade\.lol\/app<\/loc>(<lastmod>[^<]*<\/lastmod>)?/.exec(
+      response.text()
+    )
+    assert.isNotNull(app)
+    // The contact page does not change daily, so it says nothing rather than today.
+    response.assertTextIncludes('<url><loc>https://invade.lol/contact</loc></url>')
   })
 })

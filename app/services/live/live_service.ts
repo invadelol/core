@@ -7,6 +7,7 @@ import riotApiService from '#services/riot/api'
 import { inBackground } from '#services/riot/client'
 import { normalizePlatform } from '#services/riot/routing'
 import statsRepository from '#services/analytics/stats_repository'
+import playerIdentity, { identityKey } from '#services/player_identity'
 import { LiveRanks } from '#services/live/ranks'
 import { demoLiveEnabled, demoLiveGame } from '#services/live/demo_live_game'
 import {
@@ -151,7 +152,7 @@ class LiveService {
             .orderBy('fetchedAt', 'desc')
             .catch(() => [])
         : [],
-      statsRepository.getRecentGames(ids, LOBBY_HISTORY_GAMES).catch(() => []),
+      recentGamesOf(data, ids, platform).catch(() => []),
     ])
     const known = new Map<string, LobbyRank>()
     const recent = new Set<string>()
@@ -179,6 +180,53 @@ class LiveService {
     }
     return buildLiveGame(data, [...known.values()], games, statuses)
   }
+}
+
+/**
+ * The live players' latest stored games, read under every Riot key's PUUID of each (their games
+ * may have been stored by another key first, `player_identity.ts`), each under the live PUUID.
+ */
+async function recentGamesOf(
+  data: SpectatorGame,
+  ids: string[],
+  platform: string | null
+): Promise<Awaited<ReturnType<typeof statsRepository.getRecentGames>>> {
+  const liveOf = new Map<string, string>()
+  if (platform) {
+    const named = data.participants.flatMap((p) => {
+      const at = p.riotId?.lastIndexOf('#') ?? -1
+      return !p.bot && isPuuid(p.puuid) && at > 0
+        ? [
+            {
+              puuid: p.puuid,
+              platform,
+              gameName: p.riotId!.slice(0, at),
+              tagLine: p.riotId!.slice(at + 1),
+            },
+          ]
+        : []
+    })
+    // Never an alias seen in a game with the live PUUID itself (`withoutStrangers`).
+    const anchors = new Map(named.map((p) => [identityKey(p), [p.puuid]] as [string, string[]]))
+    const found = await playerIdentity
+      .aliases(named, anchors)
+      .catch(() => new Map<string, string[]>())
+    for (const p of named) {
+      for (const alias of found.get(identityKey(p)) ?? []) {
+        if (alias !== p.puuid && !ids.includes(alias)) liveOf.set(alias, p.puuid)
+      }
+    }
+  }
+  const read = await statsRepository.getRecentGames([...ids, ...liveOf.keys()], LOBBY_HISTORY_GAMES)
+  // Rows come newest first: each player keeps their newest games, whichever key stored them.
+  const kept = new Map<string, number>()
+  return read.flatMap((g) => {
+    const puuid = liveOf.get(g.puuid) ?? g.puuid
+    const n = kept.get(puuid) ?? 0
+    if (n >= LOBBY_HISTORY_GAMES) return []
+    kept.set(puuid, n + 1)
+    return [{ ...g, puuid }]
+  })
 }
 
 const liveService = new LiveService()

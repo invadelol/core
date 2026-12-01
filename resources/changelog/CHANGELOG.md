@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.3.9 - 2026-11-29
+
+### New
+
+- **A new look, from invade.lol.** The main window takes the site's look: its typeface and its light, buttons you want to press, filled icons, one or two lit panels per page and the rest laid on the page. Home opens on your rank in the light of its tier, your main champion behind it, and empty pages have a poro. <!-- highlight --> <!-- image look.webp -->
+- **Scout the lobby in game.** Hold Alt X: a card per player with their last 40 games, their win rate on their champion, their usual build and their cooldowns. The key changes in Overlays. <!-- highlight --> <!-- image scout.webp -->
+- **The game you just played, at once.** When a game ends, Invade opens it by itself with the client's end-of-game figures for all 10 players, then the full match detail, your LP change and every Invade score as soon as they come. A switch in Settings turns it off. <!-- highlight --> <!-- image postgame.webp -->
+- **A profile like invade.lol's.** Your rank stands in the header with your place on your server's ladder. Champions lists every champion you played, with its win rate, KDA and time played, and Friends shows how you play with each duo partner and regular. <!-- image profile.webp -->
+- **Your collection.** Every skin and ward skin of your account, owned or missing, with its rarity and the day you bought it, as a gallery. <!-- image collection.webp -->
+- **Invade's build in the in-game shop.** Once you lock in a champion, its build goes into League as an item set named Invade, ready on the shop's build page. Your own item sets stay as they are. Settings → In game.
+- **Invade in front at champ select.** A switch brings the Invade window forward on Live game as champ select begins, once, and never during a game. Off by default. Settings → In game.
+- **Summoner spells in your builds.** Pick a build's two spells in My builds: Invade sets them in champ select, Flash on your key, and share links carry them.
+- **Items, duos and one-tricks.** Champions gains invade.lol's item, duo and one-trick tier lists, and each champion page a One-tricks tab.
+- **The lane phase in Matchups.** Gold, experience and CS against each opponent at 15 minutes, and the kill participation by then.
+- **Start in the tray.** Settings → General → Startup: when Invade starts with your session, it can open its window or stay in the tray, ready for your game.
+- **Your games on invade.lol again.** After a ranked game, Invade sends it and your LP change to invade.lol, so your profile there is up to date at once. Settings says what Invade sends.
+- **Talk to your stats from AI apps.** Claude and other AI apps can read your games, ranks and builds from Invade, when you allow it in Settings.
+- **Game sound and microphone apart.** Recordings keep the game's sound and your microphone on separate tracks, and the player can play one alone.
+- **Who holds Baron and Elder.** The Objectives overlay names each player who still holds the buff and drops them on death, shows the next spawn first, and can put blue and red on their map sides.
+
+### Changed
+
+- **The Live tab in game.** The two teams face each other in two tables with their champions' art; click a player for their sheet. <!-- image livegame.webp -->
+- **The Overlays page, simpler.** The settings sit beside a picture of your screen where each overlay is placed and resized.
+- **Scoreboard gold, in the board's own material.** On Tab, each gold difference sits on a navy plate framed in gold, in the colour of the side of the board that leads.
+- **ACE in green.** The best player of the losing team has its own colour in match rows, the scoreboard and the score dial; MVP stays gold.
+- **Discord presence, phase by phase.** Switch idle, champ select, the game or the result off one by one, keep champ select hidden until the game loads, and keep the result 1, 3, 10 or 30 minutes. Settings → In game.
+- **The foot of the sidebar** says what Invade sees: in game, champ select, League closed, or else your rank.
+- **Christmas, quieter.** A soft snowfall, warm lights along the top of the page and a Snowdown poro, until the end of December.
+- **Build editor items** show in your language and can be searched in English too.
+- **Matchups and favourites** count invade.lol's ranked games only.
+- **A daily check-in.** Once a day, Invade tells invade.lol which version it runs and on which system, and nothing else, so we know how many people use each version. Settings → Data turns it off.
+
+### Fixed
+
+- **Fewer stutters in game.** The recorder no longer restarts the capture every minute when no picture comes, and the heavy work waits for the end of the game. A line in the log each minute of a game now says what Invade uses.
+- **The storage limit never deletes the game you just played**, even when it is bigger than the limit.
+- **Windowed games keep recording after Alt+Tab.** The capture follows League's window when it changes mode, size or screen, so the video no longer freezes on its first picture while the sound goes on.
+- **One Invade rune page.** Importing runes no longer creates a new Invade page in every champ select.
+- **No black recordings.** Invade no longer records or shows HEVC videos the window cannot play.
+- **Builds after the third item** follow the same evidence rule as the rest of the build.
+- **Watching your highlights on a Mac no longer closes Invade.** Seeking, skipping to the next clip or closing the player could quit the app.
+- **The scouting card of your lane** follows the opponent you picked in champ select.
+- **Overlays shown on Tab follow your scoreboard key.** If you hold another key than Tab for the scoreboard, they now show on that key.
+- **Keyboard focus** shows on every button and segmented control.
+- **Long overlay names** stay inside the Overlays list, and Settings categories open beside the folded sidebar.
+- **Every window size.** On Home the rank no longer runs into the LP line at the default window size, a game's Analysis shows all ten players from 1280 px wide, a champion's one-tricks keep their last column, and the Beta page no longer shrinks to a sliver on very wide screens.
+
 ## 0.3.8 - 2026-11-05
 
 ### Fixed

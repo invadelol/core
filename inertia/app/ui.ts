@@ -11,11 +11,13 @@ import { assetUrl, nameOf } from '../lib/assets.js'
 import { profilePath } from '../lib/format.js'
 import { useSaved } from '../lib/account.js'
 
-/** Only players have a page of their own on the site. */
+/** Players and pros have a page of their own on the site. */
 const linkTo = (to: LinkTarget) =>
   to.kind === 'player' && to.gameName && to.tagLine
     ? profilePath(to.gameName, to.tagLine)
-    : undefined
+    : to.kind === 'pro' && to.slug
+      ? `/pro/${encodeURIComponent(to.slug)}`
+      : undefined
 
 export function invadeUi() {
   const { isSaved, toggleSaved } = useSaved()

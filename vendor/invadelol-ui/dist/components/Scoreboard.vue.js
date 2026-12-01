@@ -1,56 +1,58 @@
 import '../styles/base.css';
 import '../styles/primitives.css';
 import '../styles/detail.css';
-import { defineComponent as us, computed as p, shallowRef as ms, watch as bs, useId as _s, openBlock as n, createElementBlock as o, createElementVNode as l, toDisplayString as i, unref as t, createVNode as u, Fragment as b, renderList as I, normalizeClass as y, createCommentVNode as v, createBlock as hs, createTextVNode as _, withCtx as vs, normalizeStyle as A } from "vue";
-import { useInvadeUi as gs, useFormat as ks, useNames as ps } from "../context.js";
+import { defineComponent as bs, computed as p, shallowRef as _s, watch as hs, useId as vs, openBlock as i, createElementBlock as n, createElementVNode as l, toDisplayString as o, unref as t, createVNode as u, Fragment as b, renderList as y, normalizeClass as f, createCommentVNode as _, createBlock as D, createTextVNode as h, withCtx as gs, normalizeStyle as F } from "vue";
+import { useInvadeUi as ks, useFormat as ps, useNames as ys } from "../context.js";
 import { hideBroken as g } from "../dom.js";
-import { teamsOf as ys, riotId as fs, side as j } from "../logic/detail.js";
-import { positionName as ws, BADGES as F } from "../logic/labels.js";
-import Is from "./MatchTags.vue.js";
-/* empty css               */
-import { provideStatGroups as $s } from "../fit.js";
-import { detailTeamRating as Ns } from "../logic/team.js";
-import xs from "./Icon.vue.js";
-import Cs from "./Link.vue.js";
-import Ds from "./ObjectiveIcon.vue.js";
-import Ss from "./PerfDial.vue.js";
+import { teamsOf as fs, riotId as ws, side as H } from "../logic/detail.js";
+import { positionName as Is, topBadges as $s, BADGES as S } from "../logic/labels.js";
+import { provideStatGroups as Ns } from "../fit.js";
+import { detailTeamRating as xs } from "../logic/team.js";
+import Cs from "./Icon.vue.js";
+import Ds from "./Link.vue.js";
+import Ss from "./ObjectiveIcon.vue.js";
+import zs from "./PerfDial.vue.js";
 /* empty css              */
-import Ts from "./PlayerDetail.vue.js";
-import h from "./StatLabel.vue.js";
-import Bs from "./TeamBadge.vue.js";
+import Bs from "./PlayerDetail.vue.js";
+import Ts from "./ProTag.vue.js";
+/* empty css            */
+import O from "./RankTag.vue.js";
+/* empty css             */
+import v from "./StatLabel.vue.js";
+import Es from "./TeamBadge.vue.js";
 /* empty css               */
 /* empty css                 */
 /* empty css                       */
 /* empty css                   */
-const zs = { class: "iv-sb-wrap" }, Es = { class: "iv-table iv-sb" }, Gs = { colspan: "2" }, Vs = { class: "num" }, Rs = { class: "num" }, Ms = { class: "num iv-sb-taken" }, Ks = { class: "num" }, Ls = { class: "num" }, Ps = { class: "num iv-sb-vis" }, As = ["title"], js = { class: "iv-sb-team" }, Fs = { colspan: "11" }, Hs = { class: "iv-sb-team-line" }, Os = {
+const Gs = { class: "iv-sb-wrap" }, Vs = { class: "iv-table iv-sb" }, Rs = { colspan: "2" }, Ms = { class: "num" }, Ks = { class: "num" }, Ls = { class: "num iv-sb-taken" }, Ps = { class: "num" }, As = { class: "num" }, js = { class: "num iv-sb-vis" }, Fs = ["title"], Hs = { class: "iv-sb-team" }, Os = { colspan: "11" }, Us = { class: "iv-sb-team-line" }, Ws = {
   key: 0,
   class: "iv-sb-side"
-}, Us = { class: "iv-sb-obj" }, Ws = ["title"], Ys = ["title"], qs = ["src", "alt", "title"], Js = { class: "iv-sb-tot" }, Qs = ["title"], Xs = ["onClick"], Zs = { class: "iv-sb-who" }, st = ["title"], tt = { class: "iv-sb-art" }, lt = ["src"], et = { class: "iv-sb-load" }, at = ["src", "alt", "title"], it = ["src", "title"], nt = { key: 1 }, ot = ["src", "title"], dt = { class: "iv-sb-name" }, ct = { class: "iv-sb-line" }, rt = { key: 0 }, ut = {
+}, Ys = { class: "iv-sb-obj" }, qs = ["title"], Js = ["title"], Qs = ["src", "alt", "title"], Xs = { class: "iv-sb-tot" }, Zs = ["title"], st = ["onClick"], tt = { class: "iv-sb-who" }, lt = ["title"], et = { class: "iv-sb-art" }, at = ["src"], it = { class: "iv-sb-load" }, ot = ["src", "alt", "title"], nt = ["src", "title"], dt = { key: 1 }, rt = ["src", "title"], ct = { class: "iv-sb-name" }, ut = { class: "iv-sb-line" }, mt = { key: 0 }, bt = {
   key: 0,
   class: "iv-badge brand"
-}, mt = { class: "iv-sb-line iv-sb-sub" }, bt = ["title"], _t = { class: "num iv-sb-kda" }, ht = ["title"], vt = { class: "iv-sb-share" }, gt = { class: "iv-sb-bar" }, kt = ["title"], pt = { class: "iv-sb-bar taken" }, yt = ["title"], ft = { class: "num iv-sb-cs" }, wt = ["title"], It = { class: "iv-sb-itd" }, $t = { class: "iv-sb-items" }, Nt = ["src", "alt", "title"], xt = { class: "num iv-sb-score" }, Ct = {
+}, _t = { class: "iv-sb-line iv-sb-sub" }, ht = ["title"], vt = ["title"], gt = { class: "num iv-sb-kda" }, kt = ["title"], pt = { class: "iv-sb-share" }, yt = { class: "iv-sb-bar" }, ft = ["title"], wt = { class: "iv-sb-bar taken" }, It = ["title"], $t = { class: "num iv-sb-cs" }, Nt = ["title"], xt = { class: "iv-sb-itd" }, Ct = { class: "iv-sb-items" }, Dt = ["src", "alt", "title"], St = { class: "num iv-sb-score" }, zt = {
   key: 0,
   class: "iv-sb-perf"
-}, Dt = ["title"], St = ["title"], Tt = { key: 2 }, Bt = {
+}, Bt = ["title"], Tt = ["title"], Et = { key: 2 }, Gt = {
   key: 1,
   class: "iv-pf-dim"
-}, zt = { class: "iv-sb-more" }, Et = ["aria-expanded", "aria-controls", "aria-label", "onClick"], Gt = {
+}, Vt = { class: "iv-sb-more" }, Rt = ["aria-expanded", "aria-controls", "aria-label", "onClick"], Mt = {
   key: 0,
   class: "iv-sb-detail"
-}, Vt = ["id"], Rt = { class: "iv-sb-detail-in" }, al = /* @__PURE__ */ us({
+}, Kt = ["id"], Lt = { class: "iv-sb-detail-in" }, rl = /* @__PURE__ */ bs({
   __name: "Scoreboard",
   props: {
     detail: {},
     puuid: {}
   },
   setup($) {
-    const m = $, T = gs(), { t: e } = T, { compact: C, kdaRatio: H, num: f, ordinal: B, pct: N, score100: O, signedGold: U } = ks(), { champIcon: z, champName: k, itemIcon: W, itemName: E, runeIcon: Y, runeName: q, spellIcon: J, spellName: G, styleIcon: Q, styleName: X } = ps();
-    $s();
-    const D = p(() => m.detail.players.find((a) => a.puuid === m.puuid)), Z = p(() => ys(m.detail, D.value)), V = p(() => Ns(m.detail, m.puuid)), ss = p(() => Math.max(1, ...m.detail.players.map((a) => a.damage))), ts = p(() => Math.max(1, ...m.detail.players.map((a) => a.damageTaken))), R = p(() => Math.max(1, m.detail.duration / 60)), ls = (a) => {
+    const m = $, T = ks(), { t: e } = T, { compact: C, kdaRatio: U, num: w, ordinal: E, pct: N, score100: W, signedGold: Y } = ps(), { champIcon: G, champName: k, itemIcon: q, itemName: V, runeIcon: J, runeName: Q, spellIcon: X, spellName: R, styleIcon: Z, styleName: ss } = ys();
+    Ns();
+    const z = p(() => m.detail.players.find((a) => a.puuid === m.puuid)), ts = p(() => fs(m.detail, z.value)), M = p(() => xs(m.detail, m.puuid)), ls = p(() => Math.max(1, ...m.detail.players.map((a) => a.damage))), es = p(() => Math.max(1, ...m.detail.players.map((a) => a.damageTaken))), K = p(() => Math.max(1, m.detail.duration / 60)), as = (a) => {
       const d = (c) => N(c / Math.max(1, a.damage));
-      return `${f(a.damage)} · ${e("{share} of the team", { share: N(a.damageShare) })} · ${e("{physical} physical · {magic} magic · {true} true", { physical: d(a.physical), magic: d(a.magic), true: d(a.trueDamage) })}`;
-    }, es = p(() => m.detail.players.some((a) => a.placement > 0));
-    function as(a) {
+      return `${w(a.damage)} · ${e("{share} of the team", { share: N(a.damageShare) })} · ${e("{physical} physical · {magic} magic · {true} true", { physical: d(a.physical), magic: d(a.magic), true: d(a.trueDamage) })}`;
+    }, is = p(() => m.detail.players.some((a) => a.placement > 0));
+    function os(a) {
       return [
         { id: "tower", label: e("Towers"), n: a.towers },
         { id: "dragon", label: e("Dragons"), n: a.dragons },
@@ -60,13 +62,13 @@ const zs = { class: "iv-sb-wrap" }, Es = { class: "iv-table iv-sb" }, Gs = { col
         { id: "inhib", label: e("Inhibitors"), n: a.inhibitors }
       ].filter((c) => c.n !== null);
     }
-    const is = (a, d) => es.value && d ? e("{place} place", { place: B(d) }) : m.detail.remake ? e("Remake") : a.win ? e("Victory") : e("Defeat"), M = (a) => j(a) === "blue" ? e("Blue side") : j(a) === "red" ? e("Red side") : "", K = (a) => a.bans.filter((d) => d > 0), ns = (a) => a >= 1e3 ? "iv-up" : a <= -1e3 ? "iv-down" : "", w = ms(null);
-    bs(() => m.detail, () => w.value = null);
-    const L = (a) => w.value = w.value === a.participantId ? null : a.participantId, os = (a, d) => {
-      a.target.closest("a, button") || L(d);
-    }, P = _s(), ds = (a) => a.puuid && a.puuid !== m.puuid ? { kind: "player", puuid: a.puuid, gameName: a.gameName, tagLine: a.tagLine } : null;
-    return (a, d) => (n(), o("div", zs, [
-      l("table", Es, [
+    const ns = (a, d) => is.value && d ? e("{place} place", { place: E(d) }) : m.detail.remake ? e("Remake") : a.win ? e("Victory") : e("Defeat"), L = (a) => H(a) === "blue" ? e("Blue side") : H(a) === "red" ? e("Red side") : "", P = (a) => a.bans.filter((d) => d > 0), ds = (a) => a >= 1e3 ? "iv-up" : a <= -1e3 ? "iv-down" : "", I = _s(null);
+    hs(() => m.detail.gameId, () => I.value = null);
+    const A = (a) => I.value = I.value === a.participantId ? null : a.participantId, rs = (a, d) => {
+      a.target.closest("a, button") || A(d);
+    }, j = vs(), cs = (a) => a.puuid && a.puuid !== m.puuid ? { kind: "player", puuid: a.puuid, gameName: a.gameName, tagLine: a.tagLine } : null;
+    return (a, d) => (i(), n("div", Gs, [
+      l("table", Vs, [
         d[8] || (d[8] = l("colgroup", null, [
           l("col", { class: "iv-sb-c-who" }),
           l("col", { class: "iv-sb-c-name" }),
@@ -82,221 +84,239 @@ const zs = { class: "iv-sb-wrap" }, Es = { class: "iv-table iv-sb" }, Gs = { col
         ], -1)),
         l("thead", null, [
           l("tr", null, [
-            l("th", Gs, i(t(e)("Player")), 1),
-            l("th", Vs, [
-              u(h, {
+            l("th", Rs, o(t(e)("Player")), 1),
+            l("th", Ms, [
+              u(v, {
                 stat: "kda",
                 label: t(e)("KDA"),
                 group: "head"
               }, null, 8, ["label"])
             ]),
-            l("th", Rs, [
-              u(h, {
+            l("th", Ks, [
+              u(v, {
                 stat: "damage",
                 label: t(e)("Damage"),
                 group: "head"
               }, null, 8, ["label"])
             ]),
-            l("th", Ms, [
-              u(h, {
+            l("th", Ls, [
+              u(v, {
                 stat: "taken",
                 label: t(e)("Taken"),
                 group: "head"
               }, null, 8, ["label"])
             ]),
-            l("th", Ks, [
-              u(h, {
+            l("th", Ps, [
+              u(v, {
                 stat: "gold",
                 label: t(e)("Gold"),
                 group: "head"
               }, null, 8, ["label"])
             ]),
-            l("th", Ls, [
-              u(h, {
+            l("th", As, [
+              u(v, {
                 stat: "cs",
                 label: t(e)("CS"),
                 group: "head"
               }, null, 8, ["label"])
             ]),
-            l("th", Ps, [
-              u(h, {
+            l("th", js, [
+              u(v, {
                 stat: "vision",
                 label: t(e)("Vision"),
                 group: "head"
               }, null, 8, ["label"])
             ]),
-            l("th", null, i(t(e)("Items")), 1),
+            l("th", null, o(t(e)("Items")), 1),
             l("th", {
               class: "num",
               title: t(e)("Invade score")
-            }, i(t(e)("Score")), 9, As),
+            }, o(t(e)("Score")), 9, Fs),
             d[4] || (d[4] = l("th", null, null, -1))
           ])
         ]),
-        (n(!0), o(b, null, I(Z.value, ({ team: c, players: cs, placement: rs }) => (n(), o("tbody", {
+        (i(!0), n(b, null, y(ts.value, ({ team: c, players: us, placement: ms }) => (i(), n("tbody", {
           key: c.teamId,
-          class: y(c.win ? "won" : "lost")
+          class: f(c.win ? "won" : "lost")
         }, [
-          l("tr", js, [
-            l("td", Fs, [
-              l("div", Hs, [
+          l("tr", Hs, [
+            l("td", Os, [
+              l("div", Us, [
                 l("b", {
-                  class: y(["iv-sb-res", $.detail.remake ? "" : c.win ? "win" : "loss"])
-                }, i(is(c, rs)), 3),
-                M(c.teamId) ? (n(), o("span", Os, i(M(c.teamId)), 1)) : v("", !0),
-                V.value && c.teamId === D.value?.teamId ? (n(), hs(Bs, {
+                  class: f(["iv-sb-res", $.detail.remake ? "" : c.win ? "win" : "loss"])
+                }, o(ns(c, ms)), 3),
+                L(c.teamId) ? (i(), n("span", Ws, o(L(c.teamId)), 1)) : _("", !0),
+                M.value && c.teamId === z.value?.teamId ? (i(), D(Es, {
                   key: 1,
-                  verdict: V.value,
+                  verdict: M.value,
                   win: c.win
-                }, null, 8, ["verdict", "win"])) : v("", !0),
-                l("span", Us, [
-                  (n(!0), o(b, null, I(as(c), (s) => (n(), o("span", {
+                }, null, 8, ["verdict", "win"])) : _("", !0),
+                l("span", Ys, [
+                  (i(!0), n(b, null, y(os(c), (s) => (i(), n("span", {
                     key: s.id,
                     title: s.label,
-                    class: y({ none: !s.n })
+                    class: f({ none: !s.n })
                   }, [
-                    u(Ds, {
+                    u(Ss, {
                       name: s.id,
                       size: 16
                     }, null, 8, ["name"]),
-                    _(i(s.n), 1)
-                  ], 10, Ws))), 128))
+                    h(o(s.n), 1)
+                  ], 10, qs))), 128))
                 ]),
-                K(c).length ? (n(), o("span", {
+                P(c).length ? (i(), n("span", {
                   key: 2,
                   class: "iv-sb-bans",
                   title: t(e)("Bans")
                 }, [
-                  (n(!0), o(b, null, I(K(c), (s, r) => (n(), o("img", {
+                  (i(!0), n(b, null, y(P(c), (s, r) => (i(), n("img", {
                     key: r,
-                    src: t(z)(s),
+                    src: t(G)(s),
                     alt: t(k)(s),
                     title: t(e)("Banned: {champion}", { champion: t(k)(s) })
-                  }, null, 8, qs))), 128))
-                ], 8, Ys)) : v("", !0),
-                l("span", Js, [
+                  }, null, 8, Qs))), 128))
+                ], 8, Js)) : _("", !0),
+                l("span", Xs, [
                   l("span", null, [
-                    u(h, {
+                    u(v, {
                       stat: "kda",
                       label: t(e)("KDA"),
                       bare: ""
                     }, null, 8, ["label"]),
-                    _(i(c.kills) + " / " + i(c.deaths) + " / " + i(c.assists), 1)
+                    h(o(c.kills) + " / " + o(c.deaths) + " / " + o(c.assists), 1)
                   ]),
                   l("span", {
-                    title: t(f)(c.gold)
+                    title: t(w)(c.gold)
                   }, [
-                    u(h, {
+                    u(v, {
                       stat: "gold",
                       label: t(e)("Gold"),
                       bare: ""
                     }, null, 8, ["label"]),
-                    _(i(t(C)(c.gold)), 1)
-                  ], 8, Qs)
+                    h(o(t(C)(c.gold)), 1)
+                  ], 8, Zs)
                 ])
               ])
             ])
           ]),
-          (n(!0), o(b, null, I(cs, (s) => (n(), o(b, {
+          (i(!0), n(b, null, y(us, (s) => (i(), n(b, {
             key: s.participantId
           }, [
             l("tr", {
-              class: y(["iv-sb-row", { self: s.puuid === $.puuid, open: w.value === s.participantId }]),
-              onClick: (r) => os(r, s)
+              class: f(["iv-sb-row", { self: s.puuid === $.puuid, open: I.value === s.participantId }]),
+              onClick: (r) => rs(r, s)
             }, [
-              l("td", Zs, [
+              l("td", tt, [
                 l("span", {
                   class: "iv-sb-portrait",
                   title: t(k)(s.championId)
                 }, [
-                  l("span", tt, [
+                  l("span", et, [
                     l("img", {
-                      src: t(z)(s.championId),
+                      src: t(G)(s.championId),
                       alt: ""
-                    }, null, 8, lt)
+                    }, null, 8, at)
                   ]),
-                  l("em", null, i(s.level), 1)
-                ], 8, st),
-                l("span", et, [
-                  (n(!0), o(b, null, I(s.spells, (r, x) => (n(), o("img", {
+                  l("em", null, o(s.level), 1)
+                ], 8, lt),
+                l("span", it, [
+                  (i(!0), n(b, null, y(s.spells, (r, x) => (i(), n("img", {
                     key: x,
-                    src: t(J)(r),
-                    alt: t(G)(r),
-                    title: t(G)(r),
+                    src: t(X)(r),
+                    alt: t(R)(r),
+                    title: t(R)(r),
                     onError: d[0] || (d[0] = //@ts-ignore
-                    (...S) => t(g) && t(g)(...S))
-                  }, null, 40, at))), 128)),
-                  s.perks[0] ? (n(), o("img", {
+                    (...B) => t(g) && t(g)(...B))
+                  }, null, 40, ot))), 128)),
+                  s.perks[0] ? (i(), n("img", {
                     key: 0,
-                    src: t(Y)(s.perks[0]),
-                    title: t(q)(s.perks[0]),
+                    src: t(J)(s.perks[0]),
+                    title: t(Q)(s.perks[0]),
                     alt: "",
                     class: "key",
                     onError: d[1] || (d[1] = //@ts-ignore
                     (...r) => t(g) && t(g)(...r))
-                  }, null, 40, it)) : (n(), o("i", nt)),
-                  s.styles[1] ? (n(), o("img", {
+                  }, null, 40, nt)) : (i(), n("i", dt)),
+                  s.styles[1] ? (i(), n("img", {
                     key: 2,
-                    src: t(Q)(s.styles[1]),
-                    title: t(X)(s.styles[1]),
+                    src: t(Z)(s.styles[1]),
+                    title: t(ss)(s.styles[1]),
                     alt: "",
                     class: "sub",
                     onError: d[2] || (d[2] = //@ts-ignore
                     (...r) => t(g) && t(g)(...r))
-                  }, null, 40, ot)) : v("", !0)
+                  }, null, 40, rt)) : _("", !0)
                 ])
               ]),
-              l("td", dt, [
-                l("span", ct, [
-                  u(Cs, {
+              l("td", ct, [
+                l("span", ut, [
+                  u(Ds, {
                     class: "iv-sb-link",
-                    to: ds(s),
-                    title: t(fs)(s) || t(k)(s.championId)
+                    to: cs(s),
+                    title: t(ws)(s) || t(k)(s.championId)
                   }, {
-                    default: vs(() => [
-                      _(i(s.gameName || t(k)(s.championId)), 1),
-                      s.tagLine ? (n(), o("small", rt, "#" + i(s.tagLine), 1)) : v("", !0)
+                    default: gs(() => [
+                      h(o(s.gameName || t(k)(s.championId)), 1),
+                      s.tagLine ? (i(), n("small", mt, "#" + o(s.tagLine), 1)) : _("", !0)
                     ]),
                     _: 2
                   }, 1032, ["to", "title"]),
-                  s.puuid && s.puuid === t(T).viewer.value && s.puuid !== $.puuid ? (n(), o("span", ut, i(t(e)("You")), 1)) : v("", !0)
+                  s.puuid && s.puuid === t(T).viewer.value && s.puuid !== $.puuid ? (i(), n("span", bt, o(t(e)("You")), 1)) : _("", !0),
+                  s.solo ? (i(), D(O, {
+                    key: 1,
+                    class: "iv-sb-rank wide",
+                    rank: s.solo,
+                    size: 13
+                  }, null, 8, ["rank"])) : _("", !0)
                 ]),
-                l("span", mt, [
+                l("span", _t, [
                   l("small", null, [
-                    s.position ? (n(), o(b, { key: 0 }, [
-                      _(i(t(ws)(s.position, t(e))), 1)
-                    ], 64)) : (n(), o(b, { key: 1 }, [
-                      _(i(t(k)(s.championId)), 1)
+                    s.position ? (i(), n(b, { key: 0 }, [
+                      h(o(t(Is)(s.position, t(e))), 1)
+                    ], 64)) : (i(), n(b, { key: 1 }, [
+                      h(o(t(k)(s.championId)), 1)
                     ], 64)),
-                    s.gold15 !== null ? (n(), o(b, { key: 2 }, [
-                      d[5] || (d[5] = _(" · ", -1)),
+                    s.gold15 !== null ? (i(), n(b, { key: 2 }, [
+                      d[5] || (d[5] = h(" · ", -1)),
                       l("span", {
-                        class: y(ns(s.gold15)),
+                        class: f(ds(s.gold15)),
                         title: t(e)("Gold lead over the lane opponent at 15 minutes")
-                      }, i(t(e)("{gold} gold @15", { gold: t(U)(s.gold15) })), 11, bt)
-                    ], 64)) : v("", !0)
+                      }, o(t(e)("{gold} gold @15", { gold: t(Y)(s.gold15) })), 11, ht)
+                    ], 64)) : _("", !0)
                   ]),
-                  u(Is, {
-                    badges: s.badges,
-                    max: 3
-                  }, null, 8, ["badges"])
+                  s.solo ? (i(), D(O, {
+                    key: 0,
+                    class: "iv-sb-rank narrow",
+                    rank: s.solo,
+                    size: 13,
+                    short: ""
+                  }, null, 8, ["rank"])) : _("", !0),
+                  s.pro ? (i(), D(Ts, {
+                    key: 1,
+                    pro: s.pro
+                  }, null, 8, ["pro"])) : _("", !0),
+                  (i(!0), n(b, null, y(t($s)(s.badges), (r) => (i(), n("span", {
+                    key: r,
+                    class: "iv-badge",
+                    title: t(e)(t(S)[r].tip)
+                  }, o(t(e)(t(S)[r].label)), 9, vt))), 128))
                 ])
               ]),
-              l("td", _t, [
+              l("td", gt, [
                 l("b", null, [
-                  _(i(s.kills), 1),
+                  h(o(s.kills), 1),
                   d[6] || (d[6] = l("i", null, "/", -1)),
-                  _(i(s.deaths), 1),
+                  h(o(s.deaths), 1),
                   d[7] || (d[7] = l("i", null, "/", -1)),
-                  _(i(s.assists), 1)
+                  h(o(s.assists), 1)
                 ]),
-                l("small", null, i(t(H)(s.kills, s.deaths, s.assists)) + " · " + i(t(N)(s.kp)) + " " + i(t(e)("KP")), 1)
+                l("small", null, o(t(U)(s.kills, s.deaths, s.assists)) + " · " + o(t(N)(s.kp)) + " " + o(t(e)("KP")), 1)
               ]),
               l("td", {
                 class: "num iv-sb-dmg",
-                title: ls(s)
+                title: as(s)
               }, [
-                u(h, {
+                u(v, {
                   class: "iv-sb-tag",
                   stat: "damage",
                   label: t(e)("Damage"),
@@ -304,124 +324,124 @@ const zs = { class: "iv-sb-wrap" }, Es = { class: "iv-table iv-sb" }, Gs = { col
                   bare: ""
                 }, null, 8, ["label"]),
                 l("b", null, [
-                  l("small", vt, i(t(N)(s.damageShare)), 1),
-                  _(i(t(C)(s.damage)), 1)
+                  l("small", pt, o(t(N)(s.damageShare)), 1),
+                  h(o(t(C)(s.damage)), 1)
                 ]),
-                l("i", gt, [
+                l("i", yt, [
                   l("em", {
-                    style: A({ width: `${s.damage / ss.value * 100}%` })
-                  }, null, 4)
-                ])
-              ], 8, ht),
-              l("td", {
-                class: "num iv-sb-dmg iv-sb-taken",
-                title: t(f)(s.damageTaken)
-              }, [
-                l("b", null, i(t(C)(s.damageTaken)), 1),
-                l("i", pt, [
-                  l("em", {
-                    style: A({ width: `${s.damageTaken / ts.value * 100}%` })
+                    style: F({ width: `${s.damage / ls.value * 100}%` })
                   }, null, 4)
                 ])
               ], 8, kt),
               l("td", {
-                class: "num iv-sb-gold",
-                title: `${t(e)("{share} of the team", { share: t(N)(s.goldShare) })} · ${t(e)("Gold per minute")}: ${t(f)(s.gold / R.value)}`
+                class: "num iv-sb-dmg iv-sb-taken",
+                title: t(w)(s.damageTaken)
               }, [
-                u(h, {
+                l("b", null, o(t(C)(s.damageTaken)), 1),
+                l("i", wt, [
+                  l("em", {
+                    style: F({ width: `${s.damageTaken / es.value * 100}%` })
+                  }, null, 4)
+                ])
+              ], 8, ft),
+              l("td", {
+                class: "num iv-sb-gold",
+                title: `${t(e)("{share} of the team", { share: t(N)(s.goldShare) })} · ${t(e)("Gold per minute")}: ${t(w)(s.gold / K.value)}`
+              }, [
+                u(v, {
                   class: "iv-sb-tag",
                   stat: "gold",
                   label: t(e)("Gold"),
                   size: 12,
                   bare: ""
                 }, null, 8, ["label"]),
-                l("b", null, i(t(C)(s.gold)), 1),
-                l("small", null, i(t(f)(s.gold / R.value)), 1)
-              ], 8, yt),
-              l("td", ft, [
-                u(h, {
+                l("b", null, o(t(C)(s.gold)), 1),
+                l("small", null, o(t(w)(s.gold / K.value)), 1)
+              ], 8, It),
+              l("td", $t, [
+                u(v, {
                   class: "iv-sb-tag",
                   stat: "cs",
                   label: t(e)("CS"),
                   size: 12,
                   bare: ""
                 }, null, 8, ["label"]),
-                l("b", null, i(s.cs), 1),
-                l("small", null, i(t(f)(s.csMin, 1)), 1)
+                l("b", null, o(s.cs), 1),
+                l("small", null, o(t(w)(s.csMin, 1)), 1)
               ]),
               l("td", {
                 class: "num iv-sb-vis",
                 title: t(e)("{placed} placed · {killed} destroyed · {control} control wards", { placed: s.wardsPlaced, killed: s.wardsKilled, control: s.controlWards })
               }, [
-                l("b", null, i(s.vision), 1),
-                l("small", null, i(s.wardsPlaced) + " / " + i(s.wardsKilled), 1)
-              ], 8, wt),
-              l("td", It, [
-                l("span", $t, [
-                  (n(!0), o(b, null, I(s.items, (r, x) => (n(), o(b, { key: x }, [
-                    r ? (n(), o("img", {
+                l("b", null, o(s.vision), 1),
+                l("small", null, o(s.wardsPlaced) + " / " + o(s.wardsKilled), 1)
+              ], 8, Nt),
+              l("td", xt, [
+                l("span", Ct, [
+                  (i(!0), n(b, null, y(s.items, (r, x) => (i(), n(b, { key: x }, [
+                    r ? (i(), n("img", {
                       key: 0,
-                      src: t(W)(r),
-                      alt: t(E)(r),
-                      title: t(E)(r),
-                      class: y({ trinket: x === 6 }),
+                      src: t(q)(r),
+                      alt: t(V)(r),
+                      title: t(V)(r),
+                      class: f({ trinket: x === 6 }),
                       onError: d[3] || (d[3] = //@ts-ignore
-                      (...S) => t(g) && t(g)(...S))
-                    }, null, 42, Nt)) : (n(), o("i", {
+                      (...B) => t(g) && t(g)(...B))
+                    }, null, 42, Dt)) : (i(), n("i", {
                       key: 1,
-                      class: y({ trinket: x === 6 })
+                      class: f({ trinket: x === 6 })
                     }, null, 2))
                   ], 64))), 128))
                 ])
               ]),
-              l("td", xt, [
-                s.score !== null ? (n(), o("span", Ct, [
-                  s.badges.includes("mvp") ? (n(), o("span", {
+              l("td", St, [
+                s.score !== null ? (i(), n("span", zt, [
+                  s.badges.includes("mvp") ? (i(), n("span", {
                     key: 0,
-                    class: "iv-badge brand",
-                    title: t(e)(t(F).mvp.tip)
-                  }, i(t(e)("MVP")), 9, Dt)) : s.badges.includes("ace") ? (n(), o("span", {
+                    class: "iv-badge gold",
+                    title: t(e)(t(S).mvp.tip)
+                  }, o(t(e)("MVP")), 9, Bt)) : s.badges.includes("ace") ? (i(), n("span", {
                     key: 1,
-                    class: "iv-badge",
-                    title: t(e)(t(F).ace.tip)
-                  }, i(t(e)("ACE")), 9, St)) : (n(), o("small", Tt, i(t(B)(s.rank)), 1)),
-                  u(Ss, {
-                    score: t(O)(s.score),
+                    class: "iv-badge ace",
+                    title: t(e)(t(S).ace.tip)
+                  }, o(t(e)("ACE")), 9, Tt)) : (i(), n("small", Et, o(t(E)(s.rank)), 1)),
+                  u(zs, {
+                    score: t(W)(s.score),
                     rank: s.rank,
                     size: "sm"
                   }, null, 8, ["score", "rank"])
-                ])) : (n(), o("span", Bt, "–"))
+                ])) : (i(), n("span", Gt, "–"))
               ]),
-              l("td", zt, [
+              l("td", Vt, [
                 l("button", {
                   type: "button",
                   class: "iv-sb-toggle",
-                  "aria-expanded": w.value === s.participantId,
-                  "aria-controls": `${t(P)}-${s.participantId}`,
+                  "aria-expanded": I.value === s.participantId,
+                  "aria-controls": `${t(j)}-${s.participantId}`,
                   "aria-label": t(e)("Details of {name}", { name: s.gameName || t(k)(s.championId) }),
-                  onClick: (r) => L(s)
+                  onClick: (r) => A(s)
                 }, [
-                  u(xs, {
+                  u(Cs, {
                     name: "down",
                     size: 14
                   })
-                ], 8, Et)
+                ], 8, Rt)
               ])
-            ], 10, Xs),
-            w.value === s.participantId ? (n(), o("tr", Gt, [
+            ], 10, st),
+            I.value === s.participantId ? (i(), n("tr", Mt, [
               l("td", {
-                id: `${t(P)}-${s.participantId}`,
+                id: `${t(j)}-${s.participantId}`,
                 colspan: "11"
               }, [
-                l("div", Rt, [
-                  u(Ts, {
+                l("div", Lt, [
+                  u(Bs, {
                     detail: $.detail,
                     player: s,
-                    me: D.value
+                    me: z.value
                   }, null, 8, ["detail", "player", "me"])
                 ])
-              ], 8, Vt)
-            ])) : v("", !0)
+              ], 8, Kt)
+            ])) : _("", !0)
           ], 64))), 128))
         ], 2))), 128))
       ])
@@ -429,5 +449,5 @@ const zs = { class: "iv-sb-wrap" }, Es = { class: "iv-table iv-sb" }, Gs = { col
   }
 });
 export {
-  al as default
+  rl as default
 };

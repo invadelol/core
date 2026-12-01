@@ -27,6 +27,7 @@ import { countryName } from '../../lib/board.js'
 import { laneOf, n, rankValue, rankWords, roleLabel, winPct } from '../../lib/ladders.js'
 import { profilePath } from '../../lib/format.js'
 import { rememberPro } from '../../lib/recent.js'
+import { spanWords } from '../../lib/pro_pages.js'
 import type { Match } from '../../lib/types.js'
 import type { FollowState } from '../../lib/account_types.js'
 import {
@@ -73,6 +74,8 @@ const props = defineProps<{
     }[]
     games: Game[]
     record: { games: number; wins: number; kills: number; deaths: number; assists: number }
+    /** The days the games and record cover: 30, or longer when a month holds none. */
+    windowDays?: number
     builds: Build[]
   }
   roster: {
@@ -102,6 +105,8 @@ const props = defineProps<{
   names: Record<number, [string, string]>
   /** Their recent games as stored matches, with their side in each: what a game opens on. */
   games: { match: Match; puuid: string; gameName: string; tagLine: string }[]
+  /** When the server drew the page (epoch ms), so "days ago" reads the same once hydrated. */
+  now?: number
   description: string
 }>()
 
@@ -168,7 +173,18 @@ const peakWords = computed(() => {
   const lp = APEX.includes(p.peakTier) && p.peakLp !== null ? ` ${n(p.peakLp)}` : ''
   return `${rankWords(p.peakTier, p.peakDivision)}${lp}`
 })
-/** Their last 30 days of solo queue, every account. */
+/** The span the games cover: the last 30 days, or the last months when a month holds none. */
+const windowDays = computed(() => props.pro.windowDays ?? 30)
+const windowWords = computed(() => spanWords(windowDays.value))
+/** How long ago their newest stored solo queue game was, when it is older than a month. */
+const lastPlayed = computed(() => {
+  if (windowDays.value <= 30) return null
+  const newest = Math.max(0, ...props.pro.games.map((g) => g.startMs ?? 0))
+  if (!newest) return null
+  const days = Math.max(1, Math.floor(((props.now ?? Date.now()) - newest) / 86_400_000))
+  return `${days} days ago`
+})
+/** Their solo queue over that span, every account. */
 const rec = computed(() => {
   const r = props.pro.record
   return {
@@ -265,7 +281,7 @@ const accountSort = useSort(
 </script>
 
 <template>
-  <Head :title="`${pro.name}: soloqueue accounts and stats`" />
+  <Head :title="`${pro.name}${pro.team ? ` (${pro.team.name})` : ''}: LoL pro, soloqueue accounts and stats`" />
   <SiteLayout>
     <div class="wrap pg-es">
       <div class="mast" style="padding-bottom: 16px">
@@ -349,10 +365,10 @@ const accountSort = useSort(
                 >
               </span>
             </div>
-            <div class="pp-rc-figs" title="Solo queue, every account, last 30 days">
+            <div class="pp-rc-figs" :title="`Solo queue, every account, last ${windowWords}`">
               <span class="pp-fig"
                 ><span class="fg-s num">{{ n(rec.games) }}</span
-                ><span class="meta">Games, 30 days</span></span
+                ><span class="meta">Games, {{ windowWords }}</span></span
               >
               <span class="pp-fig"
                 ><span class="fg-s num"
@@ -436,7 +452,7 @@ const accountSort = useSort(
           <CardHead
             title="Champions and builds"
             icon="grid"
-            meta="Their own solo queue games, last 30 days"
+            :meta="`Their own solo queue games, last ${windowWords}`"
           />
           <div v-for="b in pro.builds" :key="b.champion" class="es-bd">
             <Link
@@ -486,7 +502,7 @@ const accountSort = useSort(
             v-if="!pro.builds.length"
             compact
             icon="grid"
-            title="No stored solo queue game in 30 days"
+            :title="`No stored solo queue game in ${windowWords}`"
           />
         </div>
       </section>
@@ -597,7 +613,14 @@ const accountSort = useSort(
         </div>
       </section>
       <p v-if="tab !== 'accounts'" class="meta" style="margin-top: 14px">
-        Solo queue: the games Invade stored of their accounts in the last 30 days.
+        <template v-if="lastPlayed"
+          >No solo queue game in the last 30 days: their last stored games, the newest
+          {{ lastPlayed }}.</template
+        >
+        <template v-else
+          >Solo queue: the games Invade stored of their accounts in the last
+          {{ windowWords }}.</template
+        >
       </p>
     </div>
   </SiteLayout>

@@ -11,6 +11,8 @@ export interface ProTag {
 export interface ProGame {
   matchId: string
   account: string
+  /** The account's Riot ID now (`name#tag`), for links. */
+  current?: string
   platform: string
   startMs: number
   champion: number

@@ -4,13 +4,30 @@ import { changelog } from '#services/changelog'
 import { discordServer } from '#services/discord_server'
 import { runsText } from '../../inertia/lib/changelog.js'
 import { RENDERER } from '#services/og/version'
-import { breadcrumbs } from '#services/page_meta'
+import { ENTITY, ORIGIN, breadcrumbs } from '#services/page_meta'
+import { APP_FAQ } from '../../inertia/lib/app_faq.js'
 
 /** The page is useful without the version, so a slow GitHub never holds it up. */
 const VERSION_WAIT_MS = 600
 
 const DESCRIPTION =
   'Invade is a free League of Legends companion for Windows and macOS: objective timers and your pace in game, runes set in champ select, a score for every game, and automatic clips.'
+
+/** What the app does, as the page shows it, for the structured data's feature list. */
+const FEATURES = [
+  'Runes, summoner spells and an item set sent to the League client in champion select',
+  'The build path and the next skill on screen in game',
+  'Objective timers and the holders of Baron and Elder in game',
+  'A score from 0 to 100 for every game, against the Emerald pace of the role and the lobby',
+  'Recordings of your games and clips of their key moments',
+]
+
+/** The captures of the app on the page (public/app-page). */
+const SCREENSHOTS = [
+  '/app-page/home-1280.webp',
+  '/app-page/live-draft-1280.webp',
+  '/app-page/match-1280.webp',
+]
 
 export default class AppPageController {
   /** `/app`: what the desktop app does, and where to get it. */
@@ -59,16 +76,32 @@ export default class AppPageController {
         {
           '@context': 'https://schema.org',
           '@type': 'SoftwareApplication',
+          '@id': ENTITY.app,
           'name': 'Invade',
-          'url': 'https://invade.lol/app',
+          'alternateName': 'Invade for desktop',
+          'url': `${ORIGIN}/app`,
           'description': DESCRIPTION,
           'applicationCategory': 'GameApplication',
-          'operatingSystem': 'Windows, macOS',
+          'operatingSystem': 'Windows 10, Windows 11, macOS',
+          'isAccessibleForFree': true,
           'offers': { '@type': 'Offer', 'price': '0', 'priceCurrency': 'EUR' },
-          'image': 'https://invade.lol/og/app.jpg',
-          'publisher': { '@type': 'Organization', 'name': 'Invade', 'url': 'https://invade.lol/' },
+          'downloadUrl': [`${ORIGIN}/download/windows`, `${ORIGIN}/download/mac-arm`],
+          'releaseNotes': `${ORIGIN}/app/changelog`,
+          'image': `${ORIGIN}/og/app.jpg`,
+          'screenshot': SCREENSHOTS.map((path) => `${ORIGIN}${path}`),
+          'featureList': FEATURES,
+          'publisher': { '@id': ENTITY.organization, 'name': 'Invade', 'url': `${ORIGIN}/` },
           ...(version ? { softwareVersion: version } : {}),
-          ...(notes?.day ? { dateModified: notes.day } : {}),
+          ...(notes?.date ? { dateModified: notes.date } : {}),
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'FAQPage',
+          'mainEntity': APP_FAQ.map((f) => ({
+            '@type': 'Question',
+            'name': f.q,
+            'acceptedAnswer': { '@type': 'Answer', 'text': f.a },
+          })),
         },
         breadcrumbs([{ name: 'Desktop app', path: '/app' }]),
       ],

@@ -1,5 +1,6 @@
 import { rows } from '#services/ranked_games_service'
 import { buildsOf, itemKinds, type ProBuild } from '#services/pro_service'
+import playerIdentity from '#services/player_identity'
 
 /** Summoner's Rift queues: draft, solo, blind, flex, quickplay, swiftplay. ARAM builds differ. */
 const RIFT_QUEUES = [400, 420, 430, 440, 480, 490]
@@ -14,12 +15,12 @@ export async function playerBuild(puuid: string, champion: number): Promise<ProB
     `SELECT win, kills, deaths, assists, item0, item1, item2, item3, item4, item5,
             spell1, spell2, keystone, secondary_style, skill_order
      FROM participants
-     WHERE puuid = {puuid:String} AND champion_id = {champion:UInt16}
+     WHERE puuid IN {puuids:Array(String)} AND champion_id = {champion:UInt16}
        AND queue_id IN {queues:Array(UInt16)}
      ORDER BY game_start_ms DESC
      LIMIT 1 BY match_id
      LIMIT 60`,
-    { puuid, champion, queues: RIFT_QUEUES }
+    { puuids: await playerIdentity.puuidsOf(puuid), champion, queues: RIFT_QUEUES }
   )
   if (!found.length) return null
   let wins = 0

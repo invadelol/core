@@ -15,7 +15,8 @@ import { HttpContext } from '@adonisjs/core/http'
  *
  * API endpoints are excluded as they have their own caching strategy, and so
  * are the asset proxy and the generated pictures (social cards, the desktop
- * app's Discord presence), whose whole purpose is long-lived caching.
+ * app's Discord presence), whose whole purpose is long-lived caching. So are the text files for
+ * crawlers (robots.txt, llms.txt, the IndexNow key), which set their own.
  */
 export default class NoCacheInertiaMiddleware {
   async handle({ request, response }: HttpContext, next: () => Promise<void>) {
@@ -29,7 +30,7 @@ export default class NoCacheInertiaMiddleware {
       !url.startsWith('/card/') &&
       !url.startsWith('/presence/') &&
       url !== '/sitemap.xml' &&
-      url !== '/robots.txt'
+      !url.endsWith('.txt')
     ) {
       response.header('Cache-Control', 'private, no-cache, must-revalidate')
     }

@@ -9,6 +9,7 @@ import { ORIGIN, breadcrumbs, count, meta, notFoundPage, percent, today } from '
 import esportsService from '#services/esports_service'
 import esportsLandingService from '#services/esports_landing_service'
 import followService from '#services/social/follows'
+import { spanWords } from '../../inertia/lib/pro_pages.js'
 
 /** What the league pages read of a league's players (`proService.league`). */
 interface LeaguePlayer {
@@ -263,7 +264,7 @@ export default class ProsController {
         ? `${best.tier.charAt(0)}${best.tier.slice(1).toLowerCase()}${best.lp !== null ? ` ${count(best.lp)} LP` : ''}`
         : null,
       played
-        ? `${played} solo queue games in 30 days, ${percent(pro.record.wins / played, 0)} won`
+        ? `${played} solo queue games in ${spanWords(pro.windowDays)}, ${percent(pro.record.wins / played, 0)} won`
         : null,
     ].filter(Boolean)
     const crumbs = [{ name: 'Esports', path: '/esports' }]
@@ -313,7 +314,7 @@ export default class ProsController {
       now: Date.now(),
       names: await championNames(),
       ...meta({
-        title: `${pro.name}${pro.team ? `, ${pro.team.name}` : ''}: ranked accounts, builds and games`,
+        title: `${pro.name}${pro.team ? ` (${pro.team.name})` : ''}: LoL pro, soloqueue accounts and stats`,
         description: `${pro.name}: ${facts.join(', ')}.`,
         path: `/pro/${pro.slug}`,
         image: `/og/pro/${pro.slug}.jpg`,
@@ -386,7 +387,7 @@ export default class ProsController {
         roster: team.roster.map(({ playerId: _, ...m }: Record<string, unknown>) => m),
       },
       ...meta({
-        title: `${team.name}${team.league ? ` (${team.league.code})` : ''}: roster and solo queue`,
+        title: `${team.name} LoL roster${team.league ? ` (${team.league.code})` : ''}: players and soloqueue accounts`,
         description: `${team.name}: ${players.map((m) => m.name).join(', ') || 'no current roster'}${games ? `. ${games} solo queue games in 30 days, ${percent(team.record.wins / games, 0)} won` : ''}.`,
         path: `/team/${team.slug}`,
         image: `/og/team/${team.slug}.jpg`,

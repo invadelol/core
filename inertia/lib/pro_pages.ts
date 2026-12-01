@@ -28,6 +28,15 @@ export function record(v: unknown): Record30 {
   }
 }
 
+/**
+ * "30 days", or "4 months" for a longer span: how the pro pages name the span their solo queue
+ * covers (a pro without a game in a month shows their last months instead).
+ */
+export function spanWords(days: unknown) {
+  const d = typeof days === 'number' && Number.isFinite(days) && days > 0 ? Math.round(days) : 30
+  return d <= 30 ? `${d} days` : `${Math.round(d / 30)} months`
+}
+
 /** A pro's page (`pros/show`). */
 export function proPage<T extends Record<string, any>>(raw: T | null | undefined) {
   const p = object<T>(raw)

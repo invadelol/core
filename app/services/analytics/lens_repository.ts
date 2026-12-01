@@ -3,6 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import { asString, escapeClickhouseString } from '#utils/clickhouse'
 import { VISIBLE_QUEUES_SQL } from '#constants/riot'
 import type { LensEvent, LensFrame, LensRole } from '../../../inertia/lib/lens.js'
+import { isPlayerSql, type PlayerPuuids } from './players_sql.js'
 
 /** One positional result set (see `columns.ts`). */
 async function rows(query: string): Promise<unknown[][]> {
@@ -21,7 +22,8 @@ export const LENS_LAST_MINUTE = 15
 const ROLE_SAMPLE = 100
 
 export interface LensWindow {
-  puuid: string
+  /** The player's PUUIDs (`players_sql.ts`). */
+  puuid: PlayerPuuids
   queueIds: readonly number[]
   role: LensRole
   count: number
@@ -41,7 +43,7 @@ export class LensRepository {
     return `
       SELECT match_id
       FROM participants
-      PREWHERE puuid = '${escapeClickhouseString(puuid)}'
+      PREWHERE ${isPlayerSql(puuid)}
       WHERE team_position = '${escapeClickhouseString(role)}' AND ${VISIBLE_QUEUES_SQL} ${queues}
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${Math.max(1, Math.trunc(count) || 1)}
@@ -49,14 +51,14 @@ export class LensRepository {
   }
 
   /** Games per role among the player's latest games of these queues (no role: ARAM, Arena). */
-  async roles(puuid: string, queueIds: readonly number[]) {
+  async roles(puuid: PlayerPuuids, queueIds: readonly number[]) {
     const queues = queueIds.length ? `AND queue_id IN (${queueIds.map(Number).join(',')})` : ''
     const result = await rows(`
       SELECT team_position, count() AS games
       FROM (
         SELECT team_position
         FROM participants
-        PREWHERE puuid = '${escapeClickhouseString(puuid)}'
+        PREWHERE ${isPlayerSql(puuid)}
         WHERE ${VISIBLE_QUEUES_SQL} ${queues}
         ORDER BY game_start_ms DESC, match_id DESC
         LIMIT ${ROLE_SAMPLE}
@@ -85,20 +87,24 @@ export class LensRepository {
       INNER JOIN (
         SELECT match_id, participant_id, puuid
         FROM participants
-        WHERE match_id IN (${this.window(window)}) AND participant_id != 0
+        WHERE match_id IN (${this.window(window)})
         LIMIT 1 BY match_id, participant_id
       ) AS p ON p.match_id = t.match_id AND p.participant_id = t.participant_id
     `)
-    return result.map((row) => ({
-      matchId: asString(row[0]),
-      puuid: asString(row[1]),
-      participantId: number(row[2]),
-      minute: number(row[3]),
-      cs: number(row[4]),
-      gold: number(row[5]),
-      xp: number(row[6]),
-      deaths: number(row[7]),
-    }))
+    // The window's ids alone pick the participants (`windowReads`, match_repository.ts); a row
+    // without a participant id (some old games) names no frame.
+    return result
+      .filter((row) => number(row[2]) !== 0)
+      .map((row) => ({
+        matchId: asString(row[0]),
+        puuid: asString(row[1]),
+        participantId: number(row[2]),
+        minute: number(row[3]),
+        cs: number(row[4]),
+        gold: number(row[5]),
+        xp: number(row[6]),
+        deaths: number(row[7]),
+      }))
   }
 
   /** Kills and epic monsters of the window's games. Optional: older games have none. */

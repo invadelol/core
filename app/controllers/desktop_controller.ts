@@ -19,6 +19,7 @@ import {
   playersValidator,
   registerDeviceValidator,
   resolveValidator,
+  seenValidator,
   unlinkValidator,
   uploadValidator,
 } from '#validators/desktop'
@@ -106,6 +107,22 @@ export default class DesktopController {
    */
   async revoke(ctx: HttpContext) {
     await deviceService.revoke(device(ctx).id, 'user')
+    return ctx.response.noContent()
+  }
+
+  /**
+   * The app's daily ping: the version and system it runs, and nothing else
+   * @tag Desktop
+   * @requestBody {"app": "0.3.9", "os": "windows"}
+   * @responseBody 204 - Seen
+   * @responseBody 401 - Unknown or revoked token
+   */
+  async seen(ctx: HttpContext) {
+    const current = device(ctx)
+    await limit(DESKTOP_LIMITS.seenDevice, current.id)
+    await limit(DESKTOP_LIMITS.seenIp, ctx.request.ip())
+    const { app, os } = await ctx.request.validateUsing(seenValidator)
+    await deviceService.seen(current, app, os)
     return ctx.response.noContent()
   }
 

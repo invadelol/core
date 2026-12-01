@@ -272,6 +272,31 @@ export interface PlayerView {
     roleItem?: number;
     /** Every item bought and sold, in order, undos already taken back. Absent when the source does not keep them. */
     purchases?: Purchase[];
+    /** The known pro player behind this account. Absent when the source does not know of one. */
+    pro?: ProRef | null;
+    /** Their Solo/Duo rank. Absent when the source does not know it. */
+    solo?: SoloRank | null;
+}
+/** A professional player, as invade.lol's pro pages know them. */
+export interface ProRef {
+    /** Their page: `/pro/<slug>` on invade.lol. */
+    slug: string;
+    name: string;
+    /** Their current team's name, null without one. */
+    team: string | null;
+    /** Their photo's image address on invade.lol (relative on the site), null without one. */
+    photo: string | null;
+}
+/** A Solo/Duo rank as a source read it. Riot's ranks only: never an estimate. */
+export interface SoloRank {
+    /** `IRON` … `CHALLENGER`. */
+    tier: string;
+    /** `I` … `IV`; empty for apex tiers. */
+    division: string;
+    /** Null when the source does not say. */
+    lp: number | null;
+    /** `game`: read around the time of the game; `now`: the latest read, not from the game's time. */
+    at: 'game' | 'now';
 }
 /** One shop action of a player. */
 export interface Purchase {

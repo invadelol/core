@@ -66,6 +66,17 @@ onMounted(() => {
           <div v-for="f in [...(r.hero ? [r.hero] : []), ...r.features]" :key="f.key" class="relf">
             <h3 v-if="f.title" class="h3">{{ f.title.replace(/\.$/, '') }}</h3>
             <p><RunText :runs="f.runs" /></p>
+            <div v-if="f.src" class="rel-shot">
+              <img
+                :src="f.src"
+                :width="f.w"
+                :height="f.h"
+                alt=""
+                :loading="i === Math.max(at, 0) && f === r.hero ? 'eager' : 'lazy'"
+                decoding="async"
+                draggable="false"
+              />
+            </div>
           </div>
           <div v-for="g in r.groups" :key="g.title" class="rel-g">
             <span class="lab">{{ g.title }}</span>

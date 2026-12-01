@@ -17,6 +17,7 @@ import { ROLE_OF } from '#services/champion_stats'
 import { leagueCatalog } from '#services/pro_leagues'
 import { STATS } from '../../inertia/lib/studio.js'
 import patchNotesService from '#services/patch_notes_service'
+import { changelog } from '#services/changelog'
 import { NEW_DAWN, NEW_DAWN_TABS } from '../../inertia/lib/new_dawn.js'
 import { SHOW_RUNES } from '../../inertia/lib/features.js'
 import { DUO_LANES } from '#services/duo_tier_list'
@@ -31,13 +32,19 @@ const MIN_ROLE_GAMES = 1000
 async function section(name: SitemapSection): Promise<SitemapUrl[]> {
   const lastmod = today()
   if (name === 'pages') {
-    const [{ listed }, patches] = await Promise.all([
+    const [{ listed }, patches, log] = await Promise.all([
       leagueCatalog(),
       patchNotesService.list().catch(() => [] as string[]),
+      changelog().catch(() => null),
     ])
+    // The app's pages change with a release: each version's page on its day, /app and the
+    // release notes on the newest one's.
+    const released = (log?.releases ?? []).filter((r) => r.date)
+    const release = released[0]?.date ?? null
     return [
-      { path: '/app', lastmod },
-      { path: '/app/changelog', lastmod },
+      { path: '/app', lastmod: release },
+      { path: '/app/changelog', lastmod: release },
+      ...released.map((r) => ({ path: `/app/changelog/${r.version}`, lastmod: r.date })),
       { path: '/tier-list', lastmod },
       ...Object.values(ROLE_OF).map((r) => ({ path: `/tier-list?role=${r.slug}`, lastmod })),
       ...['items', ...(SHOW_RUNES ? ['runes'] : []), 'duos'].map((list) => ({
@@ -63,7 +70,7 @@ async function section(name: SitemapSection): Promise<SitemapUrl[]> {
       { path: '/leaderboards/pros?league=all', lastmod },
       ...patches.map((p) => ({ path: `/patch/${p}`, lastmod })),
       ...NEW_DAWN_TABS.map((t) => ({ path: t.href, lastmod: NEW_DAWN.modified.slice(0, 10) })),
-      { path: '/contact', lastmod },
+      { path: '/contact' },
     ]
   }
   if (name === 'champions') {
