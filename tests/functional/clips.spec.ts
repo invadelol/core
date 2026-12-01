@@ -589,13 +589,18 @@ test.group('Clips', (group) => {
     page.assertStatus(404)
   })
 
-  test('a game whose players cannot be read yet keeps its clip, and a missing one is asked for again', async ({
+  test('a game whose players cannot be read yet keeps its clip; a missing one is asked for again, for a few hours', async ({
     client: http,
     assert,
   }) => {
     const { person, player } = await poster(http)
     const kept = await storedClip(person, player.puuid, { match_id: 'EUW1_7000000089' })
     const waiting = await storedClip(person, player.puuid, { match_id: 'EUW1_7000000090' })
+    // Posted a day ago and still without its game: Riot will not give it (a custom game).
+    await storedClip(person, player.puuid, {
+      match_id: 'EUW1_7000000091',
+      created_at: new Date(Date.now() - 86_400_000),
+    })
     const queued: string[] = []
     clipGames.deps = riot({
       stored: async (ids) => new Set(ids.filter((m) => m === 'EUW1_7000000089')),
@@ -608,6 +613,7 @@ test.group('Clips', (group) => {
     const round = await clipGames.settle()
     assert.include(round, { removed: 0, linked: 0 })
     assert.include(queued, 'EUW1_7000000090')
+    assert.notInclude(queued, 'EUW1_7000000091')
     assert.isNotNull(await db.from('invade_clip').where('id', kept).first())
     assert.isNotNull(await db.from('invade_clip').where('id', waiting).first())
   })
