@@ -11,6 +11,8 @@ import riotAssets from '#services/riot/assets'
 import matchRepository from '#services/analytics/match_repository'
 import accountService from '#services/accounts/account_service'
 import clipService from '#services/clips/clip_service'
+import clipGames, { type ClipGameDeps } from '#services/clips/clip_game'
+import { storedClip } from '#tests/fixtures/clips'
 import { loadProfileClips } from '#services/clips/profile_clips'
 import { notificationsOf } from '#services/clips/notifications'
 import { LocalClipStore, useClipStore } from '#services/clips/storage'
@@ -74,7 +76,22 @@ test.group('Clips', (group) => {
     recap: clipService.recap,
     names: riotAssets.names,
     summary: matchRepository.getSummaryById,
+    games: clipGames.deps,
+    wait: clipGames.wait,
   }
+  /** Riot as the clip lookup sees it: no game stored, none given (each test says otherwise). */
+  const riot = (overrides: Partial<ClipGameDeps> = {}): ClipGameDeps => ({
+    ...stand.games,
+    stored: async () => new Set(),
+    request: async () => ({ status: 'missing' }),
+    enqueue: () => false,
+    idsAround: async () => [],
+    seats: async () => [],
+    players: async () => null,
+    recap: async () => {},
+    sleep: async () => {},
+    ...overrides,
+  })
   let seed: DesktopSeed
   let accounts: AccountSeed
   let dir: string
@@ -88,6 +105,8 @@ test.group('Clips', (group) => {
     useClipStore(new LocalClipStore(dir))
     clipService.recap = async () => {}
     riotAssets.names = (async () => ({ 81: 'Ezreal', 64: 'Lee Sin', 103: 'Ahri' })) as never
+    clipGames.deps = riot()
+    clipGames.wait = 0
   })
   group.each.teardown(async () => {
     rateLimiter.prefix = prefixes.limiter
@@ -95,6 +114,8 @@ test.group('Clips', (group) => {
     Object.assign(clipService, { findGame: stand.findGame, recap: stand.recap })
     riotAssets.names = stand.names
     matchRepository.getSummaryById = stand.summary
+    clipGames.deps = stand.games
+    clipGames.wait = stand.wait
     useClipStore(null)
     await accounts.cleanup()
     await seed.cleanup()
@@ -454,5 +475,140 @@ test.group('Clips', (group) => {
     await accountService.change(person, [{ op: 'show', puuid: player.puuid, shown: false }], 'site')
     const page = await http.get(`/clip/${clip.id}`)
     assert.isNull(pageProps(page.text()).clip.author.account)
+  })
+  test('a game core does not store is asked of Riot; the clip goes online, its game follows', async ({
+    client: http,
+    assert,
+  }) => {
+    const { person, player, app } = await poster(http)
+    // A second account on the server, not shown: the clip goes on the shown one first.
+    const other = await seed.player()
+    await accounts.owned(person, other.puuid, { shown: false })
+    game([])
+    const asked: string[] = []
+    clipGames.deps = riot({
+      request: async (id) => {
+        asked.push(id)
+        return { status: 'pending', retryAfter: 5 }
+      },
+    })
+    const created = await app.post('/api/desktop/clips', details({ matchId: 'EUW1_7000000077' }))
+    created.assertStatus(201)
+    assert.equal(created.body().clip.game, 'fetching')
+    assert.deepEqual(asked, ['EUW1_7000000077'])
+    const row = await db.from('invade_clip').where('id', created.body().clip.id).first()
+    assert.include(row, {
+      match_id: 'EUW1_7000000077',
+      platform: 'EUW1',
+      puuid: player.puuid,
+      champion_id: 81,
+    })
+    await db.from('invade_clip').where('id', row.id).delete()
+
+    const clip = await post(http, app, { matchId: 'EUW1_7000000077' })
+    assert.equal(clip.game, 'fetching')
+    // Online already: on its page, and in the feed.
+    const page = await http.get(`/clip/${clip.id}`)
+    page.assertStatus(200)
+    assert.isNotNull(await db.from('invade_feed_item').where('clip_id', clip.id).first())
+
+    // Riot gives the game: the other account played it, on Lee Sin. The clip is linked to that
+    // seat, its feed item too, and its recap is read once.
+    const recaps: string[] = []
+    clipGames.deps = riot({
+      stored: async (ids) => new Set(ids.filter((id) => id === 'EUW1_7000000077')),
+      seats: async (matchIds, puuids) =>
+        matchIds.includes('EUW1_7000000077') && puuids.includes(other.puuid)
+          ? [{ matchId: 'EUW1_7000000077', puuid: other.puuid, championId: 64, platform: 'EUW1' }]
+          : [],
+      recap: async (c) => {
+        recaps.push(`${c.id}:${c.puuid}`)
+      },
+    })
+    const round = await clipGames.settle()
+    assert.include(round, { linked: 1, removed: 0 })
+    const linked = await db.from('invade_clip').where('id', clip.id).first()
+    assert.include(linked, { puuid: other.puuid, champion_id: 64 })
+    const item = await db.from('invade_feed_item').where('clip_id', clip.id).first()
+    assert.include(item, { puuid: other.puuid, champion_id: 64 })
+    assert.deepEqual(recaps, [`${clip.id}:${other.puuid}`])
+    // Linked already: the next round changes nothing and does not read the recap again.
+    assert.include(await clipGames.settle(), { linked: 0, removed: 0 })
+    assert.lengthOf(recaps, 1)
+  })
+
+  test('a game Riot gives within the wait is stored and the post goes on as usual', async ({
+    client: http,
+    assert,
+  }) => {
+    const { player, app } = await poster(http)
+    let stored = false
+    clipService.findGame = async () =>
+      stored ? { matchId: MATCH, puuid: player.puuid, championId: 81, platform: 'EUW1' } : null
+    clipGames.deps = riot({
+      stored: async (ids) => new Set(stored ? ids : []),
+      request: async () => {
+        stored = true
+        return { status: 'pending', retryAfter: 5 }
+      },
+    })
+    clipGames.wait = 5000
+    const created = await app.post('/api/desktop/clips', details())
+    created.assertStatus(201)
+    assert.equal(created.body().clip.game, 'ready')
+  })
+
+  test('no game named and none listed yet: the app is told to post again shortly', async ({
+    client: http,
+    assert,
+  }) => {
+    const { app } = await poster(http)
+    game([])
+    const answer = await app.post('/api/desktop/clips', details({ matchId: null }))
+    answer.assertStatus(503)
+    assert.equal(answer.body().errors[0].code, 'E_CLIP_GAME_PENDING')
+    assert.equal(answer.header('retry-after'), '20')
+    assert.lengthOf(await db.from('invade_clip'), 0)
+  })
+
+  test('a clip of a game none of the poster’s accounts played is taken down', async ({
+    client: http,
+    assert,
+  }) => {
+    const { person, player } = await poster(http)
+    const id = await storedClip(person, player.puuid, { match_id: 'EUW1_7000000088' })
+    clipGames.deps = riot({
+      stored: async (ids) => new Set(ids.filter((m) => m === 'EUW1_7000000088')),
+      // Ten players are stored, none of them this person's.
+      players: async () => Array.from({ length: 10 }, (_, i) => `someone-${i}`),
+      purge: stand.games.purge,
+    })
+    assert.include(await clipGames.settle(), { removed: 1 })
+    assert.isNull(await db.from('invade_clip').where('id', id).first())
+    const page = await http.get(`/clip/${id}`)
+    page.assertStatus(404)
+  })
+
+  test('a game whose players cannot be read yet keeps its clip, and a missing one is asked for again', async ({
+    client: http,
+    assert,
+  }) => {
+    const { person, player } = await poster(http)
+    const kept = await storedClip(person, player.puuid, { match_id: 'EUW1_7000000089' })
+    const waiting = await storedClip(person, player.puuid, { match_id: 'EUW1_7000000090' })
+    const queued: string[] = []
+    clipGames.deps = riot({
+      stored: async (ids) => new Set(ids.filter((m) => m === 'EUW1_7000000089')),
+      enqueue: (m) => {
+        queued.push(m)
+        return true
+      },
+      players: async () => null,
+    })
+    const round = await clipGames.settle()
+    assert.include(round, { removed: 0, linked: 0 })
+    assert.include(queued, 'EUW1_7000000090')
+    assert.isNotNull(await db.from('invade_clip').where('id', kept).first())
+    assert.isNotNull(await db.from('invade_clip').where('id', waiting).first())
   })
 })

@@ -14,6 +14,7 @@ import { SHOWN_MAIN_COLUMNS, SHOWN_MAIN_JOIN, avatarOf, iso } from '#services/so
 import { cleanEvents, keyEvent, momentOf, type GamePlayer } from '#services/clips/events'
 import { fillRecap } from '#services/clips/recap'
 import communityItems from '#services/community/items'
+import clipGames from '#services/clips/clip_game'
 import { CLIP_FILES, clipKey, clipStore, type ClipFileKind } from '#services/clips/storage'
 import type {
   Clip,
@@ -92,12 +93,20 @@ export interface ExistingClip {
   postedAt: string
 }
 
+/**
+ * Whether a clip's game is stored (`ready`), or still asked of Riot (`fetching`): its match card
+ * and its place on the match page follow once it is.
+ */
+export type ClipGameState = 'ready' | 'fetching'
+
 export type CreateResult =
   | {
-      clip: { id: string; url: string; status: 'uploading' }
+      clip: { id: string; url: string; status: 'uploading'; game: ClipGameState }
       upload: Record<ClipFileKind, string>
     }
   | { existing: ExistingClip }
+  /** Riot lists no game around the clip yet: post again after `retryAfter` seconds. */
+  | { waiting: { retryAfter: number } }
 
 /** An `invade_clip` row. */
 type ClipRow = {
@@ -298,11 +307,16 @@ class ClipService {
     await this.forgetUnfinished()
 
     const owner = await db.from('invade_user').where('id', user.id).first()
-    const owned = await db
-      .from('invade_owned_account')
-      .where('user_id', user.id)
-      .whereNull('removed_at')
-      .select('puuid')
+    const owned = (await db
+      .from('invade_owned_account as o')
+      .join('riot_player as p', 'p.puuid', 'o.puuid')
+      .where('o.user_id', user.id)
+      .whereNull('o.removed_at')
+      .select('o.puuid', 'p.platform', 'o.shown')) as {
+      puuid: string
+      platform: string
+      shown: boolean
+    }[]
     if (!owned.length) {
       throw new AccountError(
         'Add the League account you played on first: sign in to it in League with Invade open.',
@@ -310,15 +324,40 @@ class ClipService {
         'E_CLIP_NO_ACCOUNT'
       )
     }
-    const game = await this.findGame(
-      owned.map((o) => o.puuid as string),
-      input.matchId ?? null,
-      input.gameStartedAt,
-      input.championId
-    )
+    const puuids = owned.map((o) => o.puuid)
+    const find = () =>
+      this.findGame(puuids, input.matchId ?? null, input.gameStartedAt, input.championId)
+    let game = await find()
+    let fetching = false
+    if (!game) {
+      // Not stored: core asks Riot for it (the app sends only its player's ranked games).
+      const reached = await clipGames.reach(owned, {
+        matchId: input.matchId ?? null,
+        started: input.gameStartedAt,
+      })
+      if (reached.status === 'searching') return { waiting: { retryAfter: reached.retryAfter } }
+      if (reached.status === 'stored') game = await find()
+      if (reached.status === 'fetching') {
+        // On its way: the clip goes online now, on the account most likely to have played it,
+        // and is linked to the person's seat once the game is stored (clipGames.settle).
+        const platform = reached.matchId.split('_')[0]
+        const pick =
+          owned.find((o) => o.platform === platform && o.shown) ??
+          owned.find((o) => o.platform === platform) ??
+          owned.find((o) => o.shown) ??
+          owned[0]
+        game = {
+          matchId: reached.matchId,
+          puuid: pick.puuid,
+          championId: input.championId,
+          platform,
+        }
+        fetching = true
+      }
+    }
     if (!game) {
       throw new AccountError(
-        'This game is not on invade.lol yet. Try again in a few minutes.',
+        'Riot has no game of your League accounts at this time.',
         404,
         'E_CLIP_NO_GAME'
       )
@@ -376,7 +415,12 @@ class ClipService {
       store.uploadUrl(clipKey(id, 'poster'), CLIP_FILES.poster.type),
     ])
     return {
-      clip: { id, url: `${accountOrigin()}/clip/${id}`, status: 'uploading' },
+      clip: {
+        id,
+        url: `${accountOrigin()}/clip/${id}`,
+        status: 'uploading',
+        game: fetching ? 'fetching' : 'ready',
+      },
       upload: { video, poster },
     }
   }
@@ -470,7 +514,7 @@ class ClipService {
    * JPEG or WebP picture) and the clip goes online. A refused video takes its clip with it. Its
    * kills' damage recap is then read in the background.
    */
-  async complete(user: SignedIn, id: unknown): Promise<Clip> {
+  async complete(user: SignedIn, id: unknown): Promise<Clip & { game: ClipGameState }> {
     const clip = await this.own(user, id)
     if (clip.status === 'uploading') {
       const store = clipStore()
@@ -514,7 +558,8 @@ class ClipService {
       })
     }
     const [view] = await this.rows('c.id = ?', [clip.id], user.id)
-    return view
+    const stored = await clipGames.deps.stored([clip.match_id]).catch(() => new Set<string>())
+    return { ...view, game: stored.has(clip.match_id) ? 'ready' : 'fetching' }
   }
 
   /**

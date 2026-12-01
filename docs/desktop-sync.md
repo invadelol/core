@@ -1,4 +1,4 @@
-# Desktop ↔ core: onboarding and match sync (contract v1.9)
+# Desktop ↔ core: onboarding and match sync (contract v1.10)
 
 The Invade desktop app (`invadelol/app`, Tauri + Rust) reads League data from the League client's
 local API (LCU) on the player's computer. This contract lets it:
@@ -1059,7 +1059,8 @@ keep the shape of §1 and the codes of §10, plus:
 | status | code                            | meaning                                                                                                                           |
 | ------ | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | 403    | `E_CLIP_NO_ACCOUNT`             | the account has no League account yet (§10.3)                                                                                     |
-| 404    | `E_CLIP_NO_GAME`                | none of the account's League accounts has that stored game (by `matchId`, else one starting within 15 minutes of `gameStartedAt`) |
+| 404    | `E_CLIP_NO_GAME`                | none of the account's League accounts played that game, or Riot has no such game (a custom game, the Practice Tool)               |
+| 503    | `E_CLIP_GAME_PENDING`           | no game was named and Riot lists none around `gameStartedAt` yet: post again after `Retry-After` seconds (v1.10)                  |
 | 409    | `E_CLIP_EXISTS`                 | this game already has a clip of the account online (the body names it, see below)                                                 |
 | 409    | `E_CLIP_NOT_UPLOADED`           | `complete` before both files are in the storage                                                                                   |
 | 413    | `E_CLIP_TOO_LARGE`              | the video is over the size limit (the clip is deleted)                                                                            |
@@ -1076,12 +1077,26 @@ keep the shape of §1 and the codes of §10, plus:
                "assisters": ["<…>"], "detail": "…" }] }
 ```
 
-→ `201 { "clip": { "id": "<10 characters>", "url": "https://invade.lol/clip/<id>", "status": "uploading" },
-"upload": { "video": "<signed PUT address>", "poster": "<signed PUT address>" } }`.
+→ `201 { "clip": { "id": "<10 characters>", "url": "https://invade.lol/clip/<id>", "status": "uploading",
+"game": "ready" | "fetching" }, "upload": { "video": "<signed PUT address>", "poster": "<signed PUT address>" } }`.
 
 - The game is found among the stored games of the person's own League accounts (§10.3): the one
   named by `matchId`, else the one starting nearest `gameStartedAt` (epoch ms) within 15 minutes,
   `championId` first.
+- **A game core does not store (v1.10).** The app sends only its player's own ranked games (§2), so
+  the game of a clip is often not stored: a normal or ARAM game, or a game posted before its
+  upload. Core then asks Riot for it itself (match-v5 by `matchId`; without one, the person's
+  match ids around `gameStartedAt`, from up to three of their League accounts), through the pending
+  queue of §4.2, behind every visitor's request and under its own budget, and waits a few seconds.
+  A game Riot gives in that time is stored and the post goes on as usual (`"game": "ready"`). A
+  named game Riot has not given yet does not hold the clip back: it is made on the person's League
+  account most likely to have played it (the one shown on that server) and answered with
+  `"game": "fetching"`; its match card and its place on the match page come once the game is
+  stored. Every two minutes core asks again for the games of the clips posted in the last two days
+  that it still lacks, and links each clip whose game came in to the person's seat in it (their
+  League account and champion there). A clip none of the person's League accounts played is
+  taken down. Without a `matchId`, a game Riot does not list yet answers `503 E_CLIP_GAME_PENDING`
+  (`Retry-After` in seconds): the app posts again. The app never sends the game itself.
 - `clipStartMs` (where the clip starts, game time in ms) and `durationMs` (1 to 60 seconds).
   `title`: 1 to 80 characters. `visibility`: `everyone` (the match page and the profiles),
   `friends` (v1.9: friends only, everywhere), `link` (whoever has the link), `private` (its
@@ -1107,7 +1122,8 @@ no device signature. Then `complete` (`{}`): core reads both files where they ar
 first bytes and size, the picture's) and the clip goes online → `200`, the clip as its page reads
 it: `{ "id", "url", "video", "poster", "matchId", "platform", "championId", "startMs",
 "durationMs", "title", "moment", "momentAt", "visibility", "comments", "events", "recap", "views",
-"commentCount", "gg", "postedAt", "status": "ready", … }`. Completing a ready clip answers it again.
+"commentCount", "gg", "postedAt", "status": "ready", "game": "ready" | "fetching", … }`. Completing a
+ready clip answers it again. `game` says whether its game is stored yet (see §11.1).
 
 Once a clip is online, core reads its game's match-v5 timeline once, in the background at the Riot
 budget's lowest priority (behind every visitor's request, inside core's existing rate limiter), and
