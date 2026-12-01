@@ -506,6 +506,64 @@
 .vb .pf-grid.single {
   grid-template-columns: minmax(0, 1fr);
 }
+/* The Overview leads with the games, big, and the clips and champions beside them. */
+.vb .pf-lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 32px;
+  align-items: start;
+  margin-bottom: 48px;
+}
+.vb .pf-lead + .pf-grid {
+  margin-top: 0;
+}
+.vb .pf.editing .pf-lead {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vb .pf-last {
+  margin: 0;
+  padding: 0 20px 12px;
+  font-size: 13px;
+  color: var(--t2);
+}
+.vb .pf-last b {
+  color: var(--t1);
+  font-weight: 650;
+}
+.vb .pf-last .w {
+  color: var(--win);
+  font-weight: 650;
+}
+.vb .pf-last .l {
+  color: var(--loss);
+  font-weight: 650;
+}
+.vb .pf-sq.it {
+  grid-template-columns: 40px 104px 92px 132px auto minmax(0, 1fr);
+}
+.vb .pf-vs {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1100px) {
+  .vb .pf-lead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .vb .pf-sq.it {
+    grid-template-columns: 40px minmax(0, 1fr) 90px;
+  }
+  .vb .pf-sq.it > :nth-child(n + 4) {
+    display: none;
+  }
+}
 .vb .pf.editing .pf-grid {
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 36px;

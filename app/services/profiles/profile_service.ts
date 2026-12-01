@@ -3,6 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import type { SignedIn } from '#services/accounts/session_service'
 import statsRepository from '#services/analytics/stats_repository'
 import championStatsService from '#services/champion_stats_service'
+import { profileGames } from '#services/profiles/profile_games'
 import proService, { type ProAccount } from '#services/pro_service'
 import { RANKED_SOLO } from '#services/ranked_stats'
 import { loadProfileSocial } from '#services/social/profile_social'
@@ -103,6 +104,24 @@ class ProfileService {
       .select('u.id', 'u.display_name', 'u.handle')
       .first()
     return row ? { id: row.id, name: row.display_name, handle: row.handle } : null
+  }
+
+  /**
+   * The Invade profile that shows this League account (its owner chose to show it), for the link
+   * on the League account's page; null when nobody shows it.
+   */
+  async ownerOf(puuid: string): Promise<{ handle: string; name: string } | null> {
+    const visible = await moderation.visibility()
+    const row = await db
+      .from('invade_owned_account as o')
+      .join('invade_user as u', 'u.id', 'o.user_id')
+      .where('o.puuid', puuid)
+      .where('o.shown', true)
+      .whereNull('o.removed_at')
+      .whereRaw(visible.person('u.id'))
+      .select('u.handle', 'u.display_name')
+      .first()
+    return row ? { handle: row.handle, name: row.display_name } : null
   }
 
   /** The owner's stored choices (defaults when they never customised). */
@@ -234,13 +253,15 @@ class ProfileService {
     // The owner previews every showcase while customising: theirs are all loaded.
     const needs = (key: (typeof on)[number]) =>
       shownTab === 'overview' && (owner || on.includes(key))
-    const [favorites, season, skins, pro, customize, names] = await Promise.all([
+    const [favorites, season, skins, pro, customize, names, games] = await Promise.all([
       needs('favorites') ? favoriteSkins(user.id, settings.favorites) : [],
       needs('season') && main ? this.season(main.puuid) : null,
       shownTab === 'skins' ? profileSkins(user.id, viewerId, settings.favorites) : null,
       verified && PRO_TABS.includes(shownTab) ? this.proTabs(verified.data) : null,
       owner ? this.customize(user.id, stored, backdropChampion, icon) : null,
       championNames(),
+      // The games of every League account the profile shows: the Overview leads with them.
+      shownTab === 'overview' && !verified ? profileGames(plates) : null,
     ])
 
     return {
@@ -250,6 +271,7 @@ class ProfileService {
       overview:
         shownTab === 'overview'
           ? {
+              games,
               showcases: on,
               pinned: clips.pinned,
               clips: clips.clips.slice(0, 3),

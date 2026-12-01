@@ -18,6 +18,7 @@ import SkinsTab from '../../components/invade_profile/SkinsTab.vue'
 import CustomizePanel from '../../components/invade_profile/CustomizePanel.vue'
 import FavoritesPicker from '../../components/invade_profile/FavoritesPicker.vue'
 import CareerList from '../../components/invade_profile/CareerList.vue'
+import ProfileGames from '../../components/invade_profile/ProfileGames.vue'
 import { useViewer } from '../../lib/account.js'
 import { browserWrite } from '../../lib/browser_write.js'
 import { profilePath } from '../../lib/format.js'
@@ -173,7 +174,31 @@ const has = (key: ShowcaseKey) => {
       return o.season !== null
   }
 }
-const columns = computed(() => overviewColumns(showcases.value.filter(has)))
+// The clips lead beside the games: the showcases below keep the rest.
+const columns = computed(() =>
+  overviewColumns(
+    showcases.value.filter(
+      (key) => has(key) && !(props.overview?.games && (key === 'pinned' || key === 'clips'))
+    )
+  )
+)
+/** The clips beside the games: the pinned one first, then the newest. */
+const sideClips = computed(() => {
+  const o = props.overview
+  if (!o) return []
+  return [...(o.pinned ? [o.pinned] : []), ...o.clips.filter((c) => c.id !== o.pinned?.id)].slice(
+    0,
+    3
+  )
+})
+const recentChampions = computed(() =>
+  (props.overview?.games?.champions ?? []).map((c) => ({
+    championId: c.championId,
+    name: props.names[c.championId] ?? '',
+    games: c.games,
+    wins: c.wins,
+  }))
+)
 const mainPlate = computed(() => props.head.plates.find((p) => p.main) ?? null)
 const mainPath = computed(() =>
   mainPlate.value ? profilePath(mainPlate.value.gameName, mainPlate.value.tagLine) : null
@@ -206,8 +231,36 @@ const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? []
             <Tabs :items="tabItems" :active="tab" label="Profile" preserve-scroll />
           </div>
 
-          <!-- Overview: the showcases in the owner's order, in two columns. -->
+          <!-- Overview: the games first and big, the clips and champions beside them, then the
+               showcases in the owner's order, in two columns. -->
           <template v-if="tab === 'overview' && !head.pro">
+            <div v-if="overview?.games" class="pf-lead">
+              <ProfileGames
+                :data="overview.games"
+                :names="names"
+                :accounts="head.plates.length"
+                :owner="head.owner"
+              />
+              <div class="pf-col">
+                <section v-if="sideClips.length" class="pf-sec">
+                  <div class="pf-hr">
+                    <h2 class="pf-h">Clips</h2>
+                    <Link class="meta" :href="`/u/${head.handle}/clips`"
+                      >All {{ head.counts.clips }}</Link
+                    >
+                  </div>
+                  <ClipCards :clips="sideClips" :names="names" />
+                </section>
+                <section v-if="recentChampions.length" class="pf-sec">
+                  <div class="pf-hr">
+                    <h2 class="pf-h">
+                      Champions<span class="n">last {{ overview.games.last.games }} games</span>
+                    </h2>
+                  </div>
+                  <SignatureChampions :champions="recentChampions" :puuid-path="mainPath" />
+                </section>
+              </div>
+            </div>
             <div v-if="columns.wide.length + columns.narrow.length" class="pf-grid">
               <div v-for="(column, c) in [columns.wide, columns.narrow]" :key="c" class="pf-col">
                 <template v-for="key in column" :key="key">
@@ -262,7 +315,7 @@ const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? []
               </div>
             </div>
             <EmptyState
-              v-else
+              v-else-if="!overview?.games?.games.length && !sideClips.length"
               :title="
                 head.owner
                   ? 'Your profile is ready to fill'

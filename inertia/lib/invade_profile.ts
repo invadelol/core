@@ -1,5 +1,6 @@
 import type { ClipCard, FriendCard, ProfileBuild } from './profile_types.js'
 import type { ProfileSkinsData } from './skin_types.js'
+import type { StoredGame } from '../components/esports/pro/types.js'
 
 /**
  * The Invade profile (`/u/<handle>`): a person, not a League account. What the page receives, the
@@ -209,7 +210,43 @@ export interface SeasonLine {
   to: { tier: string; division: string | null }
 }
 
+/** One game of a profile's League accounts, as its Overview lists it. */
+export interface ProfileGame {
+  matchId: string
+  /** The account's Riot ID (`name#tag`), for links. */
+  account: string
+  current?: string
+  platform: string
+  startMs: number
+  champion: number
+  position: string
+  queueId: number
+  win: boolean
+  kills: number
+  deaths: number
+  assists: number
+  cs: number
+  items: number[]
+  durationSec: number
+  /** The lane opponent's champion, when the game has roles. */
+  opponent: number | null
+}
+
+/**
+ * The games of the League accounts a profile shows, newest first: the Overview's first block, with
+ * the latest summed up ("Last 20: 12W 8L, 60%, 3.40 KDA") and the champions they were played on.
+ */
+export interface ProfileGames {
+  games: ProfileGame[]
+  /** The stored matches among them, opened in place. */
+  stored: StoredGame[]
+  last: { games: number; wins: number; kills: number; deaths: number; assists: number }
+  champions: { championId: number; games: number; wins: number; kda: number }[]
+}
+
 export interface OverviewData {
+  /** The games first (null for a verified pro, whose solo queue shows instead). */
+  games: ProfileGames | null
   showcases: ShowcaseKey[]
   pinned: ClipCard | null
   clips: ClipCard[]

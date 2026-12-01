@@ -186,6 +186,14 @@
   [data-theme='light'] .vb .pl-tag.pro {
     color: var(--v700);
   }
+  /* The Invade profile behind the account: a quiet link to the person. */
+  .vb .pl-tag.owner {
+    color: var(--t1);
+    text-decoration: none;
+  }
+  .vb .pl-tag.owner:hover {
+    background: var(--s3);
+  }
   .vb .pl-last {
     position: relative;
     min-height: 18px;
