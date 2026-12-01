@@ -1,4 +1,4 @@
-# Desktop ↔ core: onboarding and match sync (contract v1.8)
+# Desktop ↔ core: onboarding and match sync (contract v1.9)
 
 The Invade desktop app (`invadelol/app`, Tauri + Rust) reads League data from the League client's
 local API (LCU) on the player's computer. This contract lets it:
@@ -1017,7 +1017,15 @@ Invade profile and, when they allow it, on the profile of the League account tha
 
 **One clip per game and account** (any audience): posting another clip of the same game asks to
 replace the first, which then goes with its files, its link, its comments, its GGs and the copies
-people saved. There is no other quota.
+people saved. There is no other quota. The rule is enforced in one transaction that locks the
+person's row (two posts of one game at once are taken one after the other) and the
+`(user_id, match_id)` unique key stands behind it. Invade+ is the seam for more clips per game
+(`clipsPerGame`, one for everyone until it ships; raising it also needs that key replaced).
+
+**Audiences (v1.9).** `visibility` also takes `friends`: the people who follow the poster and whom
+the poster follows back (the page, the files, the match page and the profile answer 404 to anyone
+else). A clip shared to `everyone` or `friends` is in the feed (§15) with that audience; `link`
+and `private` take it out. Existing clips keep their audience.
 
 The app posts a clip in three steps: the details (core answers two signed upload addresses), the
 two files sent straight to the storage on those addresses, then `complete`. The storage is the
@@ -1058,7 +1066,8 @@ keep the shape of §1 and the codes of §10, plus:
   `championId` first.
 - `clipStartMs` (where the clip starts, game time in ms) and `durationMs` (1 to 60 seconds).
   `title`: 1 to 80 characters. `visibility`: `everyone` (the match page and the profiles),
-  `link` (whoever has the link), `private` (its owner only). `comments`: everyone signed in, the
+  `friends` (v1.9: friends only, everywhere), `link` (whoever has the link), `private` (its
+  owner only). `comments`: everyone signed in, the
   game's players only, or no one. Both default to the person's settings (§10.2).
 - `events`: what the recorder kept from the Live Client Data API, `t` in game ms; those inside the
   clip and 3 seconds either side are kept (60 at most), others and unknown kinds are dropped
@@ -1136,6 +1145,11 @@ answer then keeps that cursor when nothing is new). `text`: the comment or reply
 and `inGame`: the champion the commenter played in the clip's game, when they played in it.
 `avatarUrl`: the actor's main League account's icon, only when they show it on their profile.
 Nothing comes from a suspended account (§10) or about a clip or comment taken down (§11.3).
+
+Since v1.9 these are read from the notifications core writes when each thing happens (§15.6), one
+index range per person: the answer's shape is unchanged. An item's `id` stays what it was (the
+comment's id, `<target kind>:<target id>:<giver>` for a GG), except a follow's, now
+`follow:<follower's account id>`. A cursor from before keeps its time.
 
 ## 13. Collection (contract v1.8)
 
@@ -1215,3 +1229,156 @@ author stops sharing or removes leaves the list.
 `opens`: the page was opened, once a day per visitor (never its owner). `imports`: how many people
 saved it to their builds (Save to my builds on its page, `PUT /api/builds/:id/save`, same-origin,
 signed-in; `DELETE` lets it go).
+
+## 15. Community (contract v1.9)
+
+The feed in the app: posts, the items core makes from the games it already stores, GGs and
+comments, notifications, people, search, the rail beside the feed, privacy, the League client's
+friends matched once, and presence. Signed device routes for the connected Invade account (§10),
+under `/api/desktop/community`; errors keep the shape of §1 and the codes of §10 (403
+`E_NOT_CONNECTED`, `E_ACCOUNT_SUSPENDED`, 404 `E_ACCOUNT_NOT_FOUND`, 422 `E_ACCOUNT_INVALID`,
+`E_ACCOUNT_LIMIT`, 429 `E_RATE_LIMITED` with `Retry-After`), plus 403 `E_NOT_IN_GAME` (a game's
+thread is its players' only). Answers are never cached (`Cache-Control: no-store`).
+
+A **person** is `{ "id": "<account uuid>", "handle", "name", "tag", "icon", "avatar", "rank":
+{ "tier", "division", "lp" } | null, "main": <champion> | null, "puuid": "<api puuid>" | null,
+"you"?, "following"?, "followsYou"?, "requested"?, "pro": { "team", "role" } | null }`. `name`,
+`tag`, `icon`, `rank` and `puuid` are their main League account's only when they show it on their
+profile; otherwise `name` is their Invade name, `tag` empty, `icon` 29. A pro without an Invade
+account is `pro:<slug>`. Times are epoch ms.
+
+Per device and hour: 1,800 reads, 30 posts and deletions, 120 comments, 600 GGs, 200 follows and
+answers, 60 blocks, 20 reports, 120 settings writes, 240 presence writes; 10 League matches a day.
+
+### 15.1 Privacy (`GET`, `PUT /privacy`)
+
+`{ "reach": "everyone" | "friends" | "none", "audience": "everyone" | "friends", "clips": true,
+"bestGame": true, "promotions": true, "casual": false, "presence": true, "privateUntil": <ms> |
+null, "approve": false }` (the defaults shown). `PUT` takes any of them and answers the whole
+settings; one bad value changes nothing.
+
+- `reach` caps everything the person puts in the feed, old items included, on every read: `none`
+  keeps it to themselves, `friends` to friends (people they follow who follow them back),
+  `everyone` lets each item's `audience` decide. `audience`: what a new post starts on.
+- `clips` (their shared clips in the feed), `bestGame` (sittings), `promotions` (rank items) hide
+  those kinds at once when off. `casual`: normals and ARAM join sittings from now on.
+- `presence`: whoever their reach allows sees them in game (champion, queue, start; never the
+  other players), unless `privateUntil` is in the future (36 hours at most).
+- `approve`: a new follow of them is a request they answer (§15.5).
+
+### 15.2 The feed
+
+`GET /feed?tab=friends|recommended&filter=all|games|clips|ranks|posts&cursor=<next>` →
+`{ "items": [<item>], "next": "<cursor>" | null }`, 20 a page.
+
+- **Friends**: the newest items of the people the person follows (a friends-only item needs a
+  friend), their own, and the pros they follow. Pages by cursor (time and id), never by offset.
+- **Recommended**: items everyone may see (their author's reach is Everyone) from people the
+  person does not follow, from the last three days, ranked by GGs and comments for their age,
+  lifted a little for a champion the person plays, two of one author per page at most. The
+  candidates are computed once a minute for everyone; the order per viewer is kept a minute.
+  Each item says why (`reason`: `watched` a champion, `followed` by someone they follow,
+  `climbing`, `patch`).
+- `&since=<ms>` instead of a cursor: what came after (Friends; Recommended answers none), for
+  "Show N new".
+
+`GET /people/:id/items?cursor=` → one person's (or `pro:<slug>`'s) items as the viewer may see
+them. `GET /items/:id` → one item, 404 when it is not the viewer's to see.
+
+An **item**: `{ "id", "kind", "at", "author", "audience", "reactions": { "gg", "mine", "faces":
+[<person>], "comments" }, "comments": [<comment>] (the two newest conversations, two replies
+each), "reason"?, … }` and, by `kind`:
+
+| kind | fields |
+| --- | --- |
+| `post` | `text`, `mentions` [person], `clip` { `id`, `title`, `poster`, `preview`, `duration` (s), `champion`, `moment` { `label`, `on`, `at` (game s) }, `url`, `video`, `visibility` } \| null, `game` { `player`, `game` (the match row), `lp` } \| null |
+| `sitting` | `with`, `games` (best first, 10 at most), `from`, `to`, `won`, `lp`, `best` { `score`, `champion` } |
+| `rank` | `rank`, `from`, `peak`, `game` |
+| `pro` | `game` { `matchId`, `champion`, `kills`, `deaths`, `assists`, `win`, `duration`, `queueId`, `opponent`, `rank`, `recent` } |
+| `patch`, `line` | `move`; `line`, `count`, `champions` (shapes ready, not made in this version) |
+
+`POST /items` `{ "text"?: 1 to 500, "audience"?, "mentions"?: [<account id>] (10 at most, people
+the poster follows or is followed by; others are dropped), "clipId"?: <one of theirs online,
+not private>, "game"?: { "matchId", "puuid": <one of their League accounts> } }` → 201, the item.
+A clip already in the feed gets the words instead of a second item. `DELETE /items/:id` → 204
+(its comments, GGs and notifications go too).
+
+**Made by core** (never a Riot request): a **sitting** grows with each game the app uploads for
+someone's League account (less than 45 minutes between two games; ranked games, normals and ARAM
+too when `casual`); a **promotion** from an accepted LP change that moves up a division or tier
+(never a demotion), `peak` when it is the highest seen; a followed **pro**'s newest solo queue
+game (their page's stored games), once per six hours. A catch-up job runs every ten minutes.
+
+### 15.3 GGs and comments
+
+A thread is an item's, a clip's (`clip:<id>`: its comments and GGs live with the clip, the same on
+its page; a shared clip's item answers with its clip's thread) or a game's.
+
+- `GET /comments?item=<id | clip:id>` → `[<comment>]`: 200 conversations, oldest first, each
+  with its replies. A comment: `{ "id", "author", "text", "at", "gg", "mine", "champion" (what
+  its writer played in that game), "owner" (the thread's author wrote it), "mentions",
+  "replies": [<comment>], "more"? }`.
+- `POST /comments` `{ "item", "text": 1 to 500, "parent"?: <a conversation, never a reply>,
+  "mentions"?: [<id>] }` → 201, the comment. Without `mentions`, `@names` of people the writer
+  follows or is followed by are found in the text. A clip keeps its comment rule (off, the game's
+  players). `DELETE /comments/:id` → 204: its writer, or the thread's author.
+- `POST /gg` `{ "item", "comment"?, "on": true | false }` → `{ "gg", "mine" }`. Never on one's own.
+- `POST /reports` `{ "item", "comment"?, "reason", "note"? }` → 201 (409 `E_REPORT_EXISTS`):
+  the same reports as §11.3, now also on items and their comments.
+- `GET /games/:matchId` → `{ "item", "comments", "players": [<person> & { "champion", "duo" }] }`:
+  the post-game. Only people who played in that game (one of their League accounts) may read or
+  write in it; `players` are the others on Invade who show that account.
+
+### 15.4 Notifications
+
+`GET /notifications?cursor=` → `{ "items": [{ "id", "kind": "gg" | "comment" | "reply" |
+"mention" | "follow", "at", "read", "actors": [<person>], "others", "text", "target": { "kind":
+"clip" | "game" | "post" | "comment", "item", "title", "poster", "champion", "kda" } | null }],
+"next", "unread" }`, 30 lines a page; GGs on one thing are one line (three faces, and how many
+others). `GET /notifications/unread` → `{ "count" }` (99 at most). `POST /notifications/read` →
+204: everything until now is read. Never about one's own doing, never between people who
+blocked each other, nothing from a suspended account or about what was taken down.
+
+### 15.5 People
+
+- `PUT`, `DELETE /follows/:id` (an account id or `pro:<slug>`) → 204. A person who approves new
+  followers gets a request instead (`requested` on their card) and a `follow` notification;
+  `PUT /requests/:id` accepts, `DELETE` declines.
+- `PUT`, `DELETE /blocks/:id` → 204. A block ends follows and requests both ways; neither sees the
+  other's posts, comments, presence or search results, nor follows, mentions or GGs the other.
+- `GET /people` → `{ "following", "followers", "requests", "playWith", "league" }`: rows are
+  people with `plays` (three champions of their last ten games) and `last` (`game` with its
+  start, else `idle` with their last game's end), both only when their reach lets the viewer see
+  their games. `playWith`: people on Invade in the person's last 20 stored games (`why`:
+  `together` or `against`, and how many).
+- `GET /people/:id/card` → `{ "person", "followers", "following", "together" (games on the same
+  side lately), "relation": "duo" | "regular" | null, "latest": { "text", "at" } | null }`.
+- `GET /mentionable` → people the person follows or is followed by, with `relation`.
+
+**League friends, matched once.** `POST /league-friends` `{ "friends": [{ "name", "tag",
+"puuid"? }] }` (1,000 at most; `puuid` the client's own id, matched through the aliases the app
+already proved, §3) → `{ "matched", "total", "onInvade": [<row>] }`. Only people who show that
+League account on their profile are found. Core keeps who was found (Invade accounts) and how
+many friends were sent; nothing about anyone else: not the list, not the misses.
+`DELETE /league-friends` → 204 forgets it.
+
+### 15.6 Search, the rail, presence, attachments
+
+- `GET /search?q=` (2 to 64 characters) → `{ "people", "posts", "comments", "champions",
+  "games", "total" }`, five of each: people by handle, name or shown Riot ID; posts and comments
+  (words as prefixes) the searcher may see; champions by name with the searcher's own games and
+  wins on them, and their three newest games on them.
+- `GET /rail` → `{ "playing": [{ "person", "champion", "queueId", "since" }], "week":
+  [{ "person", "rank", "lp" }] (LP since Monday 00:00 UTC, their main account's accepted Solo/Duo
+  changes: who climbed, then who went down), "champions": [{ "champion", "who", "games" }] (the
+  circle this week),
+  "suggested": [<row>] (for someone who follows nobody) }`. Kept a minute per person; only people
+  whose reach lets the viewer see their games.
+- `PUT /presence` `{ "championId", "queueId", "since" }` when a game starts, `DELETE /presence`
+  when it ends → 204. Kept three hours at most (Redis), and not at all while `presence` is off.
+- `GET /my/clips`, `GET /my/games` → what a post can attach: the person's clips online (not
+  private), their ten newest stored games. In `POST /items`, `game.puuid` may be left out: the
+  League account of theirs that played it is found.
+- `GET /clips?puuid=<api puuid>` → a League account's clips the viewer may watch, newest first
+  (a profile's Clips): `[<clip> & { "matchId", "views", "gg", "comments", "mine", "at" }]`.
+- `GET /me` → the person, and `unread`.
