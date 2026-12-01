@@ -112,7 +112,8 @@ export interface LadderSource {
   pros(platform: string, since: number): Promise<Map<string, string>>
   proTags(playerIds: string[]): Promise<Map<string, LadderPro>>
   recentGames(puuids: string[], count: number): Promise<Map<string, string[]>>
-  matches(ids: string[], since: number): Promise<Match[]>
+  /** Stored games by id (the ids alone pick them: `windowReads`). */
+  matches(ids: string[]): Promise<Match[]>
   /** Some players' stored ranked games of the window on one champion: what they built. */
   championGames(puuids: string[], champion: number, windowStart: number): Promise<BuildGame[]>
 }
@@ -380,11 +381,11 @@ export const clickhouseSource: LadderSource = {
     }))
   },
 
-  async matches(ids, since) {
+  async matches(ids) {
     const chunks: string[][] = []
     for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100))
     const found = await Promise.all(
-      chunks.map((chunk) => matchRepository.getByIds(chunk, since) as Promise<Match[]>)
+      chunks.map((chunk) => matchRepository.getByIds(chunk) as Promise<Match[]>)
     )
     return found.flat()
   },
@@ -598,9 +599,7 @@ export class LadderService {
       .get(key, async () => {
         const recent = await this.source.recentGames(puuids, SCORE_GAMES)
         const ids = [...new Set([...recent.values()].flat())]
-        const matches = ids.length
-          ? await this.source.matches(ids, Date.now() - 4 * WINDOW_DAYS * DAY_MS)
-          : []
+        const matches = ids.length ? await this.source.matches(ids) : []
         return Object.fromEntries(averageScores(matches, recent))
       })
       .catch((error) => {

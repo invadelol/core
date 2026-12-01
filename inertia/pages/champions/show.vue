@@ -40,7 +40,9 @@ import {
   type Skills,
   type SpellStats,
 } from '../../lib/champions.js'
-import { patchName } from '../../lib/patches.js'
+import { patchName, patchText } from '../../lib/patches.js'
+import { championTitle, hardestLanes, opponentList } from '../../lib/search_text.js'
+import { ordinal } from '../../lib/format.js'
 import { p1, thousands, withQuery } from '../../lib/tier_lists.js'
 import { rememberChampion } from '../../lib/recent.js'
 
@@ -194,13 +196,14 @@ const champSlug = (id: number) => props.names[id]?.[1] ?? String(id)
 const label = (kind: 'item' | 'rune' | 'spell', id: number) =>
   props.labels?.[kind]?.[id] ?? nameOf(kind === 'rune' ? 'rune' : kind, id) ?? ''
 const styleName = (id: number) => trees.value?.styles[id]?.name ?? nameOf('runeStyle', id) ?? ''
+/** The role in a link only off the champion's main role, as its pages' canonical addresses. */
+const roleParam = (position: string) => (props.main && position !== props.main ? roleOf(position).slug : null)
 const matchupHref = (id: number) =>
   withQuery(`/champions/${props.champion.slug}/matchups/${champSlug(id)}${page.url.includes('?') ? `?${page.url.split('?')[1]}` : ''}`, {
-    role: role.value.slug,
+    role: roleParam(props.position),
   })
 
 /* ── Head ───────────────────────────────────────────────────── */
-const ORD = (n: number) => (({ 1: '1st', 2: '2nd', 3: '3rd' }) as Record<number, string>)[n] ?? `${n}th`
 const title = computed(() => {
   const t = props.text?.title
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : null
@@ -209,9 +212,12 @@ const share = computed(() => props.roles.find((r) => r.position === props.positi
 const sentence = computed(() => {
   const parts: string[] = []
   if (title.value) parts.push(`${title.value}.`)
-  if (props.stat?.rank) parts.push(`${ORD(props.stat.rank)} of the ${roleWord.value} lane,`)
+  if (props.stat?.rank) parts.push(`${ordinal(props.stat.rank)} of the ${roleWord.value} lane,`)
   if (share.value !== undefined) parts.push(`played ${roleWord.value} in ${Math.round(share.value * 100)}% of their games.`)
-  return parts.join(' ').replace(/,$/, '.')
+  const text = parts.join(' ').replace(/,$/, '.')
+  // The counters, for those who search for them: the opponents it does worst against.
+  const hard = hardestLanes(matchups.value)
+  return hard.length ? `${text} Hardest lanes: ${opponentList(hard, champName)}.`.trim() : text
 })
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`
 const ABILITIES = ['p', 'q', 'w', 'e', 'r'] as const
@@ -229,7 +235,7 @@ const tabs = computed(() => [
 const roleTabs = computed(() =>
   props.roles
     .filter((r) => r.roleShare >= 0.05 || r.position === props.position)
-    .map((r) => ({ ...r, role: roleOf(r.position), href: withQuery(page.url, { role: roleOf(r.position).slug }) }))
+    .map((r) => ({ ...r, role: roleOf(r.position), href: withQuery(page.url, { role: roleParam(r.position) }) }))
 )
 
 /* ── Runes ──────────────────────────────────────────────────── */
@@ -355,7 +361,7 @@ const ago = (ms: number) => {
 </script>
 
 <template>
-  <Head :title="`${champion.name} ${role.label} build, runes and counters`" />
+  <Head :title="championTitle({ champion: champion.name, role: roleWord, patch: filter ? patchText(filter.patch) : null })" />
   <SiteLayout>
     <div class="wrap">
       <section id="build" class="cp-head cp-sec">

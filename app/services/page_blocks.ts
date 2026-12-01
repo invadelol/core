@@ -47,3 +47,18 @@ export async function settle(blocks: Blocks, ms: number) {
   // A copy: what lands from now on belongs to the deferred props, not to this page.
   return { ready: { ...ready }, waiting: Object.keys(blocks).filter((key) => !(key in ready)) }
 }
+
+/** The value of `load` if it comes within `ms`, else `undefined` (it keeps loading for later). */
+export async function within<T>(load: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await Promise.race([
+      load,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), ms)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}

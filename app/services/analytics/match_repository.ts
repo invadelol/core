@@ -4,6 +4,7 @@ import { asString, escapeClickhouseString } from '#utils/clickhouse'
 import { plan, type ColumnPlan } from '#services/analytics/columns'
 import { DEFAULT_MATCH_COUNT, DEFAULT_OFFSET } from '#config/constants'
 import { VISIBLE_QUEUES_SQL, isExcludedQueue } from '#constants/riot'
+import { asCanonical, isPlayerSql, type PlayerPuuids } from './players_sql.js'
 
 /* ── Column plans ───────────────────────────────────────────────
    The SELECT clause and the row reader come from one list, so a column can
@@ -437,6 +438,52 @@ function integer(value: number | undefined, fallback: number) {
  * - Rows arrive positionally and are assembled in JS, which is far cheaper
  *   than a DB-side GROUP BY for these small result sets.
  */
+/**
+ * The reads of a window of match ids (a subquery): its games, and every participant of them.
+ *
+ * The ids alone pick the rows: no start time or other condition sits beside them. Even so,
+ * ClickHouse 25.11 leaves out a few rows of some games when it reads many games' participants
+ * at once through the `by_match` projection (about one game in two hundred came back with nine
+ * players or without the player's own line), while a read of one game by its id comes back
+ * whole. So `readWindow` reads the window at once, then reads again, one game at a time, any
+ * game of ten players (`TEN_PLAYER_MAPS`) that came back short.
+ */
+export function windowReads(matchWindow: string, participantColumns: string) {
+  return {
+    matches: `WITH match_window AS (${matchWindow})
+         SELECT ${matchPlan.select}
+         FROM matches
+         WHERE match_id IN (SELECT match_id FROM match_window)`,
+    participants: `WITH match_window AS (${matchWindow})
+         SELECT ${participantColumns}
+         FROM participants
+         WHERE match_id IN (SELECT match_id FROM match_window)`,
+  }
+}
+
+/** The participants of some games, read one game at a time (each by its id alone). */
+export function gamesOneByOneSql(matchIds: string[], participantColumns: string) {
+  return matchIds
+    .map(
+      (id) =>
+        `SELECT ${participantColumns} FROM participants WHERE match_id = '${escapeClickhouseString(id)}'`
+    )
+    .join('\nUNION ALL\n')
+}
+
+/** Maps where every game has ten players: Summoner's Rift and the Howling Abyss. */
+const TEN_PLAYER_MAPS = new Set([11, 12])
+
+/** The games a read came back short of: ten-player games with fewer than ten lines. */
+export function shortGames(
+  matches: { matchId: unknown; mapId: unknown }[],
+  linesOf: (matchId: string) => number
+) {
+  return matches
+    .filter((m) => TEN_PLAYER_MAPS.has(Number(m.mapId)) && linesOf(asString(m.matchId)) < 10)
+    .map((m) => asString(m.matchId))
+}
+
 export class MatchRepository {
   /**
    * Returns the subset of matchIds that already exist in ClickHouse.
@@ -469,7 +516,7 @@ export class MatchRepository {
    * cheap ordered read over one player's slice of the primary index.
    */
   async getByPuuid(
-    puuid: string,
+    puuid: PlayerPuuids,
     filters: {
       view?: 'summary' | 'full'
       queueIds?: number[] | readonly number[]
@@ -483,7 +530,6 @@ export class MatchRepository {
   ) {
     const count = integer(filters.count, DEFAULT_MATCH_COUNT)
     const offset = integer(filters.offset, DEFAULT_OFFSET)
-    const escapedPuuid = escapeClickhouseString(puuid)
 
     // Brawl and League Classic are never listed (EXCLUDED_QUEUE_IDS).
     const whereClauses: string[] = [VISIBLE_QUEUES_SQL]
@@ -506,13 +552,14 @@ export class MatchRepository {
     const matchWindow = `
       SELECT match_id
       FROM participants
-      PREWHERE puuid = '${escapedPuuid}'
+      PREWHERE ${isPlayerSql(puuid)}
       WHERE 1=1 ${whereSql}
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${count} OFFSET ${offset}
     `
 
-    return this.readWindow(matchWindow, filters.view)
+    // A game another key stored first shows the player under their own PUUID.
+    return asCanonical(await this.readWindow(matchWindow, filters.view), puuid)
   }
 
   /**
@@ -520,8 +567,8 @@ export class MatchRepository {
    * (the friends page's games together). Custom games are left out, as in the friends report.
    */
   async getTogether(
-    puuid: string,
-    matePuuid: string,
+    puuid: PlayerPuuids,
+    matePuuid: PlayerPuuids,
     filters: { count?: number; offset?: number } = {}
   ) {
     const count = integer(filters.count, DEFAULT_MATCH_COUNT)
@@ -529,17 +576,17 @@ export class MatchRepository {
     const matchWindow = `
       SELECT match_id
       FROM participants
-      PREWHERE puuid = '${escapeClickhouseString(puuid)}'
+      PREWHERE ${isPlayerSql(puuid)}
       WHERE queue_id != 0 AND ${VISIBLE_QUEUES_SQL}
         AND (match_id, team_id) IN (
           SELECT match_id, team_id
           FROM participants
-          PREWHERE puuid = '${escapeClickhouseString(matePuuid)}'
+          PREWHERE ${isPlayerSql(matePuuid)}
         )
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${count} OFFSET ${offset}
     `
-    return this.readWindow(matchWindow, 'summary')
+    return asCanonical(asCanonical(await this.readWindow(matchWindow, 'summary'), puuid), matePuuid)
   }
 
   /**
@@ -559,70 +606,55 @@ export class MatchRepository {
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${integer(filters.limit, DEFAULT_MATCH_COUNT)}
     `
-    // The same lower bound on both reads lets ClickHouse skip every older monthly partition.
-    return this.readWindow(matchWindow, 'summary', integer(filters.since, 0))
+    return this.readWindow(matchWindow, 'summary')
   }
 
   /**
-   * The games of a window of match ids (a subquery), with their participants, newest first.
-   * `since` (epoch ms), when the window has one, prunes both reads to the partitions it spans.
-   */
-  /**
    * Stored games by id, as the match list reads them (`summary`), newest first: a pro's recent
-   * games, opened like a profile's. `since` (epoch ms) lets both tables skip older partitions.
+   * games, opened like a profile's.
    */
-  async getByIds(matchIds: string[], since?: number) {
+  async getByIds(matchIds: string[]) {
     const ids = [...new Set(matchIds.filter(Boolean))].slice(0, 100)
     if (!ids.length) return []
     const list = ids.map((id) => `'${escapeClickhouseString(id)}'`).join(',')
-    const found = await this.readWindow(
-      `SELECT arrayJoin([${list}]) AS match_id`,
-      'summary',
-      since ? Math.max(0, Math.trunc(since) - 86_400_000) : undefined
-    )
+    const found = await this.readWindow(`SELECT arrayJoin([${list}]) AS match_id`, 'summary')
     return found.sort((a: any, b: any) => Number(b.gameStartMs) - Number(a.gameStartMs))
   }
 
-  private async readWindow(
-    matchWindow: string,
-    view: 'summary' | 'full' | undefined,
-    since?: number
-  ) {
-    const recent = since ? `AND game_start_ms >= ${since}` : ''
-    // An `IN` set, never a join: ClickHouse builds the set first and then
-    // prunes granules with the primary key and the match_id bloom filter.
-    // Joining `participants` against the window instead streams the entire
-    // table through the join.
+  /** The games of a window of match ids (a subquery), with their participants, newest first. */
+  private async readWindow(matchWindow: string, view: 'summary' | 'full' | undefined) {
     const participantPlan = view === 'summary' ? summaryParticipantPlan : fullParticipantPlan
     const matchIdAt = participantPlan.at('match_id')
+    const reads = windowReads(matchWindow, participantPlan.select)
 
     const [matches, participantRows] = await Promise.all([
-      readRows<any>(
-        `WITH match_window AS (${matchWindow})
-         SELECT ${matchPlan.select}
-         FROM matches
-         WHERE match_id IN (SELECT match_id FROM match_window) ${recent}`,
-        matchPlan
-      ),
-      rawRows(
-        `WITH match_window AS (${matchWindow})
-         SELECT ${participantPlan.select}
-         FROM participants
-         WHERE match_id IN (SELECT match_id FROM match_window) ${recent}`
-      ),
+      readRows<any>(reads.matches, matchPlan),
+      rawRows(reads.participants),
     ])
 
     if (!matches.length) return []
 
-    const byMatchId = new Map<string, any>()
-    for (const match of matches) {
-      match.participants = []
-      byMatchId.set(asString(match.matchId), match)
+    const rowsOf = new Map<string, unknown[][]>()
+    for (const row of participantRows) {
+      const id = asString(row[matchIdAt])
+      const list = rowsOf.get(id) ?? []
+      list.push(row)
+      rowsOf.set(id, list)
+    }
+    // Games the set read came back short of are read again one by one (`windowReads`).
+    const short = shortGames(matches, (id) => rowsOf.get(id)?.length ?? 0)
+    if (short.length) {
+      const again = await rawRows(gamesOneByOneSql(short, participantPlan.select))
+      // Each game's lines come from its own read only (bots all share the PUUID `BOT`).
+      for (const id of short) rowsOf.set(id, [])
+      for (const row of again) rowsOf.get(asString(row[matchIdAt]))?.push(row)
+      logger.debug({ games: short.length }, 'short games read again one by one')
     }
 
-    for (const row of participantRows) {
-      const match = byMatchId.get(asString(row[matchIdAt]))
-      if (match) match.participants.push(participantPlan.read(row))
+    const byMatchId = new Map<string, any>()
+    for (const match of matches) {
+      match.participants = (rowsOf.get(asString(match.matchId)) ?? []).map(participantPlan.read)
+      byMatchId.set(asString(match.matchId), match)
     }
 
     // The reads come back unordered, so newest-first is imposed here.
@@ -638,12 +670,12 @@ export class MatchRepository {
    * app's onboarding needs no scoreboards, and reading them fetched every
    * other participant of every game by match id, ten rows for each one used.
    */
-  async getOwnRecent(puuid: string, count: number) {
+  async getOwnRecent(puuid: PlayerPuuids, count: number) {
     const rows = await rawRows(`
       WITH mine AS (
         SELECT match_id, champion_id, win, kills, deaths, assists
         FROM participants
-        PREWHERE puuid = '${escapeClickhouseString(puuid)}'
+        PREWHERE ${isPlayerSql(puuid)}
         WHERE ${VISIBLE_QUEUES_SQL}
         ORDER BY game_start_ms DESC, match_id DESC
         LIMIT ${integer(count, DEFAULT_MATCH_COUNT)}
@@ -834,6 +866,10 @@ export class MatchRepository {
    * a join here streams every participant row we have ever ingested.
    */
   async getRecentParticipants(
+    /**
+     * The site key's PUUID only: the players met are stored as profiles by their PUUID, and a
+     * game another key stored carries that key's PUUIDs, which the site key cannot use.
+     */
     puuid: string,
     limit: number = DEFAULT_MATCH_COUNT
   ): Promise<
@@ -845,12 +881,11 @@ export class MatchRepository {
       summonerLevel: number
     }>
   > {
-    const escapedPuuid = escapeClickhouseString(puuid)
     const rows = await rawRows(`
       WITH my_matches AS (
         SELECT match_id
         FROM participants
-        PREWHERE puuid = '${escapedPuuid}'
+        PREWHERE ${isPlayerSql(puuid)}
         ORDER BY game_start_ms DESC, match_id DESC
         LIMIT ${integer(limit, DEFAULT_MATCH_COUNT)}
       )

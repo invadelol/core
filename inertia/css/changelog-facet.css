@@ -22,6 +22,20 @@
   .vb .relf .h3 {
     margin: 0;
   }
+  /* A capture of the app, framed as a window: 12px, a hairline rim. */
+  .vb .rel-shot {
+    max-width: 760px;
+    margin-top: 14px;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--s1);
+    box-shadow: 0 0 0 1px var(--line-2);
+  }
+  .vb .rel-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
   .vb .relf p code,
   .vb .relg code {
     padding: 0 4px;

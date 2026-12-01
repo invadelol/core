@@ -3,8 +3,8 @@ import '../styles/base.css';
 import '../styles/primitives.css';
 import '../styles/profile.css';
 /**
- * The feed: one filter bar, one summary line of what it shows (record, KDA, form), then the
- * games grouped by day (or by champion). A row opens the host's `detail` slot right below it
+ * The feed: a title with one summary line of what it shows (record, KDA, form), one filter bar,
+ * then the games grouped by day (or by champion). A row opens the host's `detail` slot right below it
  * (`{ game }`: the host loads the game and renders `MatchDetail`). With `loadMore`, older games
  * load as the end comes into view (`MoreMatches`): stored pages freely, and the list ends quietly when
  * the source holds older games back.

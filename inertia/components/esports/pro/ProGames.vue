@@ -42,10 +42,10 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 const kda = (g: { kills: number; deaths: number; assists: number }) =>
   ((g.kills + g.assists) / Math.max(1, g.deaths)).toFixed(2)
 const gamePath = (g: ProGame) => {
-  const at = g.account.lastIndexOf('#')
-  return at > 0
-    ? `${profilePath(g.account.slice(0, at), g.account.slice(at + 1))}/match/${g.matchId}`
-    : null
+  // The account's Riot ID now: an older game's own one may be nobody's after a rename.
+  const id = g.current || g.account
+  const at = id.lastIndexOf('#')
+  return at > 0 ? `${profilePath(id.slice(0, at), id.slice(at + 1))}/match/${g.matchId}` : null
 }
 
 /** The other pros of a game, those with a photo first, as many as `faces`. */

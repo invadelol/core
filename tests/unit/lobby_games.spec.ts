@@ -79,6 +79,7 @@ test.group('Lobby games', () => {
   }) => {
     let now = 1_000_000
     const service = new LobbyGamesService(() => now)
+    service.aliases = async () => new Map()
     const reads: string[][] = []
     service.storedPlayers = async () =>
       pickPlayers(
@@ -89,7 +90,7 @@ test.group('Lobby games', () => {
         'EUW1'
       )
     service.storedGames = async (puuids) => {
-      reads.push([...puuids])
+      reads.push([...puuids].sort())
       return new Map([['p1', [game('EUW1_3', 3), game('EUW1_2', 2), game('EUW1_1', 1)]]])
     }
     const asked = [
@@ -113,5 +114,45 @@ test.group('Lobby games', () => {
     now += 6 * 60 * 1000
     await service.games(asked, 'EUW1', 40)
     assert.lengthOf(reads, 2)
+  })
+
+  test("reads a player's games under every Riot key's PUUID, newest first", async ({ assert }) => {
+    const service = new LobbyGamesService(() => 1_000_000)
+    service.storedPlayers = async () =>
+      pickPlayers([stored('site', 'EUW1', 'Northwind', 'EUW', null)], 'EUW1')
+    service.aliases = async (ids) =>
+      new Map(
+        ids.map((id) => [
+          `${id.platform}:${id.gameName}#${id.tagLine}`.toLowerCase(),
+          id.gameName === 'Northwind' ? ['crawler'] : id.gameName === 'Cinder' ? ['other'] : [],
+        ])
+      )
+    const reads: string[][] = []
+    service.storedGames = async (puuids) => {
+      reads.push([...puuids])
+      return new Map([
+        ['site', [game('EUW1_2', 2)]],
+        ['crawler', [game('EUW1_3', 3), game('EUW1_1', 1)]],
+        ['other', [game('EUW1_9', 9)]],
+      ])
+    }
+    const found = await service.games(
+      [
+        { gameName: 'Northwind', tagLine: 'EUW' },
+        { gameName: 'Cinder', tagLine: '0001' },
+        { gameName: 'Nobody', tagLine: 'X' },
+      ],
+      'EUW1',
+      10
+    )
+    assert.deepEqual(
+      found.map((p) => [p.gameName, p.known, p.games.map((g) => g.matchId)]),
+      [
+        ['Northwind', true, ['EUW1_3', 'EUW1_2', 'EUW1_1']],
+        ['Cinder', true, ['EUW1_9']],
+        ['Nobody', false, []],
+      ]
+    )
+    assert.deepEqual(reads, [['site', 'crawler', 'other']])
   })
 })

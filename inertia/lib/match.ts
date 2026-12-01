@@ -412,3 +412,45 @@ export function detailOf(match: Match) {
     badges: Object.fromEntries(match.participants.map((p) => [p.puuid, earnedBadges(match, p)])),
   })
 }
+
+/**
+ * The player's PUUID in a drawn game. A profile's list shows every game under the profile's own
+ * PUUID, while a game another Riot key stored first comes back from `/api/matches` under that
+ * key's PUUIDs: the player is then their line of the list's game, by champion and side (one
+ * champion per side in every queue).
+ */
+export function ownPuuid(
+  detail: { players: { puuid: string; championId: number; teamId: number }[] } | null | undefined,
+  listed: Pick<Match, 'participants'>,
+  puuid: string
+): string {
+  if (!detail || detail.players.some((p) => p.puuid === puuid)) return puuid
+  const line = listed.participants.find((p) => p.puuid === puuid)
+  if (!line) return puuid
+  const same = detail.players.filter(
+    (p) => p.championId === line.championId && p.teamId === line.teamId
+  )
+  return same.length === 1 ? same[0].puuid : puuid
+}
+
+/** The known pros and the Solo/Duo ranks of a game's players, by PUUID (`/api/matches/:id/players`). */
+export type MatchPlayers = Required<Pick<Match, 'pros' | 'ranks'>>
+
+/**
+ * Asks for a game's pros and ranks, apart from the game itself so it never waits for them: the
+ * page asks both at once and draws the game as soon as it is there. Null when they could not be
+ * read (the game then shows without them).
+ */
+export async function fetchPlayers(matchId: string): Promise<MatchPlayers | null> {
+  try {
+    const res = await fetch(`/api/matches/${encodeURIComponent(matchId)}/players`)
+    if (!res.ok) return null
+    const body = (await res.json()) as Partial<MatchPlayers>
+    return body && typeof body === 'object' ? { pros: body.pros ?? {}, ranks: body.ranks ?? {} } : null
+  } catch {
+    return null
+  }
+}
+
+/** Whether a game already carries its players' pros and ranks (the match answer had them kept). */
+export const hasPlayers = (match: Pick<Match, 'pros' | 'ranks'>) => !!match.pros && !!match.ranks

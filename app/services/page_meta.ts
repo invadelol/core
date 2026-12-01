@@ -9,6 +9,16 @@ import { RENDERER } from '#services/og/version'
 
 export const ORIGIN = 'https://invade.lol'
 
+/**
+ * The `@id`s of the site's own entities in structured data: the home page describes the
+ * organization and the website, /app the desktop app, and the other pages point at them.
+ */
+export const ENTITY = {
+  organization: `${ORIGIN}/#organization`,
+  website: `${ORIGIN}/#website`,
+  app: `${ORIGIN}/app#app`,
+} as const
+
 export interface Social {
   title: string
   description: string

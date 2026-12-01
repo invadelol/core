@@ -113,8 +113,9 @@ class EsportsLandingService {
   /**
    * The last international event's final (a tier 0 league's final of the last month), its
    * champion and the champion's five starters on the day of the final (members then, whatever
-   * moved since). Null while an event runs, before its final is stored, and once it has left the
-   * match table.
+   * moved since). Two players of one role both on the roster that day: the one who was there
+   * longer started (a signing made during the season joins as the sixth player). Null while an
+   * event runs, before its final is stored, and once it has left the match table.
    */
   lastEvent() {
     return this.#answers.get('event', async () => {
@@ -141,7 +142,7 @@ class EsportsLandingService {
            WHERE m.team_id = ? AND m.title = 'player'
              AND (m.joined_at IS NULL OR m.joined_at <= ?)
              AND (m.left_at IS NULL OR m.left_at >= ?::timestamptz - interval '1 day')
-           ORDER BY m.joined_at DESC NULLS LAST`,
+           ORDER BY m.joined_at ASC NULLS LAST`,
           [won.id, last.begin_at, last.begin_at]
         )
         const seen = new Set<string>()

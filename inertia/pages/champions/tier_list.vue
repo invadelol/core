@@ -18,7 +18,7 @@ import Fig from '../../components/champions/Fig.vue'
 import WinPickPlot, { type PlotChampion } from '../../components/champions/WinPickPlot.vue'
 import TrendSpark from '../../components/champions/TrendSpark.vue'
 import { TIERS, champIconUrl, roleOf } from '../../lib/champions.js'
-import { patchName } from '../../lib/patches.js'
+import { patchName, patchText } from '../../lib/patches.js'
 import { barWidth, movers, p1, thousands } from '../../lib/tier_lists.js'
 
 type Position = 'TOP' | 'JUNGLE' | 'MIDDLE' | 'BOTTOM' | 'UTILITY'
@@ -38,7 +38,8 @@ interface Row {
 }
 
 const props = defineProps<{
-  champions: { id: number; name: string; slug: string }[]
+  /** `main`: the champion's most played role, where its page's address has no role. */
+  champions: { id: number; name: string; slug: string; main: Position | null }[]
   rows: Row[]
   previousPatch: string | null
   ranked: Record<Position, number> | null
@@ -57,7 +58,8 @@ const role = computed(() => (props.position ? roleOf(props.position) : null))
 const roleWord = (p: Position) => roleOf(p).label
 const href = (r: Row) => {
   const c = names.value.get(r.champion)
-  return c ? `/champions/${c.slug}?role=${roleOf(r.position).slug}` : '#'
+  if (!c) return '#'
+  return c.main && c.main === r.position ? `/champions/${c.slug}` : `/champions/${c.slug}?role=${roleOf(r.position).slug}`
 }
 
 const title = computed(() => (role.value ? `${role.value.label} tier list` : 'Tier list'))
@@ -172,7 +174,7 @@ const since = (r: Row) => {
 </script>
 
 <template>
-  <Head :title="`LoL ${title.toLowerCase()}`" />
+  <Head :title="`LoL ${title.toLowerCase()}${filter ? `, ${patchText(filter.patch)}` : ''}`" />
   <SiteLayout>
     <div class="wrap">
       <Masthead

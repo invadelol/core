@@ -67,6 +67,35 @@
   .vb .ap-rows .h5 {
     text-align: right;
   }
+  /* The questions: two columns of answers between hairlines, no sheet. */
+  .vb .ap-faq {
+    padding: 64px 0 24px;
+    border-top: 1px solid var(--line);
+  }
+  .vb .ap-qs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 56px;
+    margin-top: 16px;
+  }
+  .vb .ap-q {
+    padding: 20px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .vb .ap-q h3 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.3;
+    font-weight: 650;
+    letter-spacing: -0.005em;
+    color: var(--t1);
+  }
+  .vb .ap-q p {
+    margin: 8px 0 0;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--t2);
+  }
 
   @media (max-width: 1023px) {
     .vb .ap-shot {
@@ -82,6 +111,12 @@
     }
     .vb .feat3.rev > .fr {
       order: 2;
+    }
+    .vb .ap-faq {
+      padding: 48px 0 16px;
+    }
+    .vb .ap-qs {
+      grid-template-columns: minmax(0, 1fr);
     }
     .vb .feat3 .fr {
       height: auto;

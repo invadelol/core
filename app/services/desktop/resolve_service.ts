@@ -9,6 +9,7 @@ import matchRepository from '#services/analytics/match_repository'
 import { profileUrl } from '#services/desktop/device_service'
 import { translateRiotError, riotErrorStatus } from '#utils/riot_errors'
 import { DesktopException } from '#exceptions/desktop_exception'
+import playerIdentity from '#services/player_identity'
 
 /** league-v4 is asked again only when the stored rank is older than this. */
 const RANK_FRESHNESS = { minutes: 10 }
@@ -183,7 +184,8 @@ class ResolveService {
   /** The player's latest games, from ClickHouse only. */
   async recent(puuid: string) {
     try {
-      return await matchRepository.getOwnRecent(puuid, RECENT_GAMES)
+      // Under every Riot key's PUUID of the player: a crawler may have stored their games first.
+      return await matchRepository.getOwnRecent(await playerIdentity.puuidsOf(puuid), RECENT_GAMES)
     } catch (error) {
       logger.warn({ err: error, puuid }, 'recent games unavailable for desktop resolve')
       return []

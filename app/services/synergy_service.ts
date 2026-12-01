@@ -1,5 +1,6 @@
 import matchRepository from '#services/analytics/match_repository'
 import matchSourceService from '#services/match_source_service'
+import playerIdentity from '#services/player_identity'
 import { synergyReport, type SynergyReport } from '../../inertia/lib/synergy.js'
 import type { Match } from '../../inertia/lib/types.js'
 
@@ -16,7 +17,7 @@ export const SYNERGY_WINDOW = 300
  */
 class SynergyService {
   async report(puuid: string): Promise<SynergyReport> {
-    const matches = (await matchRepository.getByPuuid(puuid, {
+    const matches = (await matchRepository.getByPuuid(await playerIdentity.puuidsOf(puuid), {
       view: 'summary',
       count: SYNERGY_WINDOW,
     })) as Match[]
@@ -25,7 +26,11 @@ class SynergyService {
 
   /** The games two players played on the same side, newest first, with where each came from. */
   async together(puuid: string, matePuuid: string, page: { count: number; offset: number }) {
-    const matches = await matchRepository.getTogether(puuid, matePuuid, page)
+    const [who, mate] = await Promise.all([
+      playerIdentity.puuidsOf(puuid),
+      playerIdentity.puuidsOfAny(matePuuid),
+    ])
+    const matches = await matchRepository.getTogether(who, mate, page)
     return matchSourceService.decorate(matches, puuid)
   }
 }

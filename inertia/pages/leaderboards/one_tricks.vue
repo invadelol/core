@@ -200,7 +200,7 @@ const updated = computed(() => since(props.updatedAt))
 </script>
 
 <template>
-  <Head :title="`One-tricks, ${region.label}`" />
+  <Head :title="`LoL one-tricks on ${region.label}: the best one-trick of every champion`" />
   <SiteLayout>
     <div class="wrap">
       <section class="mast">
@@ -210,7 +210,7 @@ const updated = computed(() => since(props.updatedAt))
         </nav>
         <div class="lb-mt">
           <div class="col" style="gap: 8px">
-            <h1 class="h1">One-tricks</h1>
+            <h1 class="h1">LoL one-tricks</h1>
             <span class="meta"
               >{{ region.label }}, Master and above<template v-if="updated"
                 >, updated {{ updated }}</template

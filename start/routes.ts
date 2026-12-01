@@ -20,6 +20,8 @@ const AutoSwagger = ((AutoSwaggerModule as unknown as { default?: unknown }).def
 import swagger from '#config/swagger'
 import { middleware } from '#start/middleware'
 import { ANALYTICS_PANELS, analyticsUrls } from '#constants/analytics'
+import { notFoundPage } from '#services/page_meta'
+import { isRiotIdAddress } from '#services/riot_id'
 import type { HttpContext } from '@adonisjs/core/http'
 import { BETA_URL, BUGS_URL, DISCORD_URL, X_URL } from '../inertia/lib/links.js'
 import { FORMATS, cardImagePath, parseCard } from '../inertia/lib/share_card.js'
@@ -153,6 +155,9 @@ router
       .get('/matches/:id', [MatchesController, 'show'])
       .use([middleware.riotQuota({ kind: 'timeline' }), middleware.httpCache()])
 
+    /** The known pros and the Solo/Duo ranks of a stored game's players (stored data only). */
+    router.get('/matches/:id/players', [MatchesController, 'players'])
+
     /** Rune pages from our own ranked games, for any champion in any role. */
     router.get('/runes/:champion/:role', [RuneStatsController, 'show'])
 
@@ -178,12 +183,13 @@ router
 
     router.get('/health', [HealthChecksController, 'handle'])
 
-    /** The desktop app's onboarding, match uploads, player snapshots and crash reports (docs/desktop-sync.md). */
+    /** The desktop app's onboarding, daily ping, match uploads, player snapshots and crash reports (docs/desktop-sync.md). */
     router
       .group(() => {
         router.get('/config', [DesktopController, 'config'])
         router.post('/devices', [DesktopController, 'register'])
         router.delete('/devices/me', [DesktopController, 'revoke']).use(middleware.desktopAuth())
+        router.post('/devices/me/seen', [DesktopController, 'seen']).use(middleware.desktopAuth())
         router.post('/link', [DesktopController, 'link']).use(middleware.desktopAuth())
         router.delete('/link/:puuid', [DesktopController, 'unlink']).use(middleware.desktopAuth())
         router
@@ -502,6 +508,26 @@ router.get('/presence/:file', [() => import('#controllers/presence_cards_control
 
 router.get('/sitemap.xml', [() => import('#controllers/sitemaps_controller'), 'index'])
 
+/** What the site is and where its pages live, for language models (llmstxt.org). */
+router.get('/llms.txt', async ({ response }) => {
+  const { llmsFacts, llmsTxt } = await import('#services/llms_txt')
+  response.header('Content-Type', 'text/plain; charset=utf-8')
+  response.header('Cache-Control', 'public, max-age=3600')
+  return response.send(llmsTxt(await llmsFacts()))
+})
+
+/** The IndexNow key file (`/<key>.txt`, app/services/indexnow.ts), before the summoner catch-all. */
+router
+  .get('/:keyFile', async ({ inertia, params, response }) => {
+    const { indexNowKey } = await import('#services/indexnow')
+    const key = indexNowKey()
+    if (!key || params.keyFile !== `${key}.txt`) return notFoundPage({ inertia, response })
+    response.header('Content-Type', 'text/plain; charset=utf-8')
+    response.header('Cache-Control', 'public, max-age=3600')
+    return response.send(key)
+  })
+  .where('keyFile', /^[A-Za-z0-9-]{8,128}\.txt$/)
+
 router.get('/', [HomeController, 'show']).use(middleware.httpCache({ page: true }))
 
 /** What the header's menus show beside their links: the tier list's picks and the top pros. */
@@ -516,10 +542,14 @@ router.get('/:summoner/match/:matchId', async ({ inertia, params }) => {
   // card and its canonical address, for a stored game the player was in. Otherwise the page
   // keeps no social tags, as before.
   const share = await matchShareService.find(params.matchId, params.summoner).catch(() => null)
+  // The address names the player by their Riot ID now; an older game shows them under the one
+  // they had then. Their PUUIDs on the game's server let the page find them anyway.
+  const { ownPuuids } = await import('#services/player_identity')
   return inertia.render('match', {
     summoner: params.summoner,
     matchId: params.matchId,
     social: share?.social ?? null,
+    own: await ownPuuids(params.summoner, params.matchId).catch(() => []),
   })
 })
 
@@ -530,9 +560,10 @@ router.get('/:summoner/:section?', async ({ inertia, params, request, response, 
   if (
     !['overview', 'matches', 'lens', 'live', 'champions', 'mastery', 'friends', 'compare'].includes(
       section
-    )
+    ) ||
+    !isRiotIdAddress(params.summoner)
   )
-    return response.notFound()
+    return notFoundPage({ inertia, response })
   const { default: summonerService } = await import('#services/summoner_service')
   // A stored profile can render in the HTML and removes the client lookup waterfall.
   // Unknown profiles still resolve through the API, where Riot errors are translated.

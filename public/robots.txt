@@ -1,3 +1,30 @@
+# invade.lol: League of Legends statistics and the Invade desktop app.
+# Search engines and AI answer engines are welcome on every page below.
+# A summary for language models: https://invade.lol/llms.txt
+
+User-agent: Googlebot
+User-agent: bingbot
+User-agent: Applebot
+User-agent: DuckDuckBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: DuckAssistBot
+User-agent: MistralAI-User
+Allow: /
+Disallow: /api/
+Disallow: /search
+Disallow: /download/
+Disallow: /swagger
+Disallow: /docs
+
 User-agent: *
 Allow: /
 Disallow: /api/

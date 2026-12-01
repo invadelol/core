@@ -195,15 +195,19 @@ test('a match list is read in one concurrent step, not a chain of round trips', 
   try {
     await matchRepository.getByPuuid('player', { count: 15, view: 'summary' })
 
-    // Metadata and participants only: the window of match ids is inlined into
+    // Metadata and participants first: the window of match ids is inlined into
     // both, so no read waits on another read's result before it can start.
-    assert.lengthOf(fake.queries, 2)
-    for (const sql of fake.queries) {
+    const [first, second, ...again] = fake.queries
+    for (const sql of [first, second]) {
       assert.include(sql, 'WITH match_window AS')
       assert.include(sql, 'match_id IN (SELECT match_id FROM match_window)')
       // A join here would stream the whole participants table.
       assert.notInclude(sql.toUpperCase(), ' JOIN ')
     }
+    // The fake's Summoner's Rift game has one player: it is read again on its own, once.
+    assert.lengthOf(again, 1)
+    assert.include(again[0], "WHERE match_id = 'EUW1_1'")
+    assert.notInclude(again[0].toUpperCase(), ' JOIN ')
   } finally {
     clickhouse.query = original
   }

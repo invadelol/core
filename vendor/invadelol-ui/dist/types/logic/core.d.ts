@@ -1,4 +1,4 @@
-import type { Mastery, MatchDetail, MatchSummary, Objective, Ping, PlayedWith, Position, ProfileView, Rank, ScoreCategory } from './types.js';
+import type { Mastery, MatchDetail, MatchSummary, Objective, Ping, PlayedWith, Position, ProfileView, ProRef, Rank, ScoreCategory, SoloRank } from './types.js';
 /** Pings per kind (`allInPings`…), on Riot's games. */
 export type CorePings = Partial<Record<`${Ping}Pings`, number>>;
 export interface CoreParticipant extends CorePings {
@@ -121,6 +121,10 @@ export interface CoreMatch {
     completeness?: {
         pings: boolean;
     } | null;
+    /** The known pros among the players, by PUUID (absent on lists and older answers). */
+    pros?: Record<string, ProRef> | null;
+    /** The players' Solo/Duo ranks invade.lol has stored, by PUUID (absent on lists and older answers). */
+    ranks?: Record<string, SoloRank> | null;
 }
 export interface CoreRank {
     queueType: string;

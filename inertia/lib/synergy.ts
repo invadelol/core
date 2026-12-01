@@ -276,6 +276,62 @@ interface PartnerDraft {
   series: DuoPoint[]
 }
 
+/**
+ * Who each mate is, across Riot keys: a game is stored under the PUUIDs of the key that reached
+ * it first, so one mate can come under several PUUIDs. PUUIDs that played under the same Riot
+ * ID are one mate, except PUUIDs seen in the same game, who are two people (a Riot ID given up
+ * and taken by someone else). Returns each PUUID's group (one of its PUUIDs).
+ */
+export function mateGroups(matches: Pick<Match, 'participants'>[]): (puuid: string) => string {
+  const parent = new Map<string, string>()
+  const members = new Map<string, Set<string>>()
+  const met = new Map<string, Set<string>>()
+  const find = (p: string): string => {
+    let root = p
+    while (parent.has(root) && parent.get(root) !== root) root = parent.get(root)!
+    return root
+  }
+  const ensure = (p: string) => {
+    if (!parent.has(p)) {
+      parent.set(p, p)
+      members.set(p, new Set([p]))
+    }
+  }
+  const strangers = (a: string, b: string) => {
+    for (const x of members.get(a)!)
+      for (const y of members.get(b)!) if (met.get(x)?.has(y)) return true
+    return false
+  }
+  const people = (match: Pick<Match, 'participants'>) =>
+    match.participants.filter((p) => p.puuid && p.puuid !== 'BOT')
+  for (const match of matches) {
+    const list = people(match)
+    for (const a of list) {
+      ensure(a.puuid)
+      const set = met.get(a.puuid) ?? new Set<string>()
+      for (const b of list) if (b.puuid !== a.puuid) set.add(b.puuid)
+      met.set(a.puuid, set)
+    }
+  }
+  const byName = new Map<string, string>()
+  for (const match of matches) {
+    for (const p of people(match)) {
+      if (!p.gameName) continue
+      const key = `${p.gameName}#${p.tagLine ?? ''}`.toLowerCase()
+      const other = byName.get(key)
+      if (!other) {
+        byName.set(key, p.puuid)
+        continue
+      }
+      const [a, b] = [find(p.puuid), find(other)]
+      if (a === b || strangers(a, b)) continue
+      parent.set(b, a)
+      for (const x of members.get(b)!) members.get(a)!.add(x)
+    }
+  }
+  return (puuid: string) => (parent.has(puuid) ? find(puuid) : puuid)
+}
+
 function readGames(matches: Match[], puuid: string) {
   const games: GameRead[] = []
   for (const match of matches) {
@@ -308,6 +364,7 @@ function readGames(matches: Match[], puuid: string) {
  */
 export function synergyReport(matches: Match[], puuid: string): SynergyReport {
   const games = readGames(matches, puuid)
+  const groupOf = mateGroups(matches)
   const overall = emptyForm()
   let wins = 0
   const drafts = new Map<string, PartnerDraft>()
@@ -316,7 +373,8 @@ export function synergyReport(matches: Match[], puuid: string): SynergyReport {
     addForm(overall, game)
     if (game.win) wins++
     for (const mate of game.mates) {
-      let draft = drafts.get(mate.puuid)
+      const group = groupOf(mate.puuid)
+      let draft = drafts.get(group)
       if (!draft) {
         draft = {
           identity: { puuid: mate.puuid, gameName: '', tagLine: '', profileIconId: 0 },
@@ -334,9 +392,10 @@ export function synergyReport(matches: Match[], puuid: string): SynergyReport {
           theirScore: 0,
           series: [],
         }
-        drafts.set(mate.puuid, draft)
+        drafts.set(group, draft)
       }
-      // Oldest first, so the latest Riot ID and icon are the ones kept.
+      // Oldest first, so the latest PUUID, Riot ID and icon are the ones kept.
+      draft.identity.puuid = mate.puuid
       if (mate.gameName) {
         draft.identity.gameName = mate.gameName
         draft.identity.tagLine = mate.tagLine
@@ -426,24 +485,24 @@ export function synergyReport(matches: Match[], puuid: string): SynergyReport {
 
   /* Games with a friend against games without one, and the groups that queued together. */
   const friendIds = new Set(
-    [...drafts.values()].filter((d) => d.games >= friendMin).map((d) => d.identity.puuid)
+    [...drafts.entries()].filter(([, d]) => d.games >= friendMin).map(([group]) => group)
   )
   const withFriends = emptyForm()
   let friendWins = 0
   const groups = new Map<string, Omit<Group, 'synergy' | 'confidence'>>()
   for (const game of games) {
-    const friends = game.mates.filter((mate) => friendIds.has(mate.puuid))
+    const friends = game.mates.filter((mate) => friendIds.has(groupOf(mate.puuid)))
     if (!friends.length) continue
     addForm(withFriends, game)
     if (game.win) friendWins++
     if (friends.length < 2) continue
     const key = friends
-      .map((mate) => mate.puuid)
+      .map((mate) => groupOf(mate.puuid))
       .sort()
       .join('|')
     const group = groups.get(key) ?? {
       members: friends
-        .map((mate) => drafts.get(mate.puuid)!)
+        .map((mate) => drafts.get(groupOf(mate.puuid))!)
         .sort((a, b) => b.games - a.games)
         .map((draft) => draft.identity),
       games: 0,
@@ -553,6 +612,7 @@ export function teammatesFrom(matches: Match[], puuid: string, minimum = 2): Mat
   }
 
   const drafts = new Map<string, Draft>()
+  const groupOf = mateGroups(matches)
   let ownGames = 0
   let ownWins = 0
 
@@ -564,7 +624,8 @@ export function teammatesFrom(matches: Match[], puuid: string, minimum = 2): Mat
 
     for (const other of match.participants) {
       if (other.puuid === puuid || other.teamId !== me.teamId) continue
-      const draft = drafts.get(other.puuid) ?? {
+      const group = groupOf(other.puuid)
+      const draft = drafts.get(group) ?? {
         p: other,
         games: 0,
         wins: 0,
@@ -576,7 +637,7 @@ export function teammatesFrom(matches: Match[], puuid: string, minimum = 2): Mat
       if (other.win) draft.wins++
       if (other.position) count(draft.roles, other.position)
       if (me.position) count(draft.myRoles, me.position)
-      drafts.set(other.puuid, draft)
+      drafts.set(group, draft)
     }
   }
 
