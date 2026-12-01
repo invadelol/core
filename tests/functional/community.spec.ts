@@ -16,6 +16,7 @@ import communityGames from '#services/community/games'
 import recommend from '#services/community/recommend'
 import discover from '#services/community/discover'
 import generator from '#services/community/generator'
+import championStatsService from '#services/champion_stats_service'
 import { COMMUNITY_RATES } from '#controllers/desktop_community_controller'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
 import { desktopClient } from '#tests/fixtures/desktop_http'
@@ -791,6 +792,50 @@ test.group('Community', (group) => {
       ranks.items.map((i) => i.kind),
       ['rank']
     )
+  })
+
+  test('patch moves come from the tier list, once per patch, in Recommended', async ({
+    client: http,
+    assert,
+  }) => {
+    const viewer = await member(http, 'Cinder')
+    const stats = {
+      filter: championStatsService.filter,
+      tierList: championStatsService.tierList,
+      previous: championStatsService.previous,
+    }
+    championStatsService.filter = (async () => ({ patch: '16.23', patches: ['16.23'] })) as never
+    championStatsService.tierList = (async () => ({
+      patch: '16.23',
+      previousPatch: '16.22',
+      roles: [
+        { champion: 103, position: 'MIDDLE', rank: 3, previousRank: 37, games: 34_687, win: 0.524 },
+        { champion: 64, position: 'JUNGLE', rank: 20, previousRank: 9, games: 20_000, win: 0.49 },
+      ],
+    })) as never
+    championStatsService.previous = (async () => ({
+      roles: [{ champion: 103, position: 'MIDDLE', win: 0.5 }],
+    })) as never
+    try {
+      assert.equal(await generator.patchMoves(), 1)
+      assert.equal(await generator.patchMoves(), 0)
+    } finally {
+      Object.assign(championStatsService, stats)
+      recommend.reset()
+    }
+    const page = await viewer.app.get(`${API}/feed?tab=recommended`)
+    const patch = page.body().items.find((i: { kind: string }) => i.kind === 'patch')
+    assert.include(patch.move, {
+      champion: 103,
+      role: 'MID',
+      from: 37,
+      to: 3,
+      winRate: 0.524,
+      previous: 0.5,
+    })
+    assert.deepEqual(patch.reason, { why: 'patch', role: 'MID' })
+    assert.equal(patch.author.id, 'invade')
+    await db.from('invade_feed_item').where('dedupe', 'patch:16.23:103:MIDDLE').delete()
   })
 
   test('the write limits answer 429 with Retry-After', async ({ client: http, assert }) => {

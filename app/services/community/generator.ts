@@ -1,6 +1,7 @@
 import db from '@adonisjs/lucid/services/db'
 import logger from '@adonisjs/core/services/logger'
 import proService from '#services/pro_service'
+import championStatsService, { DEFAULT_BRACKET } from '#services/champion_stats_service'
 import communityGames from '#services/community/games'
 import privacyService from '#services/community/privacy'
 import type { FeedGame, FeedRank } from '#services/community/types'
@@ -13,7 +14,9 @@ import type { FeedGame, FeedRank } from '#services/community/types'
  * - a **promotion**: a new tier or division, from an LP change the app sent and core accepted
  *   (never a demotion), marked when it is the highest rank seen for that account;
  * - a **pro's game**: the newest solo queue game of a followed pro, from their public page's
- *   stored games, at most one per pro every six hours.
+ *   stored games, at most one per pro every six hours;
+ * - a **patch move**: a champion that climbed five places or more in its role since the patch
+ *   before (Emerald+, the tier list's own numbers, cached there), five per patch at most.
  *
  * Each is idempotent (a game is added once, an item has a `dedupe` key), so the upload hook and
  * the catch-up job may both run on the same game. Privacy is applied when the feed is read (a
@@ -262,14 +265,98 @@ class Generator {
     }
     return made
   }
+
+  /**
+   * The champions that moved up in their role this patch (Emerald+), from the tier list core
+   * already computes and caches: one item each, made once per patch.
+   */
+  async patchMoves(limit = 5) {
+    try {
+      const filter = await championStatsService.filter({ rank: DEFAULT_BRACKET })
+      if (!filter) return 0
+      const [report, before] = await Promise.all([
+        championStatsService.tierList(filter),
+        championStatsService.previous(filter),
+      ])
+      if (!report.previousPatch || !before) return 0
+      const previousWin = new Map(before.roles.map((r) => [`${r.champion}:${r.position}`, r.win]))
+      let made = 0
+      for (const r of patchMovers(report.roles, limit)) {
+        const previous = previousWin.get(`${r.champion}:${r.position}`) ?? r.win
+        const inserted = await db.rawQuery(
+          `INSERT INTO invade_feed_item (kind, facet, audience, champion_id, data, dedupe)
+           VALUES ('patch', 'post', 'everyone', :champion, :data, :key)
+           ON CONFLICT (dedupe) DO NOTHING RETURNING id`,
+          {
+            champion: r.champion,
+            key: `patch:${report.patch}:${r.champion}:${r.position}`,
+            data: JSON.stringify({
+              move: {
+                champion: r.champion,
+                role: ROLE[r.position] ?? r.position,
+                patch: report.patch,
+                before: report.previousPatch,
+                from: r.previousRank,
+                to: r.rank,
+                winRate: r.win,
+                previous,
+                games: r.games,
+                // The patch before, then this one (a day by day line is not kept).
+                series: [Math.round(previous * 1000) / 10, Math.round(r.win * 1000) / 10],
+                ability: null,
+                key: null,
+                ranks: 'Emerald+',
+              },
+            }),
+          }
+        )
+        made += inserted.rows.length
+      }
+      return made
+    } catch (error) {
+      logger.warn({ err: error }, 'patch moves not made')
+      return 0
+    }
+  }
+}
+
+/** The app's names of the roles. */
+const ROLE: Record<string, string> = {
+  TOP: 'TOP',
+  JUNGLE: 'JUNGLE',
+  MIDDLE: 'MID',
+  BOTTOM: 'ADC',
+  UTILITY: 'SUPPORT',
+}
+
+/** The champions that climbed most in their role since the patch before (pure: tested alone). */
+export function patchMovers<
+  T extends {
+    champion: number
+    position: string
+    rank: number | null
+    previousRank: number | null
+    games: number
+  },
+>(roles: T[], limit = 5, minimum = { places: 5, games: 1000 }) {
+  return roles
+    .filter(
+      (r) =>
+        r.rank !== null &&
+        r.previousRank !== null &&
+        r.previousRank - r.rank >= minimum.places &&
+        r.games >= minimum.games
+    )
+    .sort((a, b) => b.previousRank! - b.rank! - (a.previousRank! - a.rank!) || b.games - a.games)
+    .slice(0, limit)
 }
 
 /** Runs the catch-up and the pros' items a minute after start, then every ten minutes. */
 export function startFeedJobs() {
   const run = () =>
-    Promise.all([generator.catchUp(), generator.pros()])
-      .then(([games, pros]) => {
-        if (games || pros) logger.info({ games, pros }, 'feed items made')
+    Promise.all([generator.catchUp(), generator.pros(), generator.patchMoves()])
+      .then(([games, pros, patch]) => {
+        if (games || pros || patch) logger.info({ games, pros, patch }, 'feed items made')
       })
       .catch((error) => logger.warn({ err: error }, 'feed jobs failed'))
   setTimeout(run, 60_000).unref()

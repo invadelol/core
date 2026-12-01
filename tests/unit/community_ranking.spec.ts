@@ -10,7 +10,7 @@ import {
   type Candidate,
   type Viewer,
 } from '#services/community/ranking'
-import { isPromotion, rankValue, sittingWith } from '#services/community/generator'
+import { isPromotion, patchMovers, rankValue, sittingWith } from '#services/community/generator'
 import { decodeCursor, encodeCursor, isoMicros, momentOf } from '#services/community/items'
 import { mondayOf, prefixQuery } from '#services/community/discover'
 
@@ -151,6 +151,34 @@ test.group('Community helpers', () => {
     assert.equal(two.from, 1000)
     assert.equal(two.to, 3_000_000 + 1_800_000)
     assert.isNull(sittingWith(two, game('A', 50, true, 1000)))
+  })
+
+  test('patch moves: the biggest climbs with enough games, never a fall', ({ assert }) => {
+    const seat = (
+      champion: number,
+      previousRank: number | null,
+      place: number | null,
+      games = 5000
+    ) => ({
+      champion,
+      position: 'MIDDLE',
+      previousRank,
+      rank: place,
+      games,
+    })
+    const movers = patchMovers([
+      seat(1, 37, 3),
+      seat(2, 10, 30),
+      seat(3, 20, 14),
+      seat(4, 40, 2, 300),
+      seat(5, null, 1),
+      seat(6, 12, 8),
+    ])
+    assert.deepEqual(
+      movers.map((m) => m.champion),
+      [1, 3]
+    )
+    assert.lengthOf(patchMovers([seat(1, 37, 3), seat(3, 20, 14)], 1), 1)
   })
 
   test('cursors keep the microseconds Postgres sorts by', ({ assert }) => {

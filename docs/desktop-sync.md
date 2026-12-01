@@ -1296,7 +1296,8 @@ each), "reason"?, … }` and, by `kind`:
 | `sitting` | `with`, `games` (best first, 10 at most), `from`, `to`, `won`, `lp`, `best` { `score`, `champion` } |
 | `rank` | `rank`, `from`, `peak`, `game` |
 | `pro` | `game` { `matchId`, `champion`, `kills`, `deaths`, `assists`, `win`, `duration`, `queueId`, `opponent`, `rank`, `recent` } |
-| `patch`, `line` | `move`; `line`, `count`, `champions` (shapes ready, not made in this version) |
+| `patch` | `move` { `champion`, `role`, `patch`, `before`, `from`, `to`, `winRate`, `previous`, `games`, `series` (the patch before, then this one), `ability`, `key`, `ranks` }; its author is Invade (`id: "invade"`) |
+| `line`, `thread` | shapes the app reads; not made in this version |
 
 `POST /items` `{ "text"?: 1 to 500, "audience"?, "mentions"?: [<account id>] (10 at most, people
 the poster follows or is followed by; others are dropped), "clipId"?: <one of theirs online,
@@ -1308,7 +1309,10 @@ A clip already in the feed gets the words instead of a second item. `DELETE /ite
 someone's League account (less than 45 minutes between two games; ranked games, normals and ARAM
 too when `casual`); a **promotion** from an accepted LP change that moves up a division or tier
 (never a demotion), `peak` when it is the highest seen; a followed **pro**'s newest solo queue
-game (their page's stored games), once per six hours. A catch-up job runs every ten minutes.
+game (their page's stored games), once per six hours; a **patch move**, a champion that climbed
+five places or more in its role since the patch before (Emerald+, the tier list's own cached
+numbers, 1,000 games at least), five per patch, in Recommended only. A job runs every ten
+minutes (production only).
 
 ### 15.3 GGs and comments
 
