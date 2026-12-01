@@ -46,6 +46,16 @@ export default class DesktopClipsController {
   async create(ctx: HttpContext) {
     return run(ctx, LIMITS.create, async (user) => {
       const result = await clipService.create(user, ctx.request.body() as never)
+      if ('waiting' in result) {
+        const { retryAfter } = result.waiting
+        const message = 'Invade is getting this game from Riot. Posting goes on in a moment.'
+        ctx.response.header('Retry-After', String(retryAfter))
+        ctx.response.header('Cache-Control', 'no-store')
+        return ctx.response.status(503).send({
+          errors: [{ message, code: 'E_CLIP_GAME_PENDING' }],
+          retryAfter,
+        })
+      }
       if ('existing' in result) {
         const message =
           'This game already has a clip of yours online. Post with replace to swap it.'
