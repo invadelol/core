@@ -27,7 +27,8 @@ outside a local database.
   migration of existing clips is needed.
 - **Environment.** No new variable. Redis (already used) keeps presence for three hours at most.
 - **Background work.** In production only (`start/moderation.ts`): every ten minutes, a bounded
-  catch-up of uploaded games into sittings and promotions, and the followed pros' newest games.
+  catch-up of uploaded games into sittings and promotions, the followed pros' newest games, and
+  the patch's biggest climbers from the tier list core already caches.
   Recommended's candidates are rebuilt at most once a minute, on demand.
 - **Desktop notifications (§12)** now read the notifications table: same shape, faster.
 
