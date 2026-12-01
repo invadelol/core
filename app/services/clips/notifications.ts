@@ -22,74 +22,77 @@ type NotificationRow = {
   clip_title: string | null
 }
 
-/** A cursor is the newest item's time and id: the next poll asks for what came after it. */
+/** A cursor is the newest item's time and row: the next poll asks for what came after it. */
 const encode = (at: string, id: string) => Buffer.from(`${at}|${id}`).toString('base64url')
-function decode(cursor: unknown): [string, string] | null {
+function decode(cursor: unknown): [string, string | null] | null {
   if (typeof cursor !== 'string' || !cursor || cursor.length > 200) return null
   const [at, id] = Buffer.from(cursor, 'base64url').toString().split('|')
-  return at && !Number.isNaN(Date.parse(at)) && id ? [at, id] : null
+  if (!at || Number.isNaN(Date.parse(at))) return null
+  // A cursor from before the notifications table (its id a uuid or a GG key) keeps its time.
+  return [at, /^\d{1,19}$/.test(id ?? '') ? id : null]
 }
 
 /**
  * What happened around a person's clips and account (docs/desktop-sync.md §12): comments on their
- * clips, replies to their comments, GGs on either, and new followers; never their own doing, nor
- * what moderation hides (a suspended account's doing, a clip or a comment taken down).
+ * clips, replies to their comments on clips, GGs on either, and new followers; never their own
+ * doing, nor what moderation hides (a suspended account's doing, a clip or a comment taken down).
  * Newest first, thirty at most; `after` asks only for what came after an earlier answer.
+ *
+ * Read from `invade_notification` (written when each thing happens), one index range: the
+ * person's rows, newest first. The feed's own notifications (§15) read the same rows.
  */
 export async function notificationsOf(userId: string, after?: unknown) {
   const since = decode(after)
   const visible = await moderation.visibility()
-  // `comment`: the comment the item is, or is a GG on; `parent`: the comment a reply answers.
   const result = await db.rawQuery(
-    `WITH items AS (
-       SELECT 'comment' AS kind, cc.id::text AS id, cc.created_at AS at, cc.user_id AS actor,
-              cc.clip_id, cc.body AS text, cc.champion_id,
-              cc.id::text AS comment, NULL::text AS parent
-       FROM invade_clip_comment cc JOIN invade_clip c ON c.id = cc.clip_id
-       WHERE c.user_id = :me AND cc.parent_id IS NULL AND cc.user_id <> :me
-       UNION ALL
-       SELECT 'reply', r.id::text, r.created_at, r.user_id, r.clip_id, r.body, r.champion_id,
-              r.id::text, p.id::text
-       FROM invade_clip_comment r JOIN invade_clip_comment p ON p.id = r.parent_id
-       WHERE p.user_id = :me AND r.user_id <> :me
-       UNION ALL
-       SELECT 'gg', g.target_kind || ':' || g.target_id || ':' || g.user_id, g.created_at,
-              g.user_id, COALESCE(c.id, cc.clip_id), NULL, NULL, cc.id::text, NULL
-       FROM invade_gg g
-       LEFT JOIN invade_clip c ON g.target_kind = 'clip' AND c.id = g.target_id
-       LEFT JOIN invade_clip_comment cc
-         ON g.target_kind = 'comment' AND cc.id::text = g.target_id
-       WHERE g.user_id <> :me AND (c.user_id = :me OR cc.user_id = :me)
-       UNION ALL
-       SELECT 'follow', f.id::text, f.created_at, f.follower_id, NULL, NULL, NULL, NULL, NULL
-       FROM invade_follow f
-       WHERE f.target_kind = 'user' AND f.target_id = :me::text
-     )
-     SELECT i.*, u.display_name, u.handle, ${SHOWN_MAIN_COLUMNS},
-            clip.title AS clip_title
-     FROM items i
-     JOIN invade_user u ON u.id = i.actor
+    `SELECT n.kind, n.id::text AS row_id, n.created_at AS at, n.clip_id, n.target_kind,
+            n.target_id, cc.id::text AS comment, cc.body, cc.champion_id,
+            u.display_name, u.handle, ${SHOWN_MAIN_COLUMNS}, clip.title AS clip_title, n.actor_id
+     FROM invade_notification n
+     JOIN invade_user u ON u.id = n.actor_id
      ${SHOWN_MAIN_JOIN}
-     LEFT JOIN invade_clip clip ON clip.id = i.clip_id
-     WHERE ${since ? "(date_trunc('milliseconds', i.at), i.id) > (:at::timestamptz, :id)" : 'true'}
-       AND ${visible.person('i.actor')}
-       AND (i.clip_id IS NULL OR ${visible.clip('i.clip_id')})
-       AND (i.comment IS NULL OR ${visible.comment('i.comment')})
-       AND (i.parent IS NULL OR ${visible.comment('i.parent')})
-     ORDER BY i.at DESC, i.id DESC
+     LEFT JOIN invade_clip_comment cc ON cc.id = n.comment_id
+     LEFT JOIN invade_clip clip ON clip.id = n.clip_id
+     WHERE n.user_id = :me
+       AND (n.kind = 'follow' OR (n.clip_id IS NOT NULL AND n.kind IN ('comment', 'reply', 'gg')))
+       ${
+         since
+           ? since[1]
+             ? "AND (date_trunc('milliseconds', n.created_at), n.id) > (:at::timestamptz, :id::bigint)"
+             : "AND date_trunc('milliseconds', n.created_at) > :at::timestamptz"
+           : ''
+       }
+       AND ${visible.person('n.actor_id')}
+       AND (n.clip_id IS NULL OR ${visible.clip('n.clip_id')})
+       AND (cc.id IS NULL OR ${visible.thread('cc')})
+     ORDER BY n.created_at DESC, n.id DESC
      LIMIT ${PAGE}`,
     { me: userId, at: since?.[0] ?? null, id: since?.[1] ?? null }
   )
-  const items: ClipNotification[] = (result.rows as NotificationRow[]).map((row) => ({
-    id: row.id,
+  const rows = result.rows as (NotificationRow & {
+    row_id: string
+    body: string | null
+    comment: string | null
+    target_kind: string | null
+    target_id: string | null
+    actor_id: string
+  })[]
+  const items: ClipNotification[] = rows.map((row) => ({
+    // The ids the app saw before: the comment's, a GG's target and giver, the follower's.
+    id:
+      row.kind === 'gg'
+        ? `${row.target_kind}:${row.target_id}:${row.actor_id}`
+        : row.kind === 'follow'
+          ? `follow:${row.actor_id}`
+          : (row.comment ?? row.row_id),
     kind: row.kind,
     at: iso(row.at),
     actor: {
       name: row.display_name,
       handle: row.handle,
       avatarUrl: avatarOf(row),
-      championId: row.champion_id,
-      inGame: row.champion_id !== null,
+      championId: row.kind === 'gg' ? null : row.champion_id,
+      inGame: row.kind !== 'gg' && row.champion_id !== null,
     },
     clip: row.clip_id
       ? {
@@ -98,13 +101,13 @@ export async function notificationsOf(userId: string, after?: unknown) {
           url: `${accountOrigin()}/clip/${row.clip_id}`,
         }
       : null,
-    text: row.text,
+    text: row.kind === 'comment' || row.kind === 'reply' ? row.body : null,
   }))
-  const newest = items[0]
+  const newest = rows[0]
   return {
     items,
     cursor: newest
-      ? encode(newest.at, newest.id)
+      ? encode(iso(newest.at), newest.row_id)
       : typeof after === 'string' && since
         ? after
         : null,

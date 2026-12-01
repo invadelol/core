@@ -63,6 +63,11 @@ export class Visibility {
     return this.removed('comment', id)
   }
 
+  /** True when the feed item `id` (as text) was not taken down. */
+  item(id: string) {
+    return this.removed('item', id)
+  }
+
   /**
    * True when the comment `alias` (a row of `invade_clip_comment`) shows in its thread: its writer
    * is not suspended, it was not taken down, and neither was the comment it answers (nor is that
@@ -77,7 +82,7 @@ export class Visibility {
           AND ${this.person('mod_parent.user_id')} AND ${this.comment('mod_parent.id::text')})))`
   }
 
-  private removed(kind: 'clip' | 'comment', id: string) {
+  private removed(kind: 'clip' | 'comment' | 'item', id: string) {
     return this.present.removals
       ? `NOT EXISTS (SELECT 1 FROM admin.removed_content mod_rm
           WHERE mod_rm.kind = '${kind}' AND mod_rm.target_id = ${id})`

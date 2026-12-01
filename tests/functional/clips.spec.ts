@@ -241,7 +241,7 @@ test.group('Clips', (group) => {
     for (const bad of [
       { title: '' },
       { durationMs: 90_000 },
-      { visibility: 'friends' },
+      { visibility: 'nobody' },
       { comments: 'maybe' },
       { matchId: 'nope' },
     ]) {

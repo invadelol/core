@@ -80,6 +80,7 @@ async function saveName() {
 
 const AUDIENCE: { value: ClipAudience; label: string }[] = [
   { value: 'everyone', label: 'Everyone' },
+  { value: 'friends', label: 'Friends' },
   { value: 'link', label: 'Link only' },
   { value: 'private', label: 'Only me' },
 ]

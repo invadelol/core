@@ -38,6 +38,10 @@ const JSON_LIMITS = new Map([
   ['/api/desktop/collection', 512 * 1024],
   // The daily ping is a version and a system (§2.7).
   ['/api/desktop/devices/me/seen', 1024],
+  // The community's writes (§15): a post or a comment, and a League friends list.
+  ['/api/desktop/community/items', 16 * 1024],
+  ['/api/desktop/community/comments', 16 * 1024],
+  ['/api/desktop/community/league-friends', 128 * 1024],
   // A bug report with its screenshot and clip, base64 (§9.2).
   ['/api/desktop/reports', 16 * 1024 * 1024],
 ])

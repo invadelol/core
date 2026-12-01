@@ -19,10 +19,11 @@ export interface ReportInput {
 }
 
 /** What is reported, and what the report keeps of it for the team. */
-interface Target {
-  kind: 'clip' | 'comment'
+export interface ReportTarget {
+  kind: 'clip' | 'comment' | 'item'
   id: string
-  clipId: string
+  /** The clip itself, or the comment's clip; null for a feed item and its comments. */
+  clipId: string | null
   authorId: string
   /** The clip's title or the comment's text, as it was when it was reported. */
   excerpt: string
@@ -45,8 +46,8 @@ function cleanNote(value: unknown): string | null {
 const yours = (what: string) => new AccountError(`This is your own ${what}.`, 403, 'E_REPORT_OWN')
 
 /**
- * Reports: a signed-in person tells the team that a clip or a comment they can see breaks the
- * rules. One report per person and target, never on their own; the team reads them in its
+ * Reports: a signed-in person tells the team that a clip, a feed item or a comment they can see
+ * breaks the rules. One report per person and target, never on their own; the team reads them in its
  * dashboard and decides there (taking content down, suspending an account).
  */
 class ReportService {
@@ -75,7 +76,7 @@ class ReportService {
     })
   }
 
-  private async save(user: SignedIn, input: ReportInput, target: Target) {
+  async save(user: SignedIn, input: ReportInput, target: ReportTarget) {
     if (!isReason(input.reason)) throw AccountError.invalid('Choose why you report it.')
     const note = cleanNote(input.note)
     const inserted = await db

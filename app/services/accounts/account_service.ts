@@ -57,7 +57,7 @@ const SETTING_COLUMNS = {
 } as const satisfies Record<keyof AccountSettings, string>
 
 const SETTING_VALUES: Record<keyof AccountSettings, (value: unknown) => boolean> = {
-  clipVisibility: (v) => v === 'everyone' || v === 'link' || v === 'private',
+  clipVisibility: (v) => v === 'everyone' || v === 'friends' || v === 'link' || v === 'private',
   clipComments: (v) => v === 'everyone' || v === 'game' || v === 'off',
   clipsOnProfile: (v) => typeof v === 'boolean',
   allowTags: (v) => typeof v === 'boolean',
@@ -520,14 +520,17 @@ class AccountService {
 
   /**
    * Deletes the account and everything attached to it: its clips and their files, its follows
-   * (both ways), its saved items and its builds. League data and the desktop apps stay.
+   * (both ways), its saved items, its builds, its posts, comments, GGs, blocks and notifications. League data and the desktop apps stay.
    */
   async remove(user: SignedIn) {
     const { default: clipService } = await import('#services/clips/clip_service')
+    const { default: communityItems } = await import('#services/community/items')
     const clips = await clipService.idsOf(user.id)
     await clipService.purge(clips)
     await db.transaction(async (trx) => {
       await savedService.forgetClips(trx, clips)
+      // Their posts, comments and notifications go with the account; the GGs on them too.
+      await communityItems.forgetAccount(trx, user.id)
       await followService.forget(trx, user.id)
       await trx.from('invade_user').where('id', user.id).delete()
     })

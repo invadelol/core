@@ -59,7 +59,13 @@ const line = (c: ClipCard, names: Record<number, string>) =>
         <img v-if="c.poster" :src="c.poster" alt="" loading="lazy" />
         <span v-if="c.visibility !== 'everyone'" class="pf-vis">
           <Icon :name="c.visibility === 'private' ? 'lock' : 'link'" :size="13" />
-          <span class="skn-vh">{{ c.visibility === 'private' ? 'Only you' : 'Link only' }}</span>
+          <span class="skn-vh">{{
+            c.visibility === 'private'
+              ? 'Only you'
+              : c.visibility === 'friends'
+                ? 'Friends'
+                : 'Link only'
+          }}</span>
         </span>
         <span class="pf-dur num">{{ clipLength(c.durationMs) }}</span>
       </span>

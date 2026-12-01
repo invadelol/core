@@ -140,7 +140,7 @@ test.group('Invade accounts', (group) => {
     await refused(
       accountService.change(
         user,
-        [{ op: 'settings', settings: { clipVisibility: 'friends' } }],
+        [{ op: 'settings', settings: { clipVisibility: 'nobody' } }],
         'site'
       ),
       /Unknown setting/

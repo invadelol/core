@@ -13,6 +13,7 @@ import moderation, { type Visibility } from '#services/moderation/moderation'
 import { SHOWN_MAIN_COLUMNS, SHOWN_MAIN_JOIN, avatarOf, iso } from '#services/social/cards'
 import { cleanEvents, keyEvent, momentOf, type GamePlayer } from '#services/clips/events'
 import { fillRecap } from '#services/clips/recap'
+import communityItems from '#services/community/items'
 import { CLIP_FILES, clipKey, clipStore, type ClipFileKind } from '#services/clips/storage'
 import type {
   Clip,
@@ -38,7 +39,7 @@ const BASE62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 const MATCH_WINDOW_MS = 15 * 60_000
 /** A clip whose files never came is forgotten after this. */
 const UPLOAD_MS = 2 * 60 * 60_000
-const VISIBILITIES: ClipVisibility[] = ['everyone', 'link', 'private']
+const VISIBILITIES: ClipVisibility[] = ['everyone', 'friends', 'link', 'private']
 const COMMENT_RULES: ClipCommentRule[] = ['everyone', 'game', 'off']
 
 const newId = () => Array.from(randomBytes(10), (b) => BASE62[b % BASE62.length]).join('')
@@ -162,8 +163,36 @@ const clipSql = (visible: Visibility) => `
   JOIN riot_player p ON p.puuid = c.puuid
   LEFT JOIN invade_owned_account oa ON oa.puuid = c.puuid AND oa.user_id = c.user_id`
 
-/** Who may see a clip: ready, and not someone else's private one. `?` is the visitor's id. */
-const WATCHABLE = `c.status = 'ready' AND (c.visibility <> 'private' OR c.user_id = ?::uuid)`
+/**
+ * The visitor (each `?`, three times) and the clip's owner follow each other: a clip for friends
+ * shows to them.
+ */
+const FRIEND_OF_OWNER = `(?::uuid IS NOT NULL
+  AND EXISTS (SELECT 1 FROM invade_follow fa WHERE fa.follower_id = ?::uuid
+    AND fa.target_kind = 'user' AND fa.target_id = c.user_id::text)
+  AND EXISTS (SELECT 1 FROM invade_follow fb WHERE fb.follower_id = c.user_id
+    AND fb.target_kind = 'user' AND fb.target_id = ?::text))`
+
+/**
+ * Who may see a clip: ready, and not someone else's private one, nor someone else's for friends
+ * unless they are friends. `?`: the visitor's id, four times.
+ */
+const WATCHABLE = `c.status = 'ready' AND (c.user_id = ?::uuid
+  OR c.visibility IN ('everyone', 'link')
+  OR (c.visibility = 'friends' AND ${FRIEND_OF_OWNER}))`
+
+/** The visitor's id as many times as `WATCHABLE` and `FRIEND_OF_OWNER` read it. */
+const viewer4 = (id: string | null) => [id, id, id, id]
+const viewer3 = (id: string | null) => [id, id, id]
+
+/**
+ * Who clips per game an account may keep online: one on a free account. Invade+ is the seam for
+ * more; raising it also needs the `(user_id, match_id)` unique key of `invade_clip` replaced by a
+ * per-slot key (a migration), which is why it stays at one for everyone until Invade+ ships.
+ */
+export async function clipsPerGame(_userId: string): Promise<number> {
+  return 1
+}
 
 /** A clip shows nowhere once it was taken down or its poster's account is suspended. */
 const clipShown = (visible: Visibility) =>
@@ -303,23 +332,25 @@ class ClipService {
       await this.championNames()
     )
     const id = newId()
-    const visible = await moderation.visibility()
-    let replaced: string | null = null
+    const [visible, perGame] = await Promise.all([moderation.visibility(), clipsPerGame(user.id)])
+    let replaced: string[] = []
+    // One transaction, the person's row locked: two posts of one game at once are taken one after
+    // the other, and the unique (user_id, match_id) key stands behind it.
     const conflict = await db.transaction(async (trx) => {
       await trx.from('invade_user').where('id', user.id).forUpdate().firstOrFail()
-      // A clip of this game that was taken down is not online: a new one takes its place.
-      const before = await trx
+      const before = (await trx
         .from('invade_clip as c')
         .where({ 'c.user_id': user.id, 'c.match_id': game.matchId })
         .select('c.*', trx.raw(`${visible.clip('c.id')} AS shown`))
-        .first()
-      if (before && before.status === 'ready' && before.shown && input.replace !== true) {
-        return before as ClipRow
-      }
-      if (before) {
-        replaced = before.id as string
-        await this.purgeRows(trx, [replaced])
-      }
+        .orderBy('c.created_at', 'desc')) as (ClipRow & { shown: boolean })[]
+      // Online: ready and not taken down. One still uploading, or taken down, is not.
+      const online = before.filter((c) => c.status === 'ready' && c.shown)
+      if (online.length >= perGame && input.replace !== true) return online[0] as ClipRow
+      const room = input.replace === true ? online.slice(Math.max(0, perGame - 1)) : []
+      replaced = [...before.filter((c) => !(c.status === 'ready' && c.shown)), ...room].map(
+        (c) => c.id
+      )
+      if (replaced.length) await this.purgeRows(trx, replaced)
       await trx.table('invade_clip').insert({
         id,
         user_id: user.id,
@@ -337,7 +368,7 @@ class ClipService {
       return null
     })
     if (conflict) return { existing: await this.existing(conflict) }
-    if (replaced) await this.deleteFiles([replaced])
+    if (replaced.length) await this.deleteFiles(replaced)
 
     const store = clipStore()
     const [video, poster] = await Promise.all([
@@ -472,6 +503,7 @@ class ClipService {
         .from('invade_clip')
         .where('id', clip.id)
         .update({ status: 'ready', bytes: video.size, ready_at: new Date() })
+      await communityItems.syncClip(clip.id)
       void this.recap({
         id: clip.id,
         matchId: clip.match_id,
@@ -539,7 +571,10 @@ class ClipService {
       }
       update.comments = input.comments as string
     }
-    if (Object.keys(update).length) await db.from('invade_clip').where('id', clip.id).update(update)
+    if (Object.keys(update).length) {
+      await db.from('invade_clip').where('id', clip.id).update(update)
+      if (update.visibility) await communityItems.syncClip(clip.id)
+    }
   }
 
   /** Pins a clip on its owner's profile (the one pinned before is unpinned), or unpins it. */
@@ -601,15 +636,20 @@ class ClipService {
   /** A clip the visitor may watch (whoever has the link sees a link-only one), or null. */
   async find(id: unknown, viewerId: string | null): Promise<Clip | null> {
     if (typeof id !== 'string' || !CLIP_ID.test(id)) return null
-    const [clip] = await this.rows(`c.id = ? AND ${WATCHABLE}`, [id, viewerId], viewerId)
+    const [clip] = await this.rows(
+      `c.id = ? AND ${WATCHABLE}`,
+      [id, ...viewer4(viewerId)],
+      viewerId
+    )
     return clip ?? null
   }
 
-  /** The clips of a game everyone may see, in game order, and the visitor's own. */
+  /** The clips of a game everyone may see, in game order, the visitor's own and their friends'. */
   async ofMatch(matchId: string, viewerId: string | null): Promise<Clip[]> {
     return this.rows(
-      `c.match_id = ? AND c.status = 'ready' AND (c.visibility = 'everyone' OR c.user_id = ?::uuid)`,
-      [matchId, viewerId],
+      `c.match_id = ? AND c.status = 'ready' AND (c.visibility = 'everyone' OR c.user_id = ?::uuid
+        OR (c.visibility = 'friends' AND ${FRIEND_OF_OWNER}))`,
+      [matchId, viewerId, ...viewer3(viewerId)],
       viewerId,
       'ORDER BY c.start_ms LIMIT 50'
     )
@@ -628,14 +668,38 @@ class ClipService {
     )
   }
 
-  /** A person's clips the visitor may see on their Invade profile: all of them to their owner. */
+  /**
+   * A person's clips the visitor may see on their Invade profile: all of them to their owner,
+   * those for friends to their friends.
+   */
   async ofUser(userId: string, viewerId: string | null): Promise<Clip[]> {
     const own = viewerId === userId
     return this.rows(
-      `c.user_id = ? AND c.status = 'ready' ${own ? '' : `AND c.visibility = 'everyone'`}`,
-      [userId],
+      `c.user_id = ? AND c.status = 'ready' ${
+        own
+          ? ''
+          : `AND (c.visibility = 'everyone' OR (c.visibility = 'friends' AND ${FRIEND_OF_OWNER}))`
+      }`,
+      [userId, ...(own ? [] : viewer3(viewerId))],
       viewerId,
       'ORDER BY c.created_at DESC LIMIT 100'
+    )
+  }
+
+  /**
+   * A League account's clips as one viewer may see them (the app's profile Clips): everyone's
+   * from people who show their clips on their League profiles, those for friends to friends,
+   * every one but the private ones to their owner.
+   */
+  async ofPuuidFor(puuid: string, viewerId: string, limit = 30): Promise<Clip[]> {
+    return this.rows(
+      `c.puuid = ? AND c.status = 'ready' AND (
+         (c.user_id = ?::uuid AND c.visibility <> 'private')
+         OR (u.clips_on_profile AND (c.visibility = 'everyone'
+           OR (c.visibility = 'friends' AND ${FRIEND_OF_OWNER}))))`,
+      [puuid, viewerId, ...viewer3(viewerId)],
+      viewerId,
+      `ORDER BY c.created_at DESC LIMIT ${Number(limit)}`
     )
   }
 
