@@ -229,6 +229,15 @@ router
         router
           .delete('/account', [DesktopAccountController, 'disconnect'])
           .use(middleware.desktopAuth())
+        router
+          .delete('/account/accounts/:puuid', [DesktopAccountController, 'removeAccount'])
+          .use(middleware.desktopAuth())
+        router
+          .delete('/account/devices', [DesktopAccountController, 'signOutOtherApps'])
+          .use(middleware.desktopAuth())
+        router
+          .delete('/account/devices/:id', [DesktopAccountController, 'signOutApp'])
+          .use(middleware.desktopAuth())
         router.get('/builds', [DesktopAccountController, 'builds']).use(middleware.desktopAuth())
         router
           .put('/builds', [DesktopAccountController, 'syncBuilds'])

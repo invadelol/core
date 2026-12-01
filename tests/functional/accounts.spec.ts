@@ -306,6 +306,78 @@ test.group('Invade accounts', (group) => {
     }
   })
 
+  test('the app removes a League account and signs other apps out, as the website does', async ({
+    client: http,
+    assert,
+  }) => {
+    const [me, other] = [await accounts.person(), await accounts.person('Copper Lane')]
+    const here = await accounts.connected(http, me)
+    const laptop = await accounts.connected(http, me)
+    const desk = await accounts.connected(http, me)
+    const theirs = await accounts.connected(http, other)
+    const [main, second] = [await seed.player(), await seed.player()]
+    await accounts.owned(me, main.puuid)
+    await accounts.owned(me, second.puuid)
+
+    // "Not mine" from the app: off the account, the main moving on, not added back by itself.
+    const removed = await here.app.delete(`/api/desktop/account/accounts/${main.puuid}`)
+    removed.assertStatus(200)
+    assert.deepEqual(
+      removed.body().accounts.map((a: { puuid: string }) => a.puuid),
+      [second.puuid]
+    )
+    assert.equal(removed.body().mainPuuid, second.puuid)
+    const row = await db.from('invade_owned_account').where('puuid', main.puuid).first()
+    assert.isNotNull(row.removed_at)
+    // Someone else's League account is not the person's to remove: nothing changes.
+    const stranger = await seed.player()
+    await accounts.owned(other, stranger.puuid)
+    const foreign = await here.app.delete(`/api/desktop/account/accounts/${stranger.puuid}`)
+    foreign.assertStatus(200)
+    const untouched = await db.from('invade_owned_account').where('puuid', stranger.puuid).first()
+    assert.isNull(untouched.removed_at)
+    assert.equal(untouched.user_id, other.id)
+    const bad = await here.app.delete('/api/desktop/account/accounts/not%20a%20puuid')
+    bad.assertStatus(422)
+    assert.equal(bad.body().errors[0].code, 'E_ACCOUNT_INVALID')
+
+    // Another app of the person's leaves; another person's app is never touched.
+    const one = await here.app.delete(`/api/desktop/account/devices/${laptop.device.id}`)
+    one.assertStatus(200)
+    assert.sameMembers(
+      one.body().devices.map((d: { id: string }) => d.id),
+      [here.device.id, desk.device.id]
+    )
+    const notMine = await here.app.delete(`/api/desktop/account/devices/${theirs.device.id}`)
+    notMine.assertStatus(200)
+    const still = await theirs.app.get('/api/desktop/account')
+    assert.equal(still.body().user.id, other.id)
+    const gone = await laptop.app.get('/api/desktop/account')
+    assert.isNull(gone.body().user)
+
+    // Every other app: this one stays connected, its device and the others' devices remain.
+    await accounts.connected(http, me)
+    const others = await here.app.delete('/api/desktop/account/devices')
+    others.assertStatus(200)
+    assert.deepEqual(
+      others.body().devices.map((d: { id: string }) => d.id),
+      [here.device.id]
+    )
+    const left = await desk.app.get('/api/desktop/account')
+    assert.isNull(left.body().user)
+    const kept = await db.from('desktop_device').where('id', desk.device.id).first()
+    assert.isNull(kept.revoked_at)
+
+    // An app that is not connected (signed out from elsewhere) cannot do either.
+    for (const response of [
+      await desk.app.delete('/api/desktop/account/devices'),
+      await desk.app.delete(`/api/desktop/account/accounts/${second.puuid}`),
+    ]) {
+      response.assertStatus(403)
+      assert.equal(response.body().errors[0].code, 'E_NOT_CONNECTED')
+    }
+  })
+
   test('a link works once, before it expires, and never moves an app between people', async ({
     client: http,
     assert,

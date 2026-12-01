@@ -979,6 +979,24 @@ The website sends the same changes to `POST /api/account/changes`, plus its own:
 (`puuid`: off the list until the app proves it again on request, §10.3), `disconnect`
 (`deviceId`), `rename` (`name`, 1 to 32) and `settings` (any of the §10.2 settings).
 
+#### 10.4.1 Removing a League account, signing apps out (auth, v1.9)
+
+The website's `notMine` and `disconnect`, from the connected app, with the same rules. Each
+answers the §10.2 body as it now is; they count as changes (600 / hour / device).
+
+- `DELETE /api/desktop/account/accounts/:puuid` (an API PUUID): one of the person's League
+  accounts leaves the account, as "Not mine" on the website: off the list until an app proves it
+  again on request (§10.3, `auto: false`), the main moving to their next account. Naming an
+  account that is not theirs changes nothing; a malformed one is 422 `E_ACCOUNT_INVALID`.
+- `DELETE /api/desktop/account/devices/:id`: another app connected to the account leaves it, as
+  Disconnect on the website (an app of someone else's is never touched). Its device, games and
+  local data stay; it shows signed out at its next read.
+- `DELETE /api/desktop/account/devices`: every other app connected to the account leaves it; the
+  app asking stays connected.
+
+An app before this version opens `/account/settings` on the website for these; a core before it
+answers these routes 404.
+
 ### 10.5 `DELETE /api/desktop/account` (auth)
 
 → `204`. The app leaves the account. Its device, its games and everything kept on the computer stay.
