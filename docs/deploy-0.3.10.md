@@ -9,7 +9,7 @@ outside a local database.
 
 - **Branch.** `0.3.10` = `preproduction` (accounts, clips, follows, saved, builds, profiles,
   moderation) + `main` (merged, its vendored `@invadelol/ui`) + the community.
-- **Schema.** Two additive migrations, run in this order after the ones already on the shared
+- **Schema.** Three additive migrations, run in this order after the ones already on the shared
   database:
   1. `1796500000000_create_invade_community`: new tables `invade_feed_item`,
      `invade_notification`, `invade_social_settings`, `invade_follow_request`, `invade_block`,
@@ -23,6 +23,8 @@ outside a local database.
      column added is nullable or has a constant default.
   2. `1796500000001_add_lp_change_time_index`: `CREATE INDEX CONCURRENTLY` on
      `lp_change (puuid, after_at)`, outside a transaction: writes are never blocked.
+  3. `1796500000002_allow_person_reports`: `invade_report` also takes a report on a person
+     (`target_kind = 'user'`). A check widened, no row changed.
 - **No row changes meaning.** `everyone`, `link` and `private` clips keep their audience; no data
   migration of existing clips is needed.
 - **Environment.** No new variable. Redis (already used) keeps presence for three hours at most.
@@ -38,11 +40,11 @@ outside a local database.
    migration batch (`node ace migration:status`).
 2. **Preproduction first.** Point `preproduction` at `0.3.10` (merge, then push: Coolify builds
    it). Run the migrations once, from the preproduction container:
-   `node ace migration:run --force`. Both are idempotent if run again.
+   `node ace migration:run --force`. Each is idempotent if run again.
 3. **Verify on preproduction** (below), with a test build of the app pointed at it.
 4. **Then main.** Merge `0.3.10` into `main` and push; the migrations already ran (one database),
    so the production container only starts the new code. Run `node ace migration:status` there to
-   confirm both show as completed.
+   confirm all three show as completed.
 
 The schema is additive: the code before `0.3.10` keeps working on the migrated database (it
 never reads the new tables, and every widened check only allows more). That is what lets the
@@ -50,7 +52,7 @@ migration run once for both sites.
 
 ## Verify on preproduction
 
-- `node ace migration:status`: both new migrations completed; `invade_feed_item` holds one row
+- `node ace migration:status`: the three new migrations completed; `invade_feed_item` holds one row
   per clip everyone may watch; `invade_notification` is not empty if anyone commented or followed.
 - With the app connected: `GET /api/desktop/community/me` answers the person; the Friends feed
   shows a followed friend's post; Recommended shows a public post of someone not followed (their
@@ -72,14 +74,17 @@ migration run once for both sites.
 
 - **Code:** redeploy the previous commit of the branch. The migrated schema stays compatible with
   it (additive), so a code rollback needs no database step.
-- **Schema (only if needed):** `node ace migration:rollback` undoes the last batch: the index,
-  then the community tables. It deletes every post, comment on a post, GG on a post, notification,
-  block, follow request and League match, and moves clips set to Friends back to Link only. Take
-  a backup first.
+- **Schema (only if needed):** `node ace migration:rollback` undoes the last batch: the person
+  reports, the index, then the community tables. It deletes every report on a person, post,
+  comment on a post, GG on a post, notification, block, follow request and League match, and moves
+  clips set to Friends back to Link only. Take a backup first.
 
 ## Follow-ups outside this repository
 
 - The moderation dashboard takes down clips and comments; to take down a feed item it writes
   `kind = 'item'` in its removals (its `clip_id` column must then accept an empty value). Core
-  already hides removed items.
+  already hides removed items. Reports may now name a person (`target_kind = 'user'`): the
+  dashboard dismisses them or suspends the person.
+- The desktop app's account routes (§10.4.1: remove a League account, sign other apps out) ship
+  with this branch; an app before them keeps opening the website for those.
 - The desktop app enables the community with a single switch once this is deployed.

@@ -283,6 +283,7 @@ router
             router.delete('/follows/:id', [DesktopCommunityController, 'follow'])
             router.put('/requests/:id', [DesktopCommunityController, 'request'])
             router.delete('/requests/:id', [DesktopCommunityController, 'request'])
+            router.get('/blocks', [DesktopCommunityController, 'blocks'])
             router.put('/blocks/:id', [DesktopCommunityController, 'block'])
             router.delete('/blocks/:id', [DesktopCommunityController, 'block'])
             router.get('/people', [DesktopCommunityController, 'people'])

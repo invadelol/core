@@ -432,8 +432,21 @@ class CommunityActions {
     })
   }
 
-  /** Reports an item, a clip or a comment to the team (once each, never one's own). */
-  async report(user: SignedIn, input: { item?: unknown; comment?: unknown } & ReportInput) {
+  /**
+   * Reports an item, a clip or a comment to the team (once each, never one's own), or a person
+   * (`person`: their account id, or a League account they show on their profile, by its API
+   * PUUID): their name, picture or what they do, with no post to point at.
+   */
+  async report(
+    user: SignedIn,
+    input: { item?: unknown; comment?: unknown; person?: unknown } & ReportInput
+  ) {
+    if (input.item === undefined && typeof input.person === 'string') {
+      // Someone the person blocked may still be reported.
+      const id = await communityPeople.resolve(input.person)
+      if (!id) throw AccountError.notFound('This person is not on Invade.')
+      return reportService.person(user, id, input)
+    }
     const thread = await this.thread(user, input.item)
     if (thread.clip) {
       if (typeof input.comment === 'string') {

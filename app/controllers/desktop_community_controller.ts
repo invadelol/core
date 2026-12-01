@@ -182,6 +182,11 @@ export default class DesktopCommunityController {
     })
   }
 
+  /** The people the person blocked, newest first. */
+  async blocks(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) => communityPeople.blockedBy(user.id))
+  }
+
   async people(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.read, (user) => communityCircle.people(user))
   }

@@ -1,6 +1,6 @@
 import db from '@adonisjs/lucid/services/db'
 import moderation from '#services/moderation/moderation'
-import { avatarOf, proPhotoUrl, UUID } from '#services/social/cards'
+import { avatarOf, proPhotoUrl, PUUID, UUID } from '#services/social/cards'
 import type { FeedRank, Person } from '#services/community/types'
 
 /**
@@ -119,9 +119,14 @@ export const RELATION_COLUMNS = `
 class CommunityPeople {
   /**
    * People by id, as the viewer sees them, in one query. Suspended accounts are left out; so is
-   * anyone the viewer blocked or who blocked them (unless `blocked` is asked for).
+   * anyone the viewer blocked or who blocked them (unless `blocked` is asked for: the viewer's
+   * list of the people they blocked).
    */
-  async byIds(ids: Iterable<string>, viewerId: string | null): Promise<Map<string, Person>> {
+  async byIds(
+    ids: Iterable<string>,
+    viewerId: string | null,
+    options: { blocked?: boolean } = {}
+  ): Promise<Map<string, Person>> {
     const list = [...new Set(ids)].filter((id) => UUID.test(id)).slice(0, 500)
     const out = new Map<string, Person>()
     if (!list.length) return out
@@ -130,7 +135,7 @@ class CommunityPeople {
       `SELECT ${PERSON_COLUMNS}, ${RELATION_COLUMNS}
        FROM invade_user u ${PERSON_JOIN}
        WHERE u.id = ANY(:ids::uuid[]) AND ${visible.person('u.id')}
-         AND ${notBlocked('u.id')}`,
+         ${options.blocked ? '' : `AND ${notBlocked('u.id')}`}`,
       { ids: list, viewer: viewerId }
     )
     for (const row of result.rows as Row[]) out.set(String(row.person_id), personOf(row, viewerId))
@@ -140,6 +145,38 @@ class CommunityPeople {
   async one(id: string, viewerId: string | null) {
     const found = await this.byIds([id], viewerId)
     return found.get(id) ?? null
+  }
+
+  /**
+   * Who a person id names: an account id as it is, or the API PUUID of a League account its owner
+   * shows on their profile (a profile in the app) as that owner. Null: nobody shows it.
+   */
+  async resolve(id: string): Promise<string | null> {
+    if (UUID.test(id)) return id
+    if (!PUUID.test(id)) return null
+    const owner = await db
+      .from('invade_owned_account')
+      .where({ puuid: id, shown: true })
+      .whereNull('removed_at')
+      .select('user_id')
+      .first()
+    return owner ? String(owner.user_id) : null
+  }
+
+  /** The people the viewer blocked, newest first (Settings > Privacy in the app). */
+  async blockedBy(viewerId: string): Promise<Person[]> {
+    const rows = await db
+      .from('invade_block')
+      .where('user_id', viewerId)
+      .orderBy('created_at', 'desc')
+      .limit(500)
+      .select('blocked_id')
+    const ids = rows.map((r) => String(r.blocked_id))
+    const people = await this.byIds(ids, viewerId, { blocked: true })
+    return ids.flatMap((id) => {
+      const person = people.get(id)
+      return person ? [person] : []
+    })
   }
 
   /** Whether the two follow each other (friends). */

@@ -532,7 +532,27 @@ test.group('Community', (group) => {
     assert.lengthOf(follows, 0)
     const comment = await briar.app.post(`${API}/comments`, { item: post.id, text: 'hi' })
     comment.assertStatus(404)
+    // The people one blocked, listed for Settings > Privacy; the card stays closed meanwhile.
+    const blocked = await briar.app.get(`${API}/blocks`)
+    blocked.assertStatus(200)
+    assert.deepEqual(
+      blocked.body().map((p: { id: string; puuid: string }) => [p.id, p.puuid]),
+      [[ember.person.id, ember.puuid]]
+    )
+    const hidden = await briar.app.get(`${API}/people/${ember.puuid}/card`)
+    hidden.assertStatus(404)
+    const theirs = await ember.app.get(`${API}/blocks`)
+    assert.deepEqual(theirs.body(), [])
     await briar.app.delete(`${API}/blocks/${ember.person.id}`)
+    const none = await briar.app.get(`${API}/blocks`)
+    assert.deepEqual(none.body(), [])
+    // A League account one shows names its owner's card (another player's profile in the app).
+    const byAccount = await briar.app.get(`${API}/people/${ember.puuid}/card`)
+    byAccount.assertStatus(200)
+    assert.equal(byAccount.body().person.id, ember.person.id)
+    await db.from('invade_owned_account').where('puuid', ember.puuid).update({ shown: false })
+    const notShown = await briar.app.get(`${API}/people/${ember.puuid}/card`)
+    notShown.assertStatus(404)
 
     // Approving new followers: a follow is asked, then answered.
     const shy = await member(http, 'Shy', { approve: true })
@@ -873,6 +893,34 @@ test.group('Community', (group) => {
       reason: 'spam',
     })
     again.assertStatus(409)
+    // A person is reported by their account or a League account they show, once, never oneself.
+    const person = await briar.app.post(`${API}/reports`, {
+      person: ember.puuid,
+      reason: 'cheating',
+      note: '  scripts   in ranked ',
+    })
+    person.assertStatus(201)
+    const stored = await db
+      .from('invade_report')
+      .where({ reporter_id: briar.person.id, target_kind: 'user' })
+      .first()
+    assert.equal(stored.target_id, ember.person.id)
+    assert.equal(stored.author_id, ember.person.id)
+    assert.isNull(stored.clip_id)
+    assert.equal(stored.note, 'scripts in ranked')
+    assert.match(stored.excerpt, /^Ember @/)
+    const twice = await briar.app.post(`${API}/reports`, {
+      person: ember.person.id,
+      reason: 'spam',
+    })
+    twice.assertStatus(409)
+    const self = await briar.app.post(`${API}/reports`, {
+      person: briar.person.id,
+      reason: 'spam',
+    })
+    self.assertStatus(403)
+    const nobody = await briar.app.post(`${API}/reports`, { person: randomUUID(), reason: 'spam' })
+    nobody.assertStatus(404)
     await team.ban(ember.person.id)
     assert.deepEqual(texts(await feed(briar)), [])
     const search = await briar.app.get(`${API}/search?q=stays`)

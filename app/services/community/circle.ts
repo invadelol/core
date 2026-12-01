@@ -241,10 +241,15 @@ class CommunityCircle {
     })
   }
 
-  /** What a hover card shows besides the person. */
-  async card(viewerId: string, id: string) {
-    const person = await communityPeople.one(id, viewerId)
-    if (!person) throw AccountError.notFound('This person is not on Invade.')
+  /**
+   * What a hover card shows besides the person. `asked`: their account id, or the API PUUID of a
+   * League account they show on their profile (another player's profile in the app).
+   */
+  async card(viewerId: string, asked: string) {
+    // A League account's API PUUID names whoever shows it on their profile.
+    const id = await communityPeople.resolve(asked)
+    const person = id ? await communityPeople.one(id, viewerId) : null
+    if (!id || !person) throw AccountError.notFound('This person is not on Invade.')
     const [counts, together, latest] = await Promise.all([
       followService.counts(id),
       this.together(viewerId, person),

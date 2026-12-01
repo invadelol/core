@@ -20,12 +20,13 @@ export interface ReportInput {
 
 /** What is reported, and what the report keeps of it for the team. */
 export interface ReportTarget {
-  kind: 'clip' | 'comment' | 'item'
+  /** `user`: a person (their name, picture or what they do), with no post to point at. */
+  kind: 'clip' | 'comment' | 'item' | 'user'
   id: string
-  /** The clip itself, or the comment's clip; null for a feed item and its comments. */
+  /** The clip itself, or the comment's clip; null for a feed item, its comments and a person. */
   clipId: string | null
   authorId: string
-  /** The clip's title or the comment's text, as it was when it was reported. */
+  /** The clip's title, the comment's text or the person's name, as it was when it was reported. */
   excerpt: string
 }
 
@@ -46,9 +47,9 @@ function cleanNote(value: unknown): string | null {
 const yours = (what: string) => new AccountError(`This is your own ${what}.`, 403, 'E_REPORT_OWN')
 
 /**
- * Reports: a signed-in person tells the team that a clip, a feed item or a comment they can see
- * breaks the rules. One report per person and target, never on their own; the team reads them in its
- * dashboard and decides there (taking content down, suspending an account).
+ * Reports: a signed-in person tells the team that a clip, a feed item or a comment they can see,
+ * or a person, breaks the rules. One report per person and target, never on their own; the team
+ * reads them in its dashboard and decides there (taking content down, suspending an account).
  */
 class ReportService {
   async clip(user: SignedIn, clip: Clip, input: ReportInput) {
@@ -73,6 +74,20 @@ class ReportService {
       clipId: clip.id,
       authorId: comment.userId,
       excerpt: comment.body,
+    })
+  }
+
+  /** A person, as their profile names them when they are reported: never oneself. */
+  async person(user: SignedIn, personId: string, input: ReportInput) {
+    if (personId === user.id) throw yours('account')
+    const row = await db.from('invade_user').where('id', personId).first()
+    if (!row) throw AccountError.notFound('This person is not on Invade.')
+    await this.save(user, input, {
+      kind: 'user',
+      id: personId,
+      clipId: null,
+      authorId: personId,
+      excerpt: `${row.display_name} @${row.handle}`,
     })
   }
 

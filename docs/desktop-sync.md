@@ -1347,7 +1347,10 @@ its page; a shared clip's item answers with its clip's thread) or a game's.
   players). `DELETE /comments/:id` → 204: its writer, or the thread's author.
 - `POST /gg` `{ "item", "comment"?, "on": true | false }` → `{ "gg", "mine" }`. Never on one's own.
 - `POST /reports` `{ "item", "comment"?, "reason", "note"? }` → 201 (409 `E_REPORT_EXISTS`):
-  the same reports as §11.3, now also on items and their comments.
+  the same reports as §11.3, now also on items and their comments. A person is reported with
+  `{ "person": <account id, or the API PUUID of a League account they show>, "reason", "note"? }`
+  instead of `item` (their name, picture or what they do; never oneself, 403 `E_REPORT_OWN`;
+  someone one blocked may still be reported): `target_kind = 'user'` for the team's dashboard.
 - `GET /games/:matchId` → `{ "item", "comments", "players": [<person> & { "champion", "duo" }] }`:
   the post-game. Only people who played in that game (one of their League accounts) may read or
   write in it; `players` are the others on Invade who show that account.
@@ -1369,13 +1372,17 @@ blocked each other, nothing from a suspended account or about what was taken dow
   `PUT /requests/:id` accepts, `DELETE` declines.
 - `PUT`, `DELETE /blocks/:id` → 204. A block ends follows and requests both ways; neither sees the
   other's posts, comments, presence or search results, nor follows, mentions or GGs the other.
+  `GET /blocks` → `[<person>]`: the people the person blocked, newest first (500 at most), for
+  their settings; the only place a blocked person still shows to them.
 - `GET /people` → `{ "following", "followers", "requests", "playWith", "league" }`: rows are
   people with `plays` (three champions of their last ten games) and `last` (`game` with its
   start, else `idle` with their last game's end), both only when their reach lets the viewer see
   their games. `playWith`: people on Invade in the person's last 20 stored games (`why`:
   `together` or `against`, and how many).
 - `GET /people/:id/card` → `{ "person", "followers", "following", "together" (games on the same
-  side lately), "relation": "duo" | "regular" | null, "latest": { "text", "at" } | null }`.
+  side lately), "relation": "duo" | "regular" | null, "latest": { "text", "at" } | null }`. `:id`
+  may also be the API PUUID of a League account its owner shows (another player's profile in the
+  app); 404 when nobody shows it, or between people who blocked each other.
 - `GET /mentionable` → people the person follows or is followed by, with `relation`.
 
 **League friends, matched once.** `POST /league-friends` `{ "friends": [{ "name", "tag",
