@@ -1,0 +1,380 @@
+/*
+ * The feed (`/feed`, round 3 site feed board): content straight on the page with hairlines, one
+ * column of items and a rail of plain rows; the site's tokens, tabs and buttons.
+ */
+.vb .fd {
+  padding-top: 32px;
+  padding-bottom: 64px;
+}
+.vb .fd-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+.vb .fd-head .h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+.vb .fd-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  margin-top: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.vb .fd-bar .tabs {
+  border-bottom: 0;
+}
+.vb .fd-filters {
+  display: flex;
+  gap: 18px;
+  margin-left: auto;
+  padding-bottom: 14px;
+}
+.vb .fd-filters > a {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t3);
+}
+.vb .fd-filters > a:hover {
+  color: var(--t2);
+}
+.vb .fd-filters > a.on {
+  color: var(--t1);
+}
+.vb .fd-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 720px) 360px;
+  justify-content: space-between;
+  gap: 48px;
+  align-items: start;
+}
+.vb .fd-main {
+  min-width: 0;
+}
+
+/* A few words. */
+.vb .fd-compose {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.vb .fd-compose input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--t1);
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.vb .fd-compose input:focus {
+  outline: none;
+  border-color: var(--line-3);
+}
+.vb .fd-compose select {
+  height: 40px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--t2);
+  background: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.vb .fd-me {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* An item: the avatar, then its line, its body and its footer, on a hairline. */
+.vb .fd-item {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 14px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.vb .fd-av {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  color: var(--v300);
+  background: var(--s2);
+  border-radius: 50%;
+}
+.vb .fd-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vb .fd-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vb .fd-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--t2);
+}
+.vb .fd-who {
+  font-weight: 650;
+  color: var(--t1);
+}
+a.fd-who:hover {
+  text-decoration: underline;
+}
+.vb .fd-aud {
+  display: inline-flex;
+  align-self: center;
+}
+.vb .fd-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--t1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vb .fd-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--t2);
+}
+.vb .fd-sub .up,
+.vb .fd-rail .up {
+  color: var(--win);
+}
+.vb .fd-sub .down,
+.vb .fd-rail .down {
+  color: var(--loss);
+}
+
+/* A clip, played in place. */
+.vb .fd-clip video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.vb .fd-clip-t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t1);
+}
+.vb .fd-clip-t:hover span:first-of-type {
+  text-decoration: underline;
+}
+
+/* Games: one line each, its result on the left edge. */
+.vb .fd-games {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.vb .fd-game {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px 120px 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px 10px 18px;
+  background: var(--s1);
+}
+.vb .fd-game + .fd-game {
+  border-top: 1px solid var(--line);
+}
+.vb .fd-game::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--t4);
+}
+.vb .fd-game.w::before {
+  background: var(--win);
+}
+.vb .fd-game.l::before {
+  background: var(--loss);
+}
+.vb .fd-game .res {
+  font-size: 13px;
+  font-weight: 650;
+}
+.vb .fd-game.w .res {
+  color: var(--win);
+}
+.vb .fd-game.l .res {
+  color: var(--loss);
+}
+.vb a.fd-game:hover {
+  background: var(--s2);
+}
+.vb .fd-move {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--t2);
+}
+.vb .fd-move b {
+  color: var(--t1);
+}
+
+/* GG and the comments. */
+.vb .fd-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.vb .fd-gg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  color: var(--t2);
+  background: var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.vb .fd-gg:hover:not(:disabled) {
+  color: var(--t1);
+  background: var(--s3);
+}
+.vb .fd-gg.on {
+  color: var(--v200);
+  background: rgb(var(--v-rgb) / 0.16);
+  border-color: rgb(var(--v-rgb) / 0.35);
+}
+.vb .fd-gg:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.vb .fd-com {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--t3);
+}
+.vb a.fd-com:hover {
+  color: var(--t1);
+}
+.vb .fd-err {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--loss);
+}
+.vb .fd-more {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 16px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* The rail: plain rows under hairline heads. */
+.vb .fd-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-top: 18px;
+}
+.vb .fd-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  padding-bottom: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--t1);
+  border-bottom: 1px solid var(--line);
+}
+.vb .fd-h .meta {
+  font-weight: 500;
+}
+.vb .fd-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 13px;
+  color: var(--t1);
+}
+.vb .fd-row + .fd-row {
+  border-top: 1px solid var(--line);
+}
+.vb .fd-row .col {
+  min-width: 0;
+}
+.vb .fd-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+@media (max-width: 1100px) {
+  .vb .fd-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vb .fd-rail {
+    order: -1;
+  }
+}
+@media (max-width: 640px) {
+  .vb .fd-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .vb .fd-filters {
+    margin-left: 0;
+    padding: 10px 0 12px;
+  }
+  .vb .fd-game {
+    grid-template-columns: 36px minmax(0, 1fr) 90px;
+  }
+  .vb .fd-game > :nth-child(n + 4) {
+    display: none;
+  }
+  .vb .fd-compose select {
+    display: none;
+  }
+}

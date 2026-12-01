@@ -117,6 +117,9 @@ onBeforeUnmount(() => {
         <Link class="am-r" :href="`/u/${viewer.handle}`" @click="close()"
           ><Icon name="user" :size="16" />My profile</Link
         >
+        <Link class="am-r" href="/feed" @click="close()"
+          ><Icon name="users" :size="16" />Feed</Link
+        >
         <Link class="am-r" href="/account" @click="close()"
           ><Icon name="star" :size="16" />Favorites<span class="end num">{{
             viewer.saved

@@ -73,6 +73,8 @@ const props = defineProps<{
   items?: { legendary: number[]; boots: number[] } | null
   /** Who follows this League account, and whether the signed-in visitor does. */
   follow?: FollowState | null
+  /** The Invade profile that shows this account. */
+  owner?: { handle: string; name: string } | null
   /** The professional player behind this account, when there is one. */
   pro?: {
     slug: string
@@ -812,6 +814,7 @@ function clearFilters() {
               :champion="mainChampion"
               :compare-href="`${base}/compare`"
               :follow="props.follow ?? null"
+              :owner="props.owner ?? null"
               @sync="sync"
               @share="shareOpen = true"
             />

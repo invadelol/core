@@ -66,6 +66,7 @@ const ClipsController = () => import('#controllers/clips_controller')
 const DesktopClipsController = () => import('#controllers/desktop_clips_controller')
 const DesktopCommunityController = () => import('#controllers/desktop_community_controller')
 const ProfilesController = () => import('#controllers/profiles_controller')
+const FeedController = () => import('#controllers/feed_controller')
 const SkinsController = () => import('#controllers/skins_controller')
 const DesktopCollectionController = () => import('#controllers/desktop_collection_controller')
 
@@ -481,6 +482,12 @@ router.post('/api/clips/:id/comments/:comment/report', [ClipsController, 'report
  * summoner catch-all below.
  */
 router.get('/u/:handle/:tab?', [ProfilesController, 'page']).where('handle', /^[A-Za-z0-9_]{2,24}$/)
+
+/** The feed: the signed-in person's Friends and Recommended, GGs and posts. Before the catch-all. */
+router.get('/feed', [FeedController, 'page'])
+router.get('/api/feed', [FeedController, 'list'])
+router.post('/api/feed/gg', [FeedController, 'gg'])
+router.post('/api/feed/posts', [FeedController, 'post'])
 router.put('/api/profile', [ProfilesController, 'save'])
 
 /**
@@ -650,6 +657,11 @@ router.get('/:summoner/:section?', async ({ inertia, params, request, response, 
         .state(invadeUser?.id ?? null, 'player', initialProfile.puuid)
         .catch(() => null)
     : null
+  // The Invade profile that shows this account: its page links to its owner.
+  const { default: profileService } = await import('#services/profiles/profile_service')
+  const owner = initialProfile
+    ? await profileService.ownerOf(initialProfile.puuid).catch(() => null)
+    : null
 
   return inertia.render('summoner', {
     summoner: params.summoner,
@@ -667,6 +679,7 @@ router.get('/:summoner/:section?', async ({ inertia, params, request, response, 
     pro,
     betaTester,
     follow,
+    owner,
     items: kinds?.legendary.size
       ? { legendary: [...kinds.legendary], boots: [...kinds.boots] }
       : null,

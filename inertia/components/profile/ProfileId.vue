@@ -31,6 +31,8 @@ const props = defineProps<{
   compareHref: string
   /** Who follows this League account, and whether the visitor does, when the page was drawn. */
   follow?: FollowState | null
+  /** The Invade profile that shows this account: a link to the person behind it. */
+  owner?: { handle: string; name: string } | null
 }>()
 defineEmits<{ sync: []; share: [] }>()
 
@@ -180,6 +182,13 @@ const views = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'view' : 
       >
       <Link v-if="pro" class="pl-tag pro" :href="`/pro/${pro.slug}`"
         >Pro<template v-if="pro.team">, {{ pro.team.name }}</template></Link
+      >
+      <Link
+        v-if="owner"
+        class="pl-tag owner"
+        :href="`/u/${owner.handle}`"
+        :title="`${owner.name}'s Invade profile`"
+        ><Icon name="user" :size="13" />@{{ owner.handle }}</Link
       >
     </div>
     <p class="meta pl-last" role="status">
