@@ -291,6 +291,8 @@ router
             router.get('/my/clips', [DesktopCommunityController, 'myClips'])
             router.get('/my/games', [DesktopCommunityController, 'myGames'])
             router.get('/clips', [DesktopCommunityController, 'clips'])
+            router.get('/clips/:id/thread', [DesktopCommunityController, 'clipThread'])
+            router.put('/clips/:id/audience', [DesktopCommunityController, 'clipAudience'])
             router.put('/presence', [DesktopCommunityController, 'presence'])
             router.delete('/presence', [DesktopCommunityController, 'presence'])
           })

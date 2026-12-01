@@ -71,6 +71,8 @@ export interface Comment {
   gg: number
   mine: boolean
   champion?: number | null
+  /** On a clip: the moment of it the comment is about (ms from its start). */
+  atMs?: number | null
   owner?: boolean
   mentions?: Person[]
   replies: Comment[]

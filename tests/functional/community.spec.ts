@@ -1033,6 +1033,37 @@ test.group('Community clips', (group) => {
     const ofStranger = await strangerApp.get(`${API}/clips?puuid=${ember.puuid}`)
     assert.lengthOf(ofStranger.body(), 0)
 
+    // The clip's page in the app: its comments with their moments, its GGs; its owner changes
+    // who may watch.
+    const atMoment = await briarApp.post(`${API}/comments`, {
+      item: `clip:${clip.body().id}`,
+      text: 'that kick',
+      atMs: 7000,
+    })
+    atMoment.assertStatus(201)
+    assert.equal(atMoment.body().atMs, 7000)
+    const thread = await briarApp.get(`${API}/clips/${clip.body().id}/thread`)
+    thread.assertStatus(200)
+    assert.deepEqual(
+      thread.body().comments.map((c: { text: string }) => c.text),
+      ['clean', 'that kick']
+    )
+    assert.deepEqual([thread.body().gg, thread.body().mine], [1, true])
+    const notOwner = await briarApp.put(`${API}/clips/${clip.body().id}/audience`, {
+      visibility: 'everyone',
+    })
+    notOwner.assertStatus(404)
+    const everyone = await ember.app.put(`${API}/clips/${clip.body().id}/audience`, {
+      visibility: 'everyone',
+    })
+    everyone.assertStatus(204)
+    const widened = await db.from('invade_feed_item').where('clip_id', clip.body().id).first()
+    assert.equal(widened.audience, 'everyone')
+    const nope = await ember.app.put(`${API}/clips/${clip.body().id}/audience`, {
+      visibility: 'private',
+    })
+    nope.assertStatus(422)
+
     // Link only: out of the feed.
     const edited = await site(http, ember.person)
       .patch(`/api/clips/${clip.body().id}`)

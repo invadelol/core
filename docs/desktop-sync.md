@@ -1283,7 +1283,8 @@ settings; one bad value changes nothing.
   "Show N new".
 
 `GET /people/:id/items?cursor=` → one person's (or `pro:<slug>`'s) items as the viewer may see
-them. `GET /items/:id` → one item, 404 when it is not the viewer's to see.
+them; `:id` may also be the API PUUID of a League account its owner shows (their profile in the
+app). `GET /items/:id` → one item, 404 when it is not the viewer's to see.
 
 An **item**: `{ "id", "kind", "at", "author", "audience", "reactions": { "gg", "mine", "faces":
 [<person>], "comments" }, "comments": [<comment>] (the two newest conversations, two replies
@@ -1315,9 +1316,9 @@ A thread is an item's, a clip's (`clip:<id>`: its comments and GGs live with the
 its page; a shared clip's item answers with its clip's thread) or a game's.
 
 - `GET /comments?item=<id | clip:id>` → `[<comment>]`: 200 conversations, oldest first, each
-  with its replies. A comment: `{ "id", "author", "text", "at", "gg", "mine", "champion" (what
-  its writer played in that game), "owner" (the thread's author wrote it), "mentions",
-  "replies": [<comment>], "more"? }`.
+  with its newest 50 replies (`more`: how many others). A comment: `{ "id", "author", "text",
+  "at", "gg", "mine", "champion" (what its writer played in that game), "owner" (the thread's
+  author wrote it), "mentions", "replies": [<comment>], "more"? }`.
 - `POST /comments` `{ "item", "text": 1 to 500, "parent"?: <a conversation, never a reply>,
   "mentions"?: [<id>] }` → 201, the comment. Without `mentions`, `@names` of people the writer
   follows or is followed by are found in the text. A clip keeps its comment rule (off, the game's
@@ -1381,4 +1382,8 @@ many friends were sent; nothing about anyone else: not the list, not the misses.
   League account of theirs that played it is found.
 - `GET /clips?puuid=<api puuid>` → a League account's clips the viewer may watch, newest first
   (a profile's Clips): `[<clip> & { "matchId", "views", "gg", "comments", "mine", "at" }]`.
+- `GET /clips/:id/thread` → `{ "comments", "gg", "mine" }`: a clip's page in the app (its
+  comments carry `atMs`, the moment they name; `POST /comments` takes `atMs` on a clip).
+  `PUT /clips/:id/audience` `{ "visibility": "everyone" | "friends" | "link" }` → 204: its owner
+  only (404 for anyone else); the feed item follows.
 - `GET /me` → the person, and `unread`.

@@ -1,4 +1,4 @@
-import db from '@adonisjs/lucid/services/db'
+import { plainQuery } from '#services/community/sql'
 import moderation from '#services/moderation/moderation'
 import communityPeople, { notBlocked } from '#services/community/people'
 import { COMMUNITY_LIMITS, type Comment, type Person } from '#services/community/types'
@@ -20,6 +20,7 @@ type Row = {
   parent_id: string | null
   body: string
   champion_id: number | null
+  at_ms: number | null
   created_at: Date
   mentions: string[] | null
   gg: number
@@ -38,7 +39,7 @@ export function cleanText(value: unknown, max = COMMUNITY_LIMITS.text) {
 }
 
 const COLUMNS = `cc.id::text, cc.user_id, cc.parent_id::text, cc.body, cc.champion_id,
-  cc.created_at, cc.mentions::text[] AS mentions,
+  cc.at_ms, cc.created_at, cc.mentions::text[] AS mentions,
   (SELECT count(*) FROM invade_gg g
     WHERE g.target_kind = 'comment' AND g.target_id = cc.id::text)::int AS gg,
   EXISTS (SELECT 1 FROM invade_gg g WHERE g.target_kind = 'comment'
@@ -61,7 +62,7 @@ class CommunityThreads {
     if (!clips.length && !items.length) return out
     const visible = await moderation.visibility()
     const shown = `cc.parent_id IS NULL AND ${visible.thread('cc')} AND ${notBlocked('cc.user_id')}`
-    const tops = await db.rawQuery(
+    const tops = await plainQuery(
       `SELECT x.* FROM (
          SELECT 'clip:' || t.id AS thread, cc.* FROM unnest(:clips::text[]) t(id)
          CROSS JOIN LATERAL (
@@ -82,7 +83,7 @@ class CommunityThreads {
     const topRows = tops.rows as Row[]
     const replyRows: Row[] = []
     if (topRows.length && options.replies > 0) {
-      const replies = await db.rawQuery(
+      const replies = await plainQuery(
         `SELECT * FROM (
            SELECT ${COLUMNS}, '' AS thread, 0 AS replies,
              row_number() OVER (PARTITION BY cc.parent_id ORDER BY cc.created_at DESC) AS n
@@ -111,6 +112,7 @@ class CommunityThreads {
         gg: Number(row.gg),
         mine: Boolean(row.mine),
         champion: row.champion_id,
+        atMs: row.at_ms,
         owner: owner !== null && row.user_id === owner,
         mentions: (row.mentions ?? []).map((m) => people.get(m)).filter((p): p is Person => !!p),
         replies: [],
@@ -148,7 +150,7 @@ class CommunityThreads {
     const visible = await moderation.visibility()
     const shown = `${visible.thread('cc')} AND ${notBlocked('cc.user_id')}`
     const target = `g.target_kind = t.kind AND g.target_id = t.id`
-    const result = await db.rawQuery(
+    const result = await plainQuery(
       `SELECT t.kind, t.id,
          (SELECT count(*) FROM invade_gg g WHERE ${target})::int AS gg,
          EXISTS (SELECT 1 FROM invade_gg g WHERE ${target} AND g.user_id = :viewer::uuid) AS mine,

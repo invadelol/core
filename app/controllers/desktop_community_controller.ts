@@ -248,6 +248,19 @@ export default class DesktopCommunityController {
     return run(ctx, COMMUNITY_RATES.read, (user) => discover.myClips(user))
   }
 
+  async clipThread(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) =>
+      communityActions.clipThread(user, ctx.params.id)
+    )
+  }
+
+  async clipAudience(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.settings, async (user) => {
+      await communityActions.clipAudience(user, ctx.params.id, ctx.request.input('visibility'))
+      return ctx.response.noContent()
+    })
+  }
+
   async clips(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.read, (user) =>
       discover.clipsOf(user, ctx.request.input('puuid'))

@@ -91,6 +91,25 @@ class CommunityActions {
     }
   }
 
+  /**
+   * A clip's whole thread as its page in the app reads it: the comments (with the moments they
+   * name), the GGs on the clip and whether one is the viewer's.
+   */
+  async clipThread(user: SignedIn, id: unknown) {
+    if (typeof id !== 'string') throw gone()
+    const thread = await this.thread(user, `clip:${id}`)
+    const comments = await this.comments(user, `clip:${id}`)
+    return { comments, gg: thread.clip!.gg, mine: thread.clip!.ggByViewer }
+  }
+
+  /** Its owner changes who may watch a clip: everyone, friends, the link (its feed item follows). */
+  async clipAudience(user: SignedIn, id: unknown, visibility: unknown) {
+    if (!['everyone', 'friends', 'link'].includes(visibility as string)) {
+      throw AccountError.invalid('Choose who can watch it.')
+    }
+    await clipService.edit(user, id, { visibility })
+  }
+
   /** The person played in the game (one of their League accounts is among its players). */
   private async playedIn(userId: string, matchId: string | null) {
     const owned = await this.owned(userId)
@@ -120,7 +139,7 @@ class CommunityActions {
     const key = threadKey(thread.ref)
     const loaded = await communityThreads.load([thread.ref], user.id, {
       top: COMMUNITY_LIMITS.thread,
-      replies: 1000,
+      replies: 50,
       owners: new Map([[key, thread.owner]]),
     })
     return loaded.get(key) ?? []
@@ -133,7 +152,7 @@ class CommunityActions {
    */
   async comment(
     user: SignedIn,
-    input: { item?: unknown; text?: unknown; parent?: unknown; mentions?: unknown }
+    input: { item?: unknown; text?: unknown; parent?: unknown; mentions?: unknown; atMs?: unknown }
   ): Promise<Comment> {
     const thread = await this.thread(user, input.item)
     const text = cleanText(input.text)
@@ -147,6 +166,7 @@ class CommunityActions {
       id = await commentService.add(user, thread.clip, {
         body: text,
         parentId: input.parent ?? null,
+        atMs: input.atMs,
         mentions,
       })
       if (input.parent)
