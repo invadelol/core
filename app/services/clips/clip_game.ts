@@ -31,6 +31,13 @@ export const SEARCH_RETRY_AFTER = 20
 /** Clips whose game is looked after: the ones posted within this span. */
 export const SETTLE_WINDOW_MS = 2 * 86_400_000
 
+/**
+ * A missing game is asked for again only for clips this recent: match-v5 publishes a game minutes
+ * after it ends, so one still missing hours later is a game Riot never gives (a custom game, the
+ * Practice Tool), and asking on would only spend the Riot budget.
+ */
+export const ASK_AGAIN_MS = 6 * 3600_000
+
 /** Clips looked after per round, newest first. */
 const SETTLE_MAX = 200
 
@@ -75,6 +82,7 @@ interface SettleRow {
   recap: unknown
   start_ms: number
   duration_ms: number
+  created_at: Date
 }
 
 /** What the queue needs from the stores and from Riot (tests stand in for them). */
@@ -270,13 +278,21 @@ export class ClipGames {
         'status',
         'recap',
         'start_ms',
-        'duration_ms'
+        'duration_ms',
+        'created_at'
       )) as SettleRow[]
     const result = { queued: 0, linked: 0, removed: 0 }
     if (!rows.length) return result
     const games = unique(rows.map((r) => r.match_id))
     const stored = await this.deps.stored(games)
-    for (const id of games) if (!stored.has(id) && this.deps.enqueue(id)) result.queued++
+    const recent = new Set(
+      rows
+        .filter((r) => new Date(r.created_at).getTime() > this.now() - ASK_AGAIN_MS)
+        .map((r) => r.match_id)
+    )
+    for (const id of games) {
+      if (!stored.has(id) && recent.has(id) && this.deps.enqueue(id)) result.queued++
+    }
     const ready = rows.filter((r) => stored.has(r.match_id))
     if (!ready.length) return result
 

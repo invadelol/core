@@ -1092,9 +1092,10 @@ keep the shape of §1 and the codes of §10, plus:
   named game Riot has not given yet does not hold the clip back: it is made on the person's League
   account most likely to have played it (the one shown on that server) and answered with
   `"game": "fetching"`; its match card and its place on the match page come once the game is
-  stored. Every two minutes core asks again for the games of the clips posted in the last two days
-  that it still lacks, and links each clip whose game came in to the person's seat in it (their
-  League account and champion there). A clip none of the person's League accounts played is
+  stored. Every two minutes core asks again for the games of the clips posted in the last six hours
+  that it still lacks (a game Riot has not given by then never comes: a custom game, the Practice
+  Tool), and links each clip of the last two days whose game came in to the person's seat in it
+  (their League account and champion there). A clip none of the person's League accounts played is
   taken down. Without a `matchId`, a game Riot does not list yet answers `503 E_CLIP_GAME_PENDING`
   (`Retry-After` in seconds): the app posts again. The app never sends the game itself.
 - `clipStartMs` (where the clip starts, game time in ms) and `durationMs` (1 to 60 seconds).
