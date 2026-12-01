@@ -94,6 +94,42 @@ export default class DesktopAccountController {
     })
   }
 
+  /** One of the person's League accounts leaves the account, as "Not mine" on the site (§10.4.1). */
+  async removeAccount(ctx: HttpContext) {
+    const current = device(ctx)
+    await limit(LIMITS.change, current.id)
+    return run(async () => {
+      const user = await connected(current)
+      const account = await accountService.removeAccount(user, ctx.params.puuid)
+      ctx.response.header('Cache-Control', 'no-store')
+      return ctx.response.ok(account)
+    })
+  }
+
+  /** Another app of the person's leaves the account, as Disconnect on the site (§10.4.1). */
+  async signOutApp(ctx: HttpContext) {
+    const current = device(ctx)
+    await limit(LIMITS.change, current.id)
+    return run(async () => {
+      const user = await connected(current)
+      const account = await accountService.signOutApp(user, ctx.params.id)
+      ctx.response.header('Cache-Control', 'no-store')
+      return ctx.response.ok(account)
+    })
+  }
+
+  /** Every other app of the person's leaves the account; this one stays (§10.4.1). */
+  async signOutOtherApps(ctx: HttpContext) {
+    const current = device(ctx)
+    await limit(LIMITS.change, current.id)
+    return run(async () => {
+      const user = await connected(current)
+      const account = await accountService.signOutOtherApps(user, current.id)
+      ctx.response.header('Cache-Control', 'no-store')
+      return ctx.response.ok(account)
+    })
+  }
+
   /** This app leaves the account; its device, games and local data stay. */
   async disconnect(ctx: HttpContext) {
     await accountService.disconnect(device(ctx).id)

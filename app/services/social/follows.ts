@@ -2,6 +2,7 @@ import db from '@adonisjs/lucid/services/db'
 import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import { AccountError } from '#services/accounts/errors'
 import moderation from '#services/moderation/moderation'
+import notify from '#services/community/notify'
 import {
   PRO_SLUG,
   PUUID,
@@ -147,6 +148,26 @@ class FollowService {
     if (!(await this.exists(trx, kind, id))) {
       throw AccountError.notFound('This person or player is not on Invade.')
     }
+    if (kind === 'user') {
+      const blocked = await trx.rawQuery(
+        `SELECT 1 FROM invade_block
+         WHERE (user_id = :a AND blocked_id = :b) OR (user_id = :b AND blocked_id = :a) LIMIT 1`,
+        { a: userId, b: id }
+      )
+      if (blocked.rows.length) throw AccountError.notFound('This person is not on Invade.')
+      // A person who approves new followers is asked first.
+      const settings = await trx.from('invade_social_settings').where('user_id', id).first()
+      if (settings?.approve) {
+        await trx
+          .knexQuery()
+          .table('invade_follow_request')
+          .insert({ follower_id: userId, target_id: id })
+          .onConflict(['follower_id', 'target_id'])
+          .ignore()
+        await notify.send([{ to: id, actor: userId, kind: 'follow' }], trx)
+        return
+      }
+    }
     const [{ total }] = await trx
       .from('invade_follow')
       .where('follower_id', userId)
@@ -162,6 +183,7 @@ class FollowService {
       .insert({ follower_id: userId, target_kind: kind, target_id: id })
       .onConflict(['follower_id', 'target_kind', 'target_id'])
       .ignore()
+    if (kind === 'user') await notify.send([{ to: id, actor: userId, kind: 'follow' }], trx)
   }
 
   /** Stops following; a follow that is not there is already gone. */
@@ -173,6 +195,7 @@ class FollowService {
       .from('invade_follow')
       .where({ follower_id: userId, target_kind: kind, target_id: id })
       .delete()
+    if (kind === 'user') await notify.retract({ to: id, actor: userId, kind: 'follow' }, trx)
   }
 
   private async exists(trx: QueryClientContract, kind: FollowKind, id: string) {

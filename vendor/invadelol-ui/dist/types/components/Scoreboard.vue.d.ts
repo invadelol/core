@@ -9,8 +9,8 @@ import '../styles/detail.css';
  * player row follows the table spec, the viewed player's row in brand. A name links to that
  * player (through the host's `linkTo` / `onOpen`). A row opens that player's game under it
  * (`PlayerDetail`), one at a time: a click anywhere on it but a link, or its chevron button.
- * Every player whose Solo/Duo rank the source knows has it at the end of the name's line
- * (`RankTag`, short in a narrow table, after the position on a phone), and a known pro their tag
+ * Every player whose Solo/Duo rank the source knows has it at the end of the name's line in a
+ * wide table, after the position (short) in a narrower one (`RankTag`), and a known pro their tag
  * after the position and the lead (`ProTag`, to their pro page). Neither moves what comes before
  * it when a host fills them in after the game.
  * Stat heads carry Riot's icons; when a translated name no longer fits its column, every head

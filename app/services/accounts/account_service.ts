@@ -57,7 +57,7 @@ const SETTING_COLUMNS = {
 } as const satisfies Record<keyof AccountSettings, string>
 
 const SETTING_VALUES: Record<keyof AccountSettings, (value: unknown) => boolean> = {
-  clipVisibility: (v) => v === 'everyone' || v === 'link' || v === 'private',
+  clipVisibility: (v) => v === 'everyone' || v === 'friends' || v === 'link' || v === 'private',
   clipComments: (v) => v === 'everyone' || v === 'game' || v === 'off',
   clipsOnProfile: (v) => typeof v === 'boolean',
   allowTags: (v) => typeof v === 'boolean',
@@ -227,16 +227,61 @@ class AccountService {
     if (!Array.isArray(ops) || !ops.length || ops.length > ACCOUNT_LIMITS.ops) {
       throw AccountError.invalid(`Send 1 to ${ACCOUNT_LIMITS.ops} changes.`)
     }
-    // The person's row is locked for the change: limits and the main account stay consistent
-    // when the site and the app write at the same moment.
-    await db.transaction(async (trx) => {
-      await trx.from('invade_user').where('id', user.id).forUpdate().firstOrFail()
+    await this.locked(user, async (trx) => {
       for (const op of ops) {
         if (!op || typeof op !== 'object' || (source === 'app' && !APP_OPS.has(op.op))) {
           throw AccountError.invalid('Unknown change.')
         }
         await this.apply(trx, user, op as SiteAccountOp)
       }
+    })
+    return this.snapshot(user)
+  }
+
+  /**
+   * Work on the person's account with their row locked: limits and the main account stay
+   * consistent when the site and the app write at the same moment.
+   */
+  private async locked(user: SignedIn, work: (trx: TransactionClientContract) => Promise<void>) {
+    await db.transaction(async (trx) => {
+      await trx.from('invade_user').where('id', user.id).forUpdate().firstOrFail()
+      await work(trx)
+    })
+  }
+
+  /**
+   * A League account leaves the person's account from their connected app (§10.4.1): the
+   * website's "Not mine", same rule (off the list until the app proves it again on request, the
+   * main moving on). Answers the account as it now is.
+   */
+  async removeAccount(user: SignedIn, puuid: unknown) {
+    await this.locked(user, (trx) =>
+      this.apply(trx, user, { op: 'notMine', puuid } as SiteAccountOp)
+    )
+    return this.snapshot(user)
+  }
+
+  /**
+   * Signs one app out of the person's account from another of their apps (§10.4.1): the
+   * website's Disconnect, same rule (only an app connected to this account). Its device, games
+   * and local data stay.
+   */
+  async signOutApp(user: SignedIn, deviceId: unknown) {
+    await this.locked(user, (trx) =>
+      this.apply(trx, user, { op: 'disconnect', deviceId } as SiteAccountOp)
+    )
+    return this.snapshot(user)
+  }
+
+  /** Signs every other app out of the person's account, keeping the one asking (§10.4.1). */
+  async signOutOtherApps(user: SignedIn, keepDeviceId: string) {
+    await this.locked(user, async (trx) => {
+      await trx
+        .from('invade_device_user')
+        .where('user_id', user.id)
+        .whereNot('device_id', keepDeviceId)
+        .delete()
+      logger.info({ user: user.id }, 'other apps signed out of the account')
     })
     return this.snapshot(user)
   }
@@ -520,14 +565,17 @@ class AccountService {
 
   /**
    * Deletes the account and everything attached to it: its clips and their files, its follows
-   * (both ways), its saved items and its builds. League data and the desktop apps stay.
+   * (both ways), its saved items, its builds, its posts, comments, GGs, blocks and notifications. League data and the desktop apps stay.
    */
   async remove(user: SignedIn) {
     const { default: clipService } = await import('#services/clips/clip_service')
+    const { default: communityItems } = await import('#services/community/items')
     const clips = await clipService.idsOf(user.id)
     await clipService.purge(clips)
     await db.transaction(async (trx) => {
       await savedService.forgetClips(trx, clips)
+      // Their posts, comments and notifications go with the account; the GGs on them too.
+      await communityItems.forgetAccount(trx, user.id)
       await followService.forget(trx, user.id)
       await trx.from('invade_user').where('id', user.id).delete()
     })

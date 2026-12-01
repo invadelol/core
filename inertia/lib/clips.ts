@@ -21,6 +21,7 @@ export function gameClock(ms: number) {
 
 export const VISIBILITY_WORDS: Record<ClipVisibility, string> = {
   everyone: 'Everyone can watch',
+  friends: 'Friends can watch',
   link: 'Only with the link',
   private: 'Only me',
 }

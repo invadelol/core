@@ -42,7 +42,7 @@ export interface FriendCard {
   isViewer: boolean
 }
 
-export type ClipCardVisibility = 'everyone' | 'link' | 'private'
+export type ClipCardVisibility = 'everyone' | 'friends' | 'link' | 'private'
 
 /** A posted clip as the profile's Clips tab and showcases draw it. */
 export interface ClipCard {

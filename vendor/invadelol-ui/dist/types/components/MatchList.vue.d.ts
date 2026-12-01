@@ -3,11 +3,11 @@ import '../styles/base.css';
 import '../styles/primitives.css';
 import '../styles/profile.css';
 /**
- * The feed: a title with one summary line of what it shows (record, KDA, form), one filter bar,
- * then the games grouped by day (or by champion). A row opens the host's `detail` slot right below it
- * (`{ game }`: the host loads the game and renders `MatchDetail`). With `loadMore`, older games
- * load as the end comes into view (`MoreMatches`): stored pages freely, and the list ends quietly when
- * the source holds older games back.
+ * The feed: a title with one summary line of what it shows (record, KDA, form; with `lastGames`, the
+ * latest games' record in words), one filter bar, then the games grouped by day (or by champion). A
+ * row opens the host's `detail` slot right below it (`{ game }`: the host loads the game and renders
+ * `MatchDetail`). With `loadMore`, older games load as the end comes into view (`MoreMatches`):
+ * stored pages freely, and the list ends quietly when the source holds older games back.
  */
 type __VLS_Props = {
     /** Whose games these are (favorites). */
@@ -32,6 +32,11 @@ type __VLS_Props = {
     }>;
     /** A game to open and scroll to once it is in the list (a deep link). */
     focus?: number | null;
+    /**
+     * The head sums up the latest this many games the filters keep, in words ("Last 15: 8W 7L,
+     * 53%, 3.09 KDA"), after how many games they keep, instead of the figures and the squares.
+     */
+    lastGames?: number | null;
 };
 type __VLS_Slots = {
     detail?: (props: {
@@ -66,6 +71,7 @@ declare const __VLS_base: import("vue").DefineComponent<__VLS_PublicProps, {}, {
         retryAfterMs: number;
     }>;
     focus: number | null;
+    lastGames: number | null;
 }, {}, {}, {}, string, import("vue").ComponentProvideOptions, false, {}, any>;
 declare const __VLS_export: __VLS_WithSlots<typeof __VLS_base, __VLS_Slots>;
 declare const _default: typeof __VLS_export;

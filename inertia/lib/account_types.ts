@@ -93,7 +93,7 @@ export interface AccountCounts {
 }
 
 /** Who may watch a new clip, and who may comment on it. */
-export type ClipAudience = 'everyone' | 'link' | 'private'
+export type ClipAudience = 'everyone' | 'friends' | 'link' | 'private'
 export type ClipComments = 'everyone' | 'game' | 'off'
 
 export interface AccountSettings {

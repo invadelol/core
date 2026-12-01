@@ -5,7 +5,7 @@ import type { Match } from './types.js'
  * Shared by the server and the pages.
  */
 
-export type ClipVisibility = 'everyone' | 'link' | 'private'
+export type ClipVisibility = 'everyone' | 'friends' | 'link' | 'private'
 export type ClipCommentRule = 'everyone' | 'game' | 'off'
 
 export const CLIP_EVENT_KINDS = [

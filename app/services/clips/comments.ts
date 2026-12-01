@@ -4,6 +4,7 @@ import { AccountError } from '#services/accounts/errors'
 import moderation from '#services/moderation/moderation'
 import { SHOWN_MAIN_COLUMNS, SHOWN_MAIN_JOIN, UUID, avatarOf, iso } from '#services/social/cards'
 import type { SignedIn } from '#services/accounts/session_service'
+import notify from '#services/community/notify'
 import type { Clip, ClipComment } from '../../../inertia/lib/clip_types.js'
 
 export const COMMENT_LIMITS = { body: 500, perClip: 2000 }
@@ -107,8 +108,8 @@ class CommentService {
   async add(
     user: SignedIn,
     clip: Clip,
-    input: { body?: unknown; parentId?: unknown; atMs?: unknown }
-  ): Promise<void> {
+    input: { body?: unknown; parentId?: unknown; atMs?: unknown; mentions?: string[] }
+  ): Promise<string> {
     const body = cleanBody(input.body)
     if (!body) {
       throw AccountError.invalid(`Write 1 to ${COMMENT_LIMITS.body} characters.`)
@@ -129,12 +130,14 @@ class CommentService {
       )
     }
     let parentId: string | null = null
+    let parentWriter: string | null = null
     if (input.parentId !== undefined && input.parentId !== null) {
       const parent =
         typeof input.parentId === 'string' ? await this.find(clip.id, input.parentId) : null
       // Replies answer a conversation, never another reply.
       if (!parent || parent.parentId) throw AccountError.notFound('This comment is gone.')
       parentId = parent.id
+      parentWriter = parent.userId
     }
     const [{ total }] = await db
       .from('invade_clip_comment')
@@ -143,14 +146,45 @@ class CommentService {
     if (Number(total) >= COMMENT_LIMITS.perClip) {
       throw AccountError.limit('This clip cannot take more comments.')
     }
-    await db.table('invade_clip_comment').insert({
-      clip_id: clip.id,
-      user_id: user.id,
-      parent_id: parentId,
-      body,
-      at_ms: atMs,
-      champion_id: champion,
-    })
+    const mentions = (input.mentions ?? []).filter((id) => UUID.test(id))
+    const [row] = await db
+      .table('invade_clip_comment')
+      .insert({
+        clip_id: clip.id,
+        user_id: user.id,
+        parent_id: parentId,
+        body,
+        at_ms: atMs,
+        champion_id: champion,
+        mentions: `{${mentions.join(',')}}`,
+      })
+      .returning('id')
+    const id = String(row.id ?? row)
+    // The clip's owner hears of a comment, a comment's writer of a reply, the people named of it.
+    const told = parentId ? parentWriter : clip.author.id
+    await notify.send([
+      ...(told
+        ? [
+            {
+              to: told,
+              actor: user.id,
+              kind: parentId ? ('reply' as const) : ('comment' as const),
+              clipId: clip.id,
+              commentId: id,
+            },
+          ]
+        : []),
+      ...mentions
+        .filter((m) => m !== told)
+        .map((m) => ({
+          to: m,
+          actor: user.id,
+          kind: 'mention' as const,
+          clipId: clip.id,
+          commentId: id,
+        })),
+    ])
+    return id
   }
 
   /** A comment of the clip as its thread shows it, or null (unknown, taken down, hidden). */
@@ -212,23 +246,40 @@ class CommentService {
     target: { kind: 'clip' | 'comment'; id: string },
     on: boolean
   ) {
+    let owner: string | null = null
     if (target.kind === 'comment') {
       const comment = await this.find(clip.id, target.id)
       if (!comment) throw AccountError.notFound('This comment is gone.')
       if (comment.userId === user.id) throw AccountError.invalid('This is your own comment.')
+      owner = comment.userId
     } else if (clip.mine) {
       throw AccountError.invalid('This is your own clip.')
     }
     const key = { user_id: user.id, target_kind: target.kind, target_id: target.id }
     if (on) {
-      await db
+      const inserted = await db
         .knexQuery()
         .table('invade_gg')
         .insert(key)
         .onConflict(['user_id', 'target_kind', 'target_id'])
         .ignore()
+        .returning('user_id')
+      const to = target.kind === 'clip' ? clip.author.id : (owner ?? null)
+      if (inserted.length && to) {
+        await notify.send([
+          {
+            to,
+            actor: user.id,
+            kind: 'gg',
+            clipId: clip.id,
+            commentId: target.kind === 'comment' ? target.id : null,
+            target,
+          },
+        ])
+      }
     } else {
       await db.from('invade_gg').where(key).delete()
+      await notify.retract({ actor: user.id, kind: 'gg', target })
     }
     const [{ total }] = await db
       .from('invade_gg')
