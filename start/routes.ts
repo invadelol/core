@@ -69,6 +69,7 @@ const ProfilesController = () => import('#controllers/profiles_controller')
 const FeedController = () => import('#controllers/feed_controller')
 const SkinsController = () => import('#controllers/skins_controller')
 const DesktopCollectionController = () => import('#controllers/desktop_collection_controller')
+const DiscordInteractionsController = () => import('#controllers/discord_interactions_controller')
 
 // API routes group
 router
@@ -314,6 +315,9 @@ router
 
     /** The beta build workflow uploads installers here (docs/desktop-sync.md §8.6). */
     router.put('/beta/upload', [DesktopBetaController, 'upload'])
+
+    /** Discord's interactions for the community server's bot (signed by Discord). */
+    router.post('/discord/interactions', [DiscordInteractionsController, 'handle'])
   })
   .prefix('/api')
 
