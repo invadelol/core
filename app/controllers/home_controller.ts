@@ -3,7 +3,7 @@ import championStatsService from '#services/champion_stats_service'
 import homeService from '#services/home_service'
 import proService from '#services/pro_service'
 import { championSlug } from '../../inertia/lib/champions.js'
-import { DISCORD_URL, REPO_URL, X_URL } from '../../inertia/lib/links.js'
+import { DISCORD_URL, INSTAGRAM_URL, REPO_URL, X_URL } from '../../inertia/lib/links.js'
 import { RENDERER } from '#services/og/version'
 import { ENTITY } from '#services/page_meta'
 
@@ -64,7 +64,7 @@ export default class HomeController {
           'url': `${SITE}/`,
           'logo': `${SITE}/icons/icon-512.png`,
           'description': ORGANIZATION_DESCRIPTION,
-          'sameAs': [X_URL, DISCORD_URL, REPO_URL],
+          'sameAs': [X_URL, INSTAGRAM_URL, DISCORD_URL, REPO_URL],
         },
       ],
     })
