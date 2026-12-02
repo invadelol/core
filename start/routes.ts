@@ -57,6 +57,7 @@ const ProsController = () => import('#controllers/pros_controller')
 const StatsController = () => import('#controllers/stats_controller')
 const LobbyGamesController = () => import('#controllers/lobby_games_controller')
 const TierListsController = () => import('#controllers/tier_lists_controller')
+const DiscordInteractionsController = () => import('#controllers/discord_interactions_controller')
 
 // API routes group
 router
@@ -209,6 +210,9 @@ router
 
     /** The beta build workflow uploads installers here (docs/desktop-sync.md §8.6). */
     router.put('/beta/upload', [DesktopBetaController, 'upload'])
+
+    /** Discord's interactions for the community server's bot (signed by Discord). */
+    router.post('/discord/interactions', [DiscordInteractionsController, 'handle'])
   })
   .prefix('/api')
 

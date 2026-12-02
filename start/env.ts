@@ -89,6 +89,10 @@ export default await Env.create(new URL('../', import.meta.url), {
   DISCORD_BOT_TOKEN: Env.schema.string.optional(),
   /** The Discord forum channel bug reports are posted in (default: the server's bug forum). */
   DISCORD_BUGS_FORUM: Env.schema.string.optional(),
+  /** The bot application's public key, to check interactions (default: the Invade app's). */
+  DISCORD_PUBLIC_KEY: Env.schema.string.optional(),
+  /** How many Beta Testers the server takes before applicants go on the waitlist (default 30). */
+  BETA_SEATS: Env.schema.number.optional(),
 
   /*
   |----------------------------------------------------------
