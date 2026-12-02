@@ -205,14 +205,14 @@ router
         router
           .post('/reports', [DesktopReportsController, 'store'])
           .use(middleware.desktopAuth({ optional: true }))
+        // Discord's interactions for the community server's bot: machine to machine like the
+        // routes above, signed by Discord (Ed25519) instead of by a device.
+        router.post('/discord/interactions', [DiscordInteractionsController, 'handle'])
       })
       .prefix('/desktop')
 
     /** The beta build workflow uploads installers here (docs/desktop-sync.md §8.6). */
     router.put('/beta/upload', [DesktopBetaController, 'upload'])
-
-    /** Discord's interactions for the community server's bot (signed by Discord). */
-    router.post('/discord/interactions', [DiscordInteractionsController, 'handle'])
   })
   .prefix('/api')
 

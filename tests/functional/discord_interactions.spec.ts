@@ -14,6 +14,7 @@ import { interactionKey } from '#controllers/discord_interactions_controller'
 import {
   FakeApplicants,
   FakeDiscord,
+  INTERACTIONS_PATH,
   MemoryStore,
   discordKeys,
   postInteraction,
@@ -166,7 +167,7 @@ test.group('Discord interactions: the beta program', (group) => {
   }
 
   test('refuses requests Discord did not sign', async ({ client }) => {
-    const unsigned = await client.post('/api/discord/interactions').json({ type: 1 })
+    const unsigned = await client.post(INTERACTIONS_PATH).json({ type: 1 })
     unsigned.assertStatus(401)
 
     const other = discordKeys()

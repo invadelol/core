@@ -28,7 +28,7 @@ import {
 
 /**
  * The beta program on the Invade Discord server, run by the bot through interactions
- * (POST /api/discord/interactions):
+ * (POST /api/desktop/discord/interactions):
  *
  * - "Apply" in #join-the-beta opens a form; the answers become a review post in
  *   #beta-applications, with what the site knows about the person, and Accept / Decline buttons.

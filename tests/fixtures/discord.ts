@@ -12,6 +12,8 @@ import {
 } from '#services/discord/discord_api'
 import type { ApplicantContext, ApplicantLookup } from '#services/discord/applicant_context'
 
+export const INTERACTIONS_PATH = '/api/desktop/discord/interactions'
+
 /** A key pair standing in for Discord's: tests sign interactions with the private half. */
 export function discordKeys() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
@@ -33,7 +35,7 @@ export function postInteraction(
 ) {
   const body = JSON.stringify(payload)
   return http
-    .post('/api/discord/interactions')
+    .post(INTERACTIONS_PATH)
     .headers({
       'X-Signature-Ed25519': signInteraction(privateKey, body, timestamp),
       'X-Signature-Timestamp': String(timestamp),
