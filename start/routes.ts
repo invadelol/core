@@ -23,7 +23,7 @@ import { ANALYTICS_PANELS, analyticsUrls } from '#constants/analytics'
 import { notFoundPage } from '#services/page_meta'
 import { isRiotIdAddress } from '#services/riot_id'
 import type { HttpContext } from '@adonisjs/core/http'
-import { BETA_URL, BUGS_URL, DISCORD_URL, X_URL } from '../inertia/lib/links.js'
+import { BETA_URL, BUGS_URL, DISCORD_URL, INSTAGRAM_URL, X_URL } from '../inertia/lib/links.js'
 import { FORMATS, cardImagePath, parseCard } from '../inertia/lib/share_card.js'
 
 const SummonersController = () => import('#controllers/summoners_controller')
@@ -315,8 +315,9 @@ router.post('/api/new-dawn/votes/:rumour', [NewDawnController, 'vote'])
 /** The community server, before the summoner catch-all below. */
 router.get('/discord', ({ response }) => response.redirect(DISCORD_URL, false, 302))
 
-/** The X account, before the summoner catch-all below. */
+/** The X and Instagram accounts, before the summoner catch-all below. */
 router.get('/x', ({ response }) => response.redirect(X_URL, false, 302))
+router.get('/instagram', ({ response }) => response.redirect(INSTAGRAM_URL, false, 302))
 
 /** The desktop app's "Report a bug" button, so its target can change without an app release. */
 router.get('/bugs', ({ response }) => response.redirect(BUGS_URL, false, 302))

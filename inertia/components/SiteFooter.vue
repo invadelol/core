@@ -6,11 +6,12 @@ import Icon from './ui/Icon.vue'
 import DiscordMark from './header/DiscordMark.vue'
 import ThemeChoice from './header/ThemeChoice.vue'
 import { prefetchOnTouch } from './header/prefetch.js'
-import { DISCORD_URL, REPO_URL, X_URL } from '../lib/links.js'
+import SocialIcon from './pros/SocialIcon.vue'
+import { DISCORD_URL, INSTAGRAM_URL, REPO_URL, X_URL } from '../lib/links.js'
 import { FOOTER_COLUMNS, NEW_DAWN_LINK, patchPath } from '../lib/site_nav.js'
 
 /**
- * The foot of every page (Facet): the mark and one line on what Invade is, the Discord and X,
+ * The foot of every page (Facet): the mark and one line on what Invade is, the Discord, X and Instagram,
  * then four columns (Tier list, Leaderboards, Esports, Invade, with New Dawn under the patch
  * notes); under a hairline, Riot's notice, the policies and the theme.
  */
@@ -59,6 +60,15 @@ const year = new Date().getFullYear()
               <a class="btn sm" :href="X_URL" target="_blank" rel="noreferrer" data-track="footer_x"
                 >X</a
               >
+              <a
+                class="btn sm ico"
+                :href="INSTAGRAM_URL"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Invade on Instagram"
+                data-track="footer_instagram"
+                ><SocialIcon name="instagram" :size="16"
+              /></a>
               <a
                 class="btn sm ico"
                 :href="REPO_URL"

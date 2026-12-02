@@ -73,7 +73,7 @@ test.group('Privacy policy and legal notice', (group) => {
     assert.notInclude(legal.text(), '6-III-2')
   })
 
-  test('/terms, /discord, /x redirect', async ({ client }) => {
+  test('/terms, /discord, /x, /instagram redirect', async ({ client }) => {
     const terms = await client.get('/terms').redirects(0)
     terms.assertStatus(302)
     terms.assertHeader('location', '/legal#terms')
@@ -83,6 +83,9 @@ test.group('Privacy policy and legal notice', (group) => {
     const x = await client.get('/x').redirects(0)
     x.assertStatus(302)
     x.assertHeader('location', 'https://x.com/invadedotlol')
+    const instagram = await client.get('/instagram').redirects(0)
+    instagram.assertStatus(302)
+    instagram.assertHeader('location', 'https://www.instagram.com/invadelol/')
     const bugs = await client.get('/bugs').redirects(0)
     bugs.assertStatus(302)
     bugs.assertHeader('location', 'https://discord.gg/JC2QTNmDyu')
