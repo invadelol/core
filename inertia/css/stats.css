@@ -117,6 +117,10 @@
 .vb .st-lead.wait {
   align-items: center;
 }
+.vb .st-lead.st-fail {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
 .vb .st-lead.wait i {
   display: block;
   width: 120px;
@@ -283,4 +287,15 @@
   .vb .st-lane {
     display: none;
   }
+}
+/* A statistic's figures that did not load: says so, with a retry. */
+.vb .st-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+}
+.vb .st-failed p {
+  margin: 0;
 }

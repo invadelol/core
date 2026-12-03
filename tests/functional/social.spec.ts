@@ -7,6 +7,7 @@ import accountService from '#services/accounts/account_service'
 import { accountOrigin } from '#services/accounts/session_service'
 import matchRepository from '#services/analytics/match_repository'
 import { loadProfileSocial } from '#services/social/profile_social'
+import followService from '#services/social/follows'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
 import { AccountSeed, pageProps, site, type Person } from '#tests/fixtures/accounts'
 
@@ -64,8 +65,10 @@ test.group('Follows and Favorites', (group) => {
 
   test('a person, a League account and a pro can be followed', async ({ assert }) => {
     const [me, briar] = [await accounts.person(), await accounts.person('Briar')]
-    const player = await seed.player('EUW1', { game_name: 'Slow Comet', tag_line: 'EUW' })
-    await accounts.owned(briar, player.puuid)
+    const shown = await seed.player('EUW1', { game_name: 'Slow Comet', tag_line: 'EUW' })
+    await accounts.owned(briar, shown.puuid)
+    // A League account nobody shows on a profile is followed as an account.
+    const player = await seed.player('EUW1', { game_name: 'Quiet Lantern', tag_line: 'EUW' })
     const pro = await db.from('pro_player').orderBy('slug').first()
 
     await follow(me, 'user', briar.id)
@@ -86,9 +89,10 @@ test.group('Follows and Favorites', (group) => {
     assert.equal(person.name, 'Briar')
     assert.equal(person.subtitle, 'Slow Comet#EUW')
     assert.equal(person.href, `/u/${briar.handle}`)
+    assert.deepEqual(person.accounts, [shown.puuid])
     const league = account.following.find((f) => f.kind === 'player')!
-    assert.equal(league.name, 'Slow Comet')
-    assert.equal(league.href, '/Slow%20Comet-EUW')
+    assert.equal(league.name, 'Quiet Lantern')
+    assert.equal(league.href, '/Quiet%20Lantern-EUW')
     assert.equal(account.following.find((f) => f.kind === 'pro')!.href, `/pro/${pro.slug}`)
     assert.equal(account.counts.following, 3)
   })
@@ -110,6 +114,97 @@ test.group('Follows and Favorites', (group) => {
         assert.match((error as Error).message, message)
       }
     }
+  })
+
+  test('a League account a person shows is that person: one follow, theirs on every account', async ({
+    client: http,
+    assert,
+  }) => {
+    const [me, briar, ash] = [
+      await accounts.person(),
+      await accounts.person('Briar'),
+      await accounts.person('Ash'),
+    ]
+    const [first, second, hidden] = [await seed.player(), await seed.player(), await seed.player()]
+    await accounts.owned(briar, first.puuid)
+    await accounts.owned(briar, second.puuid)
+    await accounts.owned(briar, hidden.puuid, { shown: false })
+
+    // Following an account of the profile follows the profile, once, from either place.
+    let account = await follow(me, 'player', first.puuid)
+    account = await follow(me, 'user', briar.id)
+    account = await follow(me, 'player', second.puuid)
+    assert.deepEqual(
+      account.following.map((f) => [f.kind, f.id]),
+      [['user', briar.id]]
+    )
+    assert.sameMembers(account.following[0].accounts!, [first.puuid, second.puuid])
+    assert.equal(account.counts.following, 1)
+    const notified = await db
+      .from('invade_notification')
+      .where({ user_id: briar.id, actor_id: me.id, kind: 'follow' })
+    assert.lengthOf(notified, 1)
+
+    // Every account of the profile, and the profile, count the person's one follower right away.
+    for (const puuid of [first.puuid, second.puuid]) {
+      assert.deepEqual(await followService.state(me.id, 'player', puuid), {
+        following: true,
+        followers: 1,
+      })
+      assert.deepEqual(await followService.state(null, 'player', puuid), {
+        following: false,
+        followers: 1,
+      })
+    }
+    assert.equal((await followService.counts(briar.id)).followers, 1)
+    const page = await site(http, ash).put(`/api/follows/player/${second.puuid}`)
+    assert.deepEqual(page.body(), { following: true, followers: 2 })
+
+    // Unfollowing from an account removes the one follow.
+    const off = await site(http, me).delete(`/api/follows/player/${first.puuid}`)
+    assert.deepEqual(off.body(), { following: false, followers: 1 })
+    const left = await db.from('invade_follow').where('follower_id', me.id)
+    assert.lengthOf(left, 0)
+
+    // A hidden account stays an account: following it never says whose it is.
+    account = await follow(me, 'player', hidden.puuid)
+    assert.deepEqual(
+      account.following.map((f) => [f.kind, f.id]),
+      [['player', hidden.puuid]]
+    )
+    // Shown later, it is its owner: who followed it follows them, once (Ash follows Briar already).
+    await db.table('invade_follow').insert({
+      follower_id: ash.id,
+      target_kind: 'player',
+      target_id: hidden.puuid,
+    })
+    await accountService.change(briar, [{ op: 'show', puuid: hidden.puuid, shown: true }], 'site')
+    const after = await db
+      .from('invade_follow')
+      .whereIn('follower_id', [me.id, ash.id])
+      .orderBy('follower_id')
+      .select('follower_id', 'target_kind', 'target_id')
+    assert.sameDeepMembers(
+      after.map((r) => [r.follower_id, r.target_kind, r.target_id]),
+      [
+        [me.id, 'user', briar.id],
+        [ash.id, 'user', briar.id],
+      ]
+    )
+
+    // One's own account is never oneself to follow; unfollowing the person from either place works.
+    try {
+      await follow(briar, 'user', briar.id)
+      assert.fail('followed themselves')
+    } catch (error) {
+      assert.match((error as Error).message, /yourself/)
+    }
+    await accountService.change(
+      me,
+      [{ op: 'unfollow', kind: 'user', id: briar.id } as never],
+      'site'
+    )
+    assert.equal((await followService.state(null, 'player', hidden.puuid)).followers, 1)
   })
 
   test('a hidden main account is never named in a follow', async ({ assert }) => {

@@ -5,7 +5,8 @@ import clipService from '#services/clips/clip_service'
 import commentService from '#services/clips/comments'
 import followService from '#services/social/follows'
 import reportService, { type ReportInput } from '#services/moderation/reports'
-import { UUID } from '#services/social/cards'
+import { absolute, UUID } from '#services/social/cards'
+import { clipKey, clipStore, READ_SECONDS } from '#services/clips/storage'
 import communityPeople, { PERSON_JOIN } from '#services/community/people'
 import communityItems, { ITEM_ID, type ItemRow } from '#services/community/items'
 import communityThreads, { cleanText, threadKey, type ThreadRef } from '#services/community/threads'
@@ -100,6 +101,29 @@ class CommunityActions {
     const thread = await this.thread(user, `clip:${id}`)
     const comments = await this.comments(user, `clip:${id}`)
     return { comments, gg: thread.clip!.gg, mine: thread.clip!.ggByViewer }
+  }
+
+  /**
+   * A clip's poster and video as the app's player loads them: addresses for this viewer (a clip
+   * shared with friends included), straight to the clip storage when it signs reads, valid until
+   * `expires` (epoch ms). The public `/clips/<id>.mp4` only knows the website's signed-in visitor,
+   * and the app's window is never signed in there.
+   */
+  async clipMedia(user: SignedIn, id: unknown) {
+    if (typeof id !== 'string') throw gone()
+    const thread = await this.thread(user, `clip:${id}`)
+    const clipId = thread.clip!.id
+    const store = clipStore()
+    const [video, poster] = await Promise.all([
+      store.url(clipKey(clipId, 'video')),
+      store.url(clipKey(clipId, 'poster')),
+    ])
+    return {
+      video: video ?? absolute(`/clips/${clipId}.mp4`),
+      poster: poster ?? absolute(`/clips/${clipId}.jpg`),
+      // A minute short of the signature's end, so a player never starts on an address about to lapse.
+      expires: video ? Date.now() + (READ_SECONDS - 60) * 1000 : null,
+    }
   }
 
   /** Its owner changes who may watch a clip: everyone, friends, the link (its feed item follows). */

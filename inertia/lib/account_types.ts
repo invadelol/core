@@ -44,6 +44,11 @@ export interface FollowCard {
   href: string
   /** When the follow started (ISO). */
   since: string
+  /**
+   * A person's League accounts their profile shows (API PUUIDs): following one of them is
+   * following them.
+   */
+  accounts?: string[]
 }
 
 /** A row of a followers or following list, with whether the signed-in visitor follows it. */

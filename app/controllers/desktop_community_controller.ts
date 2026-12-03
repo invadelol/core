@@ -259,6 +259,10 @@ export default class DesktopCommunityController {
     )
   }
 
+  async clipMedia(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) => communityActions.clipMedia(user, ctx.params.id))
+  }
+
   async clipAudience(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.settings, async (user) => {
       await communityActions.clipAudience(user, ctx.params.id, ctx.request.input('visibility'))

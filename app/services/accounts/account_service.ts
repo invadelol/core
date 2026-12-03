@@ -313,6 +313,8 @@ class AccountService {
           .whereNull('removed_at')
           .update({ shown: op.shown })
         if (!updated) throw AccountError.invalid('Choose one of your own League accounts.')
+        // Shown, the account is its owner: those who followed it now follow them.
+        if (op.shown) await followService.mergeAccount(trx, op.puuid)
         return
       }
       case 'notMine': {

@@ -37,6 +37,17 @@ export const LENGTHS = [
   [35, 999],
 ] as const
 
+/**
+ * The studio's per-game figures read at most about this many games: past it, every k-th game of
+ * the filter by its id's hash. A patch of 1.5 M Emerald+ games (3 M at every rank) made the full
+ * read pass ClickHouse's 30 s limit nearly every time, so the hub's figures never came; a sample
+ * of this size moves the averages by hundredths and reads in seconds.
+ */
+export const STUDIO_GAMES = 400_000
+
+/** Every how many games the studio reads: 1 up to `STUDIO_GAMES`, then enough to stay near it. */
+export const studioStep = (games: number) => Math.max(1, Math.ceil(games / STUDIO_GAMES))
+
 /** A champion's figures need this many games in a bucket (a length, the games ahead at 10). */
 const MIN_BUCKET = 30
 /** A champion's early game or first blood figure needs this many games (as its rank does). */
@@ -232,7 +243,12 @@ export class StatsExplorerService {
     position: Position | null
   ): Promise<{ champions: Record<number, Metrics>; all: Metrics }> {
     return this.#studio.get(key(f, position), async () => {
-      const start = await rangeStart(f.patches)
+      const [start, [[seeded]]] = await Promise.all([
+        rangeStart(f.patches),
+        rows(`SELECT count() FROM (${seedGamesSql(f)})`, { patches: f.patches }),
+      ])
+      const step = studioStep(num(seeded))
+      const sample = step > 1 ? `AND cityHash64(match_id) % ${step} = 0` : ''
       const buckets = LENGTHS.flatMap(([from, to]) => {
         const span = `m.duration_sec >= ${from * 60} AND m.duration_sec < ${to * 60}`
         return [`countIf(${span})`, `countIf(${span} AND p.win = 1)`]
@@ -264,7 +280,7 @@ export class StatsExplorerService {
                     on_my_way_pings, get_back_pings, enemy_vision_pings, all_in_pings, spell1, spell2
              FROM participants
              WHERE queue_id = ${RANKED_SOLO} AND game_start_ms >= {patchStart:UInt64}
-               AND match_id IN (${seedGamesSql(f)})
+               AND match_id IN (${seedGamesSql(f)}) ${sample}
              LIMIT 1 BY match_id, champion_id
            )
          ) AS p
@@ -276,7 +292,7 @@ export class StatsExplorerService {
                   any(t1_towers) AS t1_towers, any(t2_towers) AS t2_towers,
                   any(t1_inhibs) AS t1_inhibs, any(t2_inhibs) AS t2_inhibs
            FROM matches
-           WHERE queue_id = ${RANKED_SOLO} AND patch IN {patches:Array(String)}
+           WHERE queue_id = ${RANKED_SOLO} AND patch IN {patches:Array(String)} ${sample}
            GROUP BY match_id
          ) AS m USING (match_id)
          WHERE m.duration_sec >= 300 AND p.team_position != ''

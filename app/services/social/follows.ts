@@ -72,6 +72,8 @@ const TARGET_JOINS = `
 const TARGET_COLUMNS = `
   f.target_kind, f.target_id, f.created_at,
   u.id AS user_id, u.display_name, u.handle, ${SHOWN_MAIN_COLUMNS},
+  (SELECT array_agg(o.puuid ORDER BY o.puuid) FROM invade_owned_account o
+    WHERE o.user_id = u.id AND o.removed_at IS NULL AND o.shown) AS shown_puuids,
   p.puuid, p.game_name, p.tag_line, p.platform, p.profile_icon_id, r.tier, r.division,
   pro.slug AS pro_slug, pro.name AS pro_name, pro.role AS pro_role, pro.team_name`
 
@@ -95,6 +97,7 @@ function cardOf(row: Row): FollowCard {
       imageUrl: avatarOf(row),
       href: personHref(row.handle),
       since,
+      ...(Array.isArray(row.shown_puuids) ? { accounts: row.shown_puuids.map(String) } : {}),
     }
   }
   if (row.target_kind === 'player') {
@@ -128,17 +131,84 @@ function decodeCursor(cursor: unknown): [string, string] | null {
   return at && !Number.isNaN(Date.parse(at)) && UUID.test(id ?? '') ? [at, id] : null
 }
 
+/** What reads a follow's target: the database, or a transaction. */
+type Reader = Pick<QueryClientContract, 'from'>
+
+/**
+ * Follows of a League account a person shows on their Invade profile become follows of that
+ * person, kept where they were made (`created_at`): when they follow the person already, the
+ * account's follow simply goes. Not across a block, nor around a person who approves their
+ * followers (those stay on the account). `:puuid` narrows it to one account, null to all.
+ */
+export const MERGE_ACCOUNT_FOLLOWS = `
+  WITH gone AS (
+    DELETE FROM invade_follow f
+    USING invade_owned_account o
+    WHERE f.target_kind = 'player' AND o.puuid = f.target_id
+      AND o.removed_at IS NULL AND o.shown AND o.user_id <> f.follower_id
+      AND (:puuid::text IS NULL OR o.puuid = :puuid::text)
+      AND (
+        EXISTS (SELECT 1 FROM invade_follow g
+          WHERE g.follower_id = f.follower_id AND g.target_kind = 'user'
+            AND g.target_id = o.user_id::text)
+        OR (
+          NOT EXISTS (SELECT 1 FROM invade_block b
+            WHERE (b.user_id = f.follower_id AND b.blocked_id = o.user_id)
+               OR (b.user_id = o.user_id AND b.blocked_id = f.follower_id))
+          AND NOT EXISTS (SELECT 1 FROM invade_social_settings s
+            WHERE s.user_id = o.user_id AND s.approve)
+        )
+      )
+    RETURNING f.follower_id, o.user_id, f.created_at
+  )
+  INSERT INTO invade_follow (follower_id, target_kind, target_id, created_at)
+  SELECT follower_id, 'user', user_id::text, min(created_at) FROM gone
+  GROUP BY follower_id, user_id
+  ON CONFLICT (follower_id, target_kind, target_id) DO NOTHING`
+
 /**
  * Follows (docs/desktop-sync.md §10): a person follows another person, a League account or a pro.
  * Friends are two people who follow each other. The site and the app write through `follow` and
  * `unfollow`; profiles, the account and the app read the lists and counts here.
+ *
+ * A League account a person shows on their Invade profile is that person: following it follows
+ * them, its Follow button and count are theirs, and unfollowing either removes the one follow
+ * (`target`). An account no one shows, or one its owner keeps hidden, is followed as an account.
  */
 class FollowService {
+  /**
+   * Where a follow of `kind`/`id` lands: the person who shows that League account on their
+   * profile, else the account itself. `followerId`: the person following, who never lands on
+   * themselves (their own account stays an account).
+   */
+  async target(
+    client: Reader,
+    kind: FollowKind,
+    id: string,
+    followerId: string | null = null
+  ): Promise<[FollowKind, string]> {
+    if (kind !== 'player') return [kind, id]
+    const owner = await client
+      .from('invade_owned_account')
+      .where({ puuid: id, shown: true })
+      .whereNull('removed_at')
+      .select('user_id')
+      .first()
+    if (!owner || String(owner.user_id) === followerId) return [kind, id]
+    return ['user', String(owner.user_id)]
+  }
+
+  /** Moves the follows of one League account to the person who now shows it on their profile. */
+  async mergeAccount(trx: QueryClientContract, puuid: string) {
+    await trx.rawQuery(MERGE_ACCOUNT_FOLLOWS, { puuid })
+  }
+
   /** Starts following; following again is already done. */
-  async follow(trx: QueryClientContract, userId: string, kind: unknown, id: unknown) {
-    if (!isFollowKind(kind) || !wellFormed(kind, id)) {
+  async follow(trx: QueryClientContract, userId: string, asked: unknown, askedId: unknown) {
+    if (!isFollowKind(asked) || !wellFormed(asked, askedId)) {
       throw AccountError.invalid('Unknown person or player to follow.')
     }
+    const [kind, id] = await this.target(trx, asked, askedId, userId)
     if (kind === 'user' && id === userId) throw AccountError.invalid('You cannot follow yourself.')
     const existing = await trx
       .from('invade_follow')
@@ -187,13 +257,20 @@ class FollowService {
   }
 
   /** Stops following; a follow that is not there is already gone. */
-  async unfollow(trx: QueryClientContract, userId: string, kind: unknown, id: unknown) {
-    if (!isFollowKind(kind) || !wellFormed(kind, id)) {
+  async unfollow(trx: QueryClientContract, userId: string, asked: unknown, askedId: unknown) {
+    if (!isFollowKind(asked) || !wellFormed(asked, askedId)) {
       throw AccountError.invalid('Unknown person or player to unfollow.')
     }
+    const [kind, id] = await this.target(trx, asked, askedId, userId)
+    // The follow where it landed, and one still on the account (made before it was shown).
     await trx
       .from('invade_follow')
-      .where({ follower_id: userId, target_kind: kind, target_id: id })
+      .where('follower_id', userId)
+      .where((q) =>
+        q
+          .where({ target_kind: kind, target_id: id })
+          .orWhere({ target_kind: asked, target_id: askedId })
+      )
       .delete()
     if (kind === 'user') await notify.retract({ to: id, actor: userId, kind: 'follow' }, trx)
   }
@@ -214,17 +291,27 @@ class FollowService {
     )
   }
 
-  /** What a Follow button shows: whether the visitor follows the target, and how many do. */
-  async state(viewerId: string | null, kind: FollowKind, id: string): Promise<FollowState> {
+  /**
+   * What a Follow button shows: whether the visitor follows the target, and how many do. A
+   * League account shown on a profile answers for its person, on every one of their accounts.
+   */
+  async state(viewerId: string | null, asked: FollowKind, askedId: string): Promise<FollowState> {
+    const [kind, id] = await this.target(db, asked, askedId)
     const [following, followers] = await Promise.all([
-      viewerId ? this.isFollowing(viewerId, kind, id) : false,
+      viewerId
+        ? Promise.all([
+            this.isFollowing(viewerId, kind, id),
+            kind === asked ? false : this.isFollowing(viewerId, asked, askedId),
+          ]).then(([landed, left]) => landed || left)
+        : false,
       this.followerCount(kind, id),
     ])
     return { following, followers }
   }
 
-  /** How many people follow a target. */
+  /** How many people follow a target (a person: as their profile counts them). */
   async followerCount(kind: FollowKind, id: string) {
+    if (kind === 'user') return (await this.counts(id)).followers
     const [{ total }] = await db
       .from('invade_follow')
       .where({ target_kind: kind, target_id: id })
