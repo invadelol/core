@@ -26,7 +26,8 @@ export const clipKey = (id: string, kind: ClipFileKind) => `clips/${id}/${CLIP_F
 
 /** How long a signed address lasts: an upload of a large clip on a slow line, a page left open. */
 const UPLOAD_SECONDS = 30 * 60
-const READ_SECONDS = 60 * 60
+/** How long a signed read address of a clip's file stays good. */
+export const READ_SECONDS = 60 * 60
 
 export interface ClipFile {
   /** The bytes from `start` to `end` (inclusive) of a file of `size` bytes. */

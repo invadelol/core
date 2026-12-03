@@ -1142,6 +1142,15 @@ test.group('Community clips', (group) => {
       ['clean', 'that kick']
     )
     assert.deepEqual([thread.body().gg, thread.body().mine], [1, true])
+    // Its poster and video for the app's player: a friend gets addresses (the site's when the
+    // store signs none), a stranger gets nothing for a clip shared with friends.
+    const media = await briarApp.get(`${API}/clips/${clip.body().id}/media`)
+    media.assertStatus(200)
+    assert.match(media.body().video, new RegExp(`/clips/${clip.body().id}\\.mp4$`))
+    assert.match(media.body().poster, new RegExp(`/clips/${clip.body().id}\\.jpg$`))
+    assert.isNull(media.body().expires)
+    const strangerMedia = await strangerApp.get(`${API}/clips/${clip.body().id}/media`)
+    strangerMedia.assertStatus(404)
     const notOwner = await briarApp.put(`${API}/clips/${clip.body().id}/audience`, {
       visibility: 'everyone',
     })
