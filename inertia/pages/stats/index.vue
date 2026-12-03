@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Deferred, Head, usePage } from '@inertiajs/vue3'
+import { Deferred, Head, router, usePage } from '@inertiajs/vue3'
 import '../../css/stats.css'
 import SiteLayout from '../../components/SiteLayout.vue'
 import Masthead from '../../components/ui/Masthead.vue'
@@ -91,12 +91,38 @@ function average(key: MetricKey) {
   return (source === 'game' ? props.game : props.lane)?.all[key] ?? null
 }
 
+/**
+ * A block's state: its figures, `undefined` while they load (or load again), `null` when they did
+ * not load (the read failed or ran out of time: the page says so and offers to ask again).
+ */
+const retrying = ref(false)
+function blockOf(source: 'game' | 'lane') {
+  return retrying.value ? undefined : source === 'game' ? props.game : props.lane
+}
+const failed = computed(() => needs.value.some((s) => blockOf(s as 'game' | 'lane') === null))
+function retry() {
+  retrying.value = true
+  router.reload({
+    only: needs.value,
+    onFinish: () => {
+      retrying.value = false
+    },
+  })
+}
+
 /** A champion leads a statistic of the hub from this many games (0.4 % of the list's). */
 const minGames = computed(() => Math.max(100, Math.round((props.roleGames ?? 0) * 0.004)))
-/** The champion at the top of a statistic's list (from `minGames`); undefined while it loads. */
-function leader(s: StatDef): Leader | null | undefined {
+/**
+ * The champion at the top of a statistic's list (from `minGames`); undefined while it loads,
+ * false when its figures did not load.
+ */
+function leader(s: StatDef): Leader | null | undefined | false {
   const source = METRICS[s.key].source
-  if (source !== 'role' && !(source === 'game' ? props.game : props.lane)) return undefined
+  if (source !== 'role') {
+    const block = blockOf(source)
+    if (block === null) return false
+    if (!block) return undefined
+  }
   let best: Leader | null = null
   for (const r of props.rows) {
     if (r.games < minGames.value) continue
@@ -186,10 +212,17 @@ const metaLine = computed(() => {
         title="No champions for this filter"
         line="Too few games are stored for this patch and rank."
       />
-      <StudioHub v-else-if="!def" :leader="leader" :query="query" />
+      <StudioHub v-else-if="!def" :leader="leader" :query="query" @retry="retry" />
       <div v-else class="st-body">
         <StudioNav :stat="def" :query="query" />
-        <Deferred v-if="needs.length" :data="needs">
+        <article v-if="failed" class="card st-card st-failed" role="alert">
+          <p class="meta">These figures did not load.</p>
+          <button type="button" class="btn sm" @click="retry">
+            <Icon name="refresh" />Try again
+          </button>
+        </article>
+        <div v-else-if="retrying" class="card st-card"><Skeleton :rows="12" pic /></div>
+        <Deferred v-else-if="needs.length" :data="needs">
           <template #fallback>
             <div class="card st-card"><Skeleton :rows="12" pic /></div>
           </template>
