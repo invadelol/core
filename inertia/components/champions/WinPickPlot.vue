@@ -162,6 +162,7 @@ function onClick(event: MouseEvent) {
     @pointerdown.capture="onPointerDown"
     @click.capture="onClick"
   >
+    <span class="wpp-yt" aria-hidden="true">Win rate</span>
     <div
       v-for="g in frame.gy"
       :key="`y${g.t}`"
@@ -234,8 +235,18 @@ function onClick(event: MouseEvent) {
 .wpp {
   position: relative;
   height: 340px;
-  margin: 8px 24px 0 64px;
+  margin: 30px 24px 0 64px;
   touch-action: manipulation;
+}
+/* The up axis's name, over its figures. */
+.wpp-yt {
+  position: absolute;
+  left: -52px;
+  top: -26px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--t2);
+  white-space: nowrap;
 }
 /* Guides: hairlines, the 50% line dashed. */
 .wpp-gy {
@@ -397,7 +408,10 @@ function onClick(event: MouseEvent) {
 @media (max-width: 767px) {
   .wpp {
     height: 280px;
-    margin: 8px 12px 0 44px;
+    margin: 30px 12px 0 44px;
+  }
+  .wpp-yt {
+    left: -40px;
   }
   .wpp-gy span {
     left: -40px;

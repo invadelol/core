@@ -113,6 +113,7 @@ const moved = computed(() => {
     key: `${r.champion}:${r.position}`,
     name: props.position ? nameOf(r.champion) : `${nameOf(r.champion)} ${roleWord(r.position).toLowerCase()}`,
     d,
+    was: `#${r.before} → #${r.rank}`,
     href: href(r),
     img: champIconUrl(r.champion),
   })
@@ -217,7 +218,7 @@ const since = (r: Row) => {
             <template v-if="plotPoints.length">
               <WinPickPlot :points="plotPoints" />
               <div class="tl-axis">
-                <span>Picked less</span><span>Pick rate</span><span>Picked more</span>
+                <span>Picked less</span><b>Pick rate</b><span>Picked more</span>
               </div>
             </template>
           </article>
