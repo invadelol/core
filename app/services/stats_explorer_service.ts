@@ -48,6 +48,18 @@ export const STUDIO_GAMES = 400_000
 /** Every how many games the studio reads: 1 up to `STUDIO_GAMES`, then enough to stay near it. */
 export const studioStep = (games: number) => Math.max(1, Math.ceil(games / STUDIO_GAMES))
 
+/**
+ * The studio read is cached and warmed in the background, so it may take longer than a page read:
+ * on a busy ClickHouse (several patches or roles read at once) the sampled read still passed 30 s.
+ * Progress headers keep the HTTP request alive past the client's 30 s idle timeout meanwhile.
+ */
+const STUDIO_LIMITS = {
+  max_execution_time: 120,
+  max_threads: 2,
+  send_progress_in_http_headers: 1,
+  http_headers_progress_interval_ms: '10000',
+} as const
+
 /** A champion's figures need this many games in a bucket (a length, the games ahead at 10). */
 const MIN_BUCKET = 30
 /** A champion's early game or first blood figure needs this many games (as its rank does). */
@@ -299,7 +311,7 @@ export class StatsExplorerService {
            ${positionWhere(position, 'p.team_position')}
          GROUP BY p.champion_id`,
         { patches: f.patches, position, patchStart: start },
-        { max_execution_time: 30, max_threads: 2 }
+        STUDIO_LIMITS
       )
       const total = emptySums()
       const champions: Record<number, Metrics> = {}
