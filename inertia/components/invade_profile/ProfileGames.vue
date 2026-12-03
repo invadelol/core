@@ -155,11 +155,14 @@ function openGame(event: MouseEvent, g: ProfileGame) {
           ></template>
         </span>
         <span class="pf-vs meta">
-          <template v-if="g.opponent"
+          <span v-if="g.opponent" class="pf-opp" :title="`Lane opponent: ${nameOf(g.opponent)}`"
             >vs
-            <Frame :src="champIcon(g.opponent)" size="xs" :width="20" :height="20" :alt="nameOf(g.opponent)" />
-          </template>
-          <template v-if="accounts > 1"> {{ g.account.split('#')[0] }}</template>
+            <Frame :src="champIcon(g.opponent)" size="xs" :width="20" :height="20" :alt="nameOf(g.opponent)"
+          /></span>
+          <!-- The account it was played on: a line of its own, never after "vs" (it read as the opponent). -->
+          <span v-if="accounts > 1" class="pf-acct" :title="`Played on ${g.account}`"
+            >on {{ g.account.split('#')[0] }}</span
+          >
         </span>
       </component>
       <GameDetail
