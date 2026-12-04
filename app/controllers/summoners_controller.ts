@@ -36,6 +36,13 @@ import { DEFAULT_MATCH_COUNT } from '#config/constants'
 
 /** The website's Update skips league-v4 when the ranks were known current this recently (§6.5). */
 const SYNC_RANK_FRESHNESS = { minutes: 3 }
+/**
+ * How long a page of older games waits for Riot before it answers. A page of games never
+ * stored can take half a minute; past `waitMs`, the page answers empty with `Retry-After`
+ * (`retryS`) while the games go on being stored, and the same page asked again joins that work
+ * (it is not counted again). An object so tests can shorten it.
+ */
+export const OLDER_PAGE = { waitMs: 8_000, retryS: 5 }
 
 /**
  * How current a profile is: the last Riot refresh, the newest game the
@@ -337,11 +344,22 @@ export default class SummonersController {
       response.header('Retry-After', String(seconds))
       return response.ok(matches)
     }
-    const wait = await matchPager.take(puuid, request.ip())
-    if (wait) return held(wait)
+    let work = matchService.olderRunning(puuid, payload.before, count)
+    if (!work) {
+      const wait = await matchPager.take(puuid, request.ip())
+      if (wait) return held(wait)
+      work = matchService.older(puuid, payload.before, count)
+    }
     let stored: number
     try {
-      stored = await matchService.older(puuid, payload.before, count)
+      const done = await finishedWithin(work, OLDER_PAGE.waitMs)
+      if (!done) {
+        // Still storing: nothing of this page yet (a part of it would leave a gap in the list).
+        work.catch((error) => logger.warn({ err: error, puuid }, 'older games page failed'))
+        response.header('Retry-After', String(OLDER_PAGE.retryS))
+        return response.ok([])
+      }
+      stored = done.stored
     } catch (error) {
       // Riot's own limit on the key: the same quiet end as ours.
       if (error instanceof RiotUpstreamException && error.code === 'E_RIOT_RATE_LIMITED')
@@ -377,5 +395,18 @@ export default class SummonersController {
     if (counted) void homeService.recordView(puuid)
 
     return response.ok({ viewCount: viewCount.toString() })
+  }
+}
+
+/** `work`'s result if it ends within `ms`, else `null` (it goes on); its failure is thrown. */
+async function finishedWithin(work: Promise<number>, ms: number) {
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms)
+  })
+  try {
+    return await Promise.race([work.then((stored) => ({ stored })), late])
+  } finally {
+    clearTimeout(timer)
   }
 }

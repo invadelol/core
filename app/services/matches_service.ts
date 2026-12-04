@@ -104,6 +104,11 @@ class MatchesService {
    * match-v5 ids page of `count` from Riot, each new game fetched and stored. Returns how many
    * were stored; none for a player this server never resolved. The caller paces it (`MatchPager`).
    */
+  /** The [`older`] run of this page still going, if any (asking it again joins it). */
+  olderRunning(puuid: string, before: number, count: number) {
+    return this.olders.running<number>(`${puuid}:${before}:${count}`)
+  }
+
   async older(puuid: string, before: number, count: number) {
     return this.olders.run(`${puuid}:${before}:${count}`, async () => {
       const summoner = await Summoner.find(puuid)
