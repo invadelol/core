@@ -12,7 +12,7 @@ import discover from '#services/community/discover'
 import recommend from '#services/community/recommend'
 import notify from '#services/community/notify'
 import privacyService from '#services/community/privacy'
-import communityGroups from '#services/community/groups'
+import communityGroups, { DUO_PERIODS, DUO_QUEUES } from '#services/community/groups'
 import { FEED_TABS, type FeedTab } from '#services/community/types'
 
 /**
@@ -368,6 +368,23 @@ export default class DesktopCommunityController {
         playerOf(ctx.request.input('player'))
       )
     )
+  }
+
+  async groupStats(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) => {
+      const period = ctx.request.input('period', 'season')
+      const queue = ctx.request.input('queue', 'all')
+      const offset = Number(ctx.request.input('offset', 0))
+      if (
+        !DUO_PERIODS.includes(period) ||
+        !Object.hasOwn(DUO_QUEUES, queue) ||
+        !Number.isInteger(offset) ||
+        Math.abs(offset) > 14 * 60
+      ) {
+        throw AccountError.invalid('Choose a period and a queue.')
+      }
+      return communityGroups.stats(String(ctx.params.id), user.id, period, queue, offset)
+    })
   }
 
   async groupFeed(ctx: HttpContext) {

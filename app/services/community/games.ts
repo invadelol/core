@@ -20,11 +20,33 @@ async function rawRows(query: string): Promise<unknown[][]> {
 }
 
 const KEEP = 2000
+/** A game shorter than this (seconds) is a remake: it counts for no one. */
+const REMAKE_SECONDS = 300
 const kept = new Map<string, MatchSummary | null>()
 
 function remember(key: string, value: MatchSummary | null) {
   if (kept.size >= KEEP) kept.delete(kept.keys().next().value as string)
   kept.set(key, value)
+}
+
+/** What a League account did over a period (`formOf`). */
+export interface PlayerForm {
+  puuid: string
+  games: number
+  wins: number
+  kills: number
+  deaths: number
+  assists: number
+  damage: number
+  cs: number
+  vision: number
+  minutes: number
+  /** Games started between midnight and 6 a.m. */
+  night: number
+  /** Games on their most played champion. */
+  oneChampion: number
+  /** Won or not, oldest first. */
+  results: boolean[]
 }
 
 export interface GameRef {
@@ -133,6 +155,116 @@ class CommunityGames {
       puuid: String(row[1]),
       at: Number(row[2]),
       queueId: Number(row[3]),
+    }))
+  }
+
+  /**
+   * Every pair of these League accounts who played on the same side, in their stored games of
+   * some queues started since `since` (epoch ms): how many games and how many won, remakes (under
+   * five minutes) left out. Also how many stored games of theirs that counts on, and the oldest.
+   */
+  async duosOf(
+    puuids: string[],
+    queueIds: readonly number[],
+    since: number
+  ): Promise<{
+    duos: { a: string; b: string; games: number; wins: number; last: number }[]
+    stored: number
+    oldest: number | null
+  }> {
+    if (puuids.length < 2 || !queueIds.length) return { duos: [], stored: 0, oldest: null }
+    const list = puuids.map((p) => `'${escapeClickhouseString(p)}'`).join(',')
+    const queues = queueIds.map((q) => Math.trunc(Number(q))).join(',')
+    const from = Math.max(0, Math.trunc(since))
+    const seated = `
+      SELECT match_id, puuid, team_id, win, game_start_ms FROM participants
+      PREWHERE puuid IN (${list})
+      WHERE queue_id IN (${queues}) AND game_start_ms >= ${from}`
+    const [pairs, total] = await Promise.all([
+      rawRows(`
+        WITH p AS (${seated}),
+        pairs AS (
+          SELECT a.match_id AS m, a.puuid AS x, b.puuid AS y, a.win AS w, a.game_start_ms AS at
+          FROM p AS a INNER JOIN p AS b ON a.match_id = b.match_id AND a.team_id = b.team_id
+          WHERE a.puuid < b.puuid
+        )
+        SELECT x, y, count(), sum(w), max(at) FROM pairs
+        WHERE m NOT IN (
+          SELECT match_id FROM matches
+          WHERE match_id IN (SELECT m FROM pairs) AND duration_sec < ${REMAKE_SECONDS}
+        )
+        GROUP BY x, y
+      `),
+      rawRows(`SELECT uniqExact(match_id), min(game_start_ms) FROM (${seated})`),
+    ])
+    const stored = Number(total[0]?.[0] ?? 0)
+    return {
+      duos: pairs.map((row) => ({
+        a: String(row[0]),
+        b: String(row[1]),
+        games: Number(row[2]),
+        wins: Number(row[3]),
+        last: Number(row[4]),
+      })),
+      stored,
+      oldest: stored ? Number(total[0]?.[1]) : null,
+    }
+  }
+
+  /**
+   * What each of these League accounts did in their stored games of some queues since `since`
+   * (epoch ms), remakes left out: games, wins, kills, deaths, assists, damage, CS, vision, minutes
+   * played, games started at night (midnight to 6 a.m. at `offset` minutes from UTC), their most
+   * played champion's games, and their results in order (oldest first, for streaks).
+   */
+  async formOf(
+    puuids: string[],
+    queueIds: readonly number[],
+    since: number,
+    offset: number
+  ): Promise<PlayerForm[]> {
+    if (!puuids.length || !queueIds.length) return []
+    const list = puuids.map((p) => `'${escapeClickhouseString(p)}'`).join(',')
+    const queues = queueIds.map((q) => Math.trunc(Number(q))).join(',')
+    const from = Math.max(0, Math.trunc(since))
+    const shift = Math.trunc(offset) * 60
+    const rows = await rawRows(`
+      WITH p AS (
+        SELECT match_id, puuid, win, kills, deaths, assists, dmg_to_champ, total_cs, vision_score,
+               champion_id, game_start_ms
+        FROM participants
+        PREWHERE puuid IN (${list})
+        WHERE queue_id IN (${queues}) AND game_start_ms >= ${from}
+      ),
+      d AS (
+        SELECT match_id, duration_sec FROM matches
+        WHERE match_id IN (SELECT match_id FROM p) AND duration_sec >= ${REMAKE_SECONDS}
+      )
+      SELECT p.puuid, count(), sum(p.win), sum(p.kills), sum(p.deaths), sum(p.assists),
+             sum(p.dmg_to_champ), sum(p.total_cs), sum(p.vision_score), sum(d.duration_sec) / 60,
+             countIf(intDiv(toUInt64(p.game_start_ms / 1000) + ${shift}, 3600) % 24 < 6),
+             max(c.games),
+             arrayMap(t -> t.2, arraySort(groupArray((p.game_start_ms, p.win))))
+      FROM p INNER JOIN d ON d.match_id = p.match_id
+      LEFT JOIN (
+        SELECT puuid, champion_id, count() AS games FROM p GROUP BY puuid, champion_id
+      ) AS c ON c.puuid = p.puuid AND c.champion_id = p.champion_id
+      GROUP BY p.puuid
+    `)
+    return rows.map((row) => ({
+      puuid: String(row[0]),
+      games: Number(row[1]),
+      wins: Number(row[2]),
+      kills: Number(row[3]),
+      deaths: Number(row[4]),
+      assists: Number(row[5]),
+      damage: Number(row[6]),
+      cs: Number(row[7]),
+      vision: Number(row[8]),
+      minutes: Number(row[9]),
+      night: Number(row[10]),
+      oneChampion: Number(row[11]),
+      results: (row[12] as unknown[]).map((w) => Number(w) === 1),
     }))
   }
 

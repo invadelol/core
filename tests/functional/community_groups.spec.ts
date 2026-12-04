@@ -67,6 +67,8 @@ test.group('Community groups', (group) => {
     rankedOf: communityGames.rankedOf,
     summaries: communityGames.summaries,
     lpOf: communityGames.lpOf,
+    duosOf: communityGames.duosOf,
+    formOf: communityGames.formOf,
     deliver: groupPosts.deliver,
     postSync: groupPosts.sync,
     champions: groupPosts.champions,
@@ -145,6 +147,8 @@ test.group('Community groups', (group) => {
       rankedOf: stand.rankedOf,
       summaries: stand.summaries,
       lpOf: stand.lpOf,
+      duosOf: stand.duosOf,
+      formOf: stand.formOf,
     })
     Object.assign(groupPosts, {
       deliver: stand.deliver,
@@ -630,5 +634,73 @@ test.group('Community groups', (group) => {
     await expectStatus(ember.app.delete(`${API}/items/${item.id}`), 204)
     const after = await bodyOf(briar.app.get(`${API}/groups/${made.id}/feed`))
     assert.deepEqual(after.items, [])
+  })
+  test('a group’s stats: its duos best first and its titles, over a period', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const cinder = await member(http, 'Cinder')
+    const a = await league('Alpha')
+    const b = await league('Bravo')
+    const c = await league('Charlie')
+    const made = await create(ember, { name: 'Stats' })
+    for (const riotId of ['Alpha#EUW', 'Bravo#EUW', 'Charlie#EUW']) {
+      await expectStatus(add(ember, made.id, riotId), 200)
+    }
+    let asked: { since: number; queues: readonly number[]; offset?: number } | null = null
+    communityGames.duosOf = (async (_p: string[], queues: readonly number[], since: number) => {
+      asked = { since, queues }
+      return {
+        duos: [
+          { a, b, games: 2, wins: 2, last: 1 },
+          { a, b: c, games: 6, wins: 5, last: 2 },
+          { a: b, b: c, games: 8, wins: 3, last: 3 },
+        ],
+        stored: 40,
+        oldest: 1_700_000_000_000,
+      }
+    }) as never
+    communityGames.formOf = (async (puuids: string[], _q: unknown, _s: number, offset: number) => {
+      asked = { ...asked!, offset }
+      return puuids.map((puuid, i) => ({
+        puuid,
+        games: 10,
+        wins: 5,
+        kills: 50 + i * 10,
+        deaths: 50,
+        assists: 50,
+        damage: 200_000,
+        cs: 1_800,
+        vision: 300,
+        minutes: 300,
+        night: 0,
+        oneChampion: 2,
+        results: [],
+      }))
+    }) as never
+
+    const stats = await bodyOf(
+      ember.app.get(`${API}/groups/${made.id}/stats?period=week&queue=solo&offset=60`)
+    )
+    assert.deepEqual(
+      stats.duos.map((d: any) => [d.players, d.games]),
+      [
+        [[a, c], 6],
+        [[b, c], 8],
+        [[a, b], 2],
+      ]
+    )
+    assert.equal(stats.stored, 40)
+    assert.deepEqual(asked!.queues, [420])
+    assert.equal(asked!.offset, 60)
+    assert.closeTo(asked!.since, Date.now() - 7 * 86_400_000, 60_000)
+    assert.equal(stats.titles.find((t: any) => t.id === 'butcher').players[0], c)
+    assert.deepEqual(stats.titles.find((t: any) => t.id === 'duo').players, [a, c])
+
+    const all = await bodyOf(ember.app.get(`${API}/groups/${made.id}/stats?period=all`))
+    assert.isNull(all.since)
+    await expectStatus(ember.app.get(`${API}/groups/${made.id}/stats?period=year`), 422)
+    await expectStatus(cinder.app.get(`${API}/groups/${made.id}/stats`), 404)
   })
 })

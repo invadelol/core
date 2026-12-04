@@ -16,6 +16,9 @@ import { postLocale, testMessage, webhookOf } from '#services/community/discord_
 import { AccountError } from '#services/accounts/errors'
 import { translateRiotError, riotErrorStatus } from '#utils/riot_errors'
 import { UUID } from '#services/social/cards'
+import { SEASON_START_MS } from '#config/constants'
+import { latestPatch, patchStart } from '#services/ranked_games_service'
+import { titlesOf } from '#services/community/group_titles'
 import { plainQuery } from '#services/community/sql'
 import { groupInsider } from '#services/community/privacy'
 import type { Person } from '#services/community/types'
@@ -89,6 +92,24 @@ export interface GroupWebhook {
   /** Discord no longer knows it (deleted): nothing is posted until another is given. */
   broken: boolean
   since: number
+}
+
+/** The time a group's duos are counted over. */
+export const DUO_PERIODS = ['week', 'patch', 'season', 'all'] as const
+export type DuoPeriod = (typeof DUO_PERIODS)[number]
+/** The ranked queues they are counted in. */
+export const DUO_QUEUES = { all: [420, 440], solo: [420], flex: [440] } as const
+export type DuoQueue = keyof typeof DUO_QUEUES
+/** A duo with fewer games than this is listed after the others, whatever its win rate. */
+export const DUO_MIN_GAMES = 3
+
+export interface GroupDuo {
+  /** The two members' League accounts. */
+  players: [string, string]
+  games: number
+  wins: number
+  /** Their last game together (epoch ms). */
+  last: number
 }
 
 export interface GroupGame {
@@ -604,6 +625,61 @@ class CommunityGroups {
    * The ranked games of the group's members together, newest first, 20 a page; with `player` (one
    * of the members), only the games that member played, still with the other members in them.
    */
+  /**
+   * A group's stats over a period (§15.9): its duos and its members' titles. The duos: each pair
+   * of members who played ranked games on the same side, with how many they won,
+   * over a period (the last 7 days, the current patch, the season, all the games core stores),
+   * best win rate first (pairs with fewer than `DUO_MIN_GAMES` games last). Read from the games
+   * core stores: `stored` says how many of the members' games that is, `oldest` since when.
+   * `offset`: the viewer's minutes from UTC, for the night owl's hours.
+   */
+  async stats(groupId: string, viewerId: string, period: DuoPeriod, queue: DuoQueue, offset = 0) {
+    await this.row(groupId, viewerId)
+    const members = await db.from('invade_group_member').where('group_id', groupId).select('puuid')
+    const puuids = members.map((m) => String(m.puuid))
+    const since = await this.periodStart(period)
+    const [found, forms] = await Promise.all([
+      communityGames.duosOf(puuids, DUO_QUEUES[queue], since),
+      communityGames.formOf(puuids, DUO_QUEUES[queue], since, offset),
+    ])
+    const rate = (d: { games: number; wins: number }) => d.wins / Math.max(1, d.games)
+    const duos: GroupDuo[] = found.duos
+      .map((d) => ({
+        players: [d.a, d.b] as [string, string],
+        games: d.games,
+        wins: d.wins,
+        last: d.last,
+      }))
+      .sort(
+        (x, y) =>
+          Number(y.games >= DUO_MIN_GAMES) - Number(x.games >= DUO_MIN_GAMES) ||
+          rate(y) - rate(x) ||
+          y.games - x.games ||
+          y.last - x.last
+      )
+    return {
+      period,
+      queue,
+      since: since || null,
+      duos,
+      titles: titlesOf(forms, duos),
+      stored: found.stored,
+      oldest: found.oldest,
+    }
+  }
+
+  /** When a period starts (epoch ms; 0 for all the games). */
+  private async periodStart(period: DuoPeriod) {
+    if (period === 'week') return Date.now() - 7 * 86_400_000
+    if (period === 'season') return SEASON_START_MS
+    if (period === 'patch') {
+      const patch = await latestPatch().catch(() => null)
+      const start = patch ? await patchStart(patch).catch(() => 0) : 0
+      return start || Date.now() - 14 * 86_400_000
+    }
+    return 0
+  }
+
   async games(
     groupId: string,
     viewerId: string,

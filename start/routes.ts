@@ -320,6 +320,7 @@ router
             ])
             router.get('/groups/:id/games', [DesktopCommunityController, 'groupGames'])
             router.get('/groups/:id/feed', [DesktopCommunityController, 'groupFeed'])
+            router.get('/groups/:id/stats', [DesktopCommunityController, 'groupStats'])
             router.put('/groups/:id/webhook', [DesktopCommunityController, 'setGroupWebhook'])
             router.delete('/groups/:id/webhook', [DesktopCommunityController, 'clearGroupWebhook'])
             router.post('/groups/:id/webhook/test', [

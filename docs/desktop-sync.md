@@ -1502,3 +1502,22 @@ of its League accounts. They read it and post in it; anyone else gets 404, publi
   search or notifications of people outside the group.
 - When the group has a working Discord webhook (§15.7), each post goes to that channel too: who,
   their words, the clip's poster and link, or the game's K/D/A.
+
+### 15.9 A group's stats: duos and titles
+
+`GET /groups/:id/stats?period=week|patch|season|all&queue=all|solo|flex&offset=<minutes>` (whoever
+sees the group; 422 for another period or queue) → `{ "period", "queue", "since": <ms> | null,
+"duos", "titles", "stored", "oldest" }`, counted on the ranked games of the members that core
+stores (remakes left out). `week`: the last 7 days; `patch`: since the newest patch's first game;
+`season`: since the season's start; `all`: every stored game. `stored` is how many games of the
+members that is and `oldest` the first one's time: games core never fetched do not count.
+
+- `duos`: `[{ "players": [<puuid>, <puuid>], "games", "wins", "last" }]`, each pair of members
+  who played on the same side, best win rate first; pairs with fewer than 3 games come last.
+- `titles`: `[{ "id", "players": [<puuid>], "value" }]`, each title to the one member who leads
+  it, only past 5 games: `carry` (damage a minute), `butcher` (kills a game), `guardian` (assists),
+  `feeder` (deaths), `unkillable` (fewest deaths), `farmer` (CS a minute), `seer` (vision a
+  minute), `winner` and `blackcat` (best and worst win rate, 10 games), `hot` and `cursed`
+  (longest win and loss streak, 4 or more), `nolife` (most games, 10), `insomniac` (games started
+  between midnight and 6 a.m. at `offset` minutes from UTC, 3 or more), `onetrick` (share of one
+  champion, 60 % of 8 games or more), `duo` (the two players of the best duo, 5 games, above 55 %).
