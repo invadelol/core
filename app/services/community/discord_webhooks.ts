@@ -84,6 +84,10 @@ const WORDS = {
     together: 'Together',
     test: 'Invade is connected: the ranked games of this group will show up here.',
     testTitle: 'Group',
+    shared: (who: string) => `${who} shared a clip`,
+    posted: (who: string) => `${who} posted`,
+    sharedGame: (who: string) => `${who} shared a game`,
+    watch: 'Watch the clip',
   },
   fr: {
     won: (who: string) => `${who} ${who.includes(' et ') ? 'ont gagné' : 'a gagné'}`,
@@ -108,6 +112,10 @@ const WORDS = {
     together: 'Ensemble',
     test: 'Invade est connecté : les parties classées de ce groupe arriveront ici.',
     testTitle: 'Groupe',
+    shared: (who: string) => `${who} a partagé un clip`,
+    posted: (who: string) => `${who} a publié`,
+    sharedGame: (who: string) => `${who} a partagé une partie`,
+    watch: 'Voir le clip',
   },
 }
 
@@ -231,6 +239,52 @@ export function testMessage(groupName: string, locale: PostLocale) {
     allowed_mentions: { parse: [] },
     embeds: [
       { title: `${w.testTitle} ${groupName}`.slice(0, 256), description: w.test, color: 0x8b5cf6 },
+    ],
+  }
+}
+
+/** What a group's feed post shows in its Discord channel. */
+export interface SharedPost {
+  author: string
+  text: string
+  clip: { title: string; url: string; poster: string } | null
+  game: { championId: number; win: boolean; kills: number; deaths: number; assists: number } | null
+}
+
+/**
+ * The message of a post in a group's feed: who, their words, the clip (its poster, its page) or
+ * the game. Discord keeps the words as written, mentions off.
+ */
+export function postMessage(post: SharedPost, locale: PostLocale, groupName: string) {
+  const w = WORDS[locale]
+  const title = post.clip
+    ? w.shared(post.author)
+    : post.game
+      ? w.sharedGame(post.author)
+      : w.posted(post.author)
+  const lines = [post.text]
+  if (post.clip?.title) lines.push(`**${post.clip.title}**`)
+  if (post.clip) lines.push(`[${w.watch}](${post.clip.url})`)
+  if (post.game) {
+    const g = post.game
+    lines.push(`**${g.kills}/${g.deaths}/${g.assists}** ${g.win ? '✅' : '❌'}`)
+  }
+  return {
+    username: 'Invade',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: title.slice(0, 256),
+        ...(post.clip ? { url: post.clip.url } : {}),
+        description: lines.filter(Boolean).join('\n').slice(0, 4000),
+        color: post.game ? (post.game.win ? COLORS.win : COLORS.loss) : 0x8b5cf6,
+        ...(post.clip ? { image: { url: post.clip.poster } } : {}),
+        ...(post.game
+          ? { thumbnail: { url: `${accountOrigin()}/cdn/champion/${post.game.championId}.png` } }
+          : {}),
+        footer: { text: groupName.slice(0, 2048) },
+        timestamp: new Date().toISOString(),
+      },
     ],
   }
 }

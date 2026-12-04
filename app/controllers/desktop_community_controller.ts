@@ -369,4 +369,10 @@ export default class DesktopCommunityController {
       )
     )
   }
+
+  async groupFeed(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) =>
+      communityItems.ofGroup(String(ctx.params.id), user.id, ctx.request.input('cursor'))
+    )
+  }
 }

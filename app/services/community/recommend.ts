@@ -79,7 +79,8 @@ class Recommend {
               END::int AS comments
        FROM (
          SELECT * FROM invade_feed_item
-         WHERE audience = 'everyone' AND facet <> 'none' AND created_at > :since
+         WHERE group_id IS NULL AND audience = 'everyone' AND facet <> 'none'
+           AND created_at > :since
          ORDER BY created_at DESC, id DESC LIMIT ${READ}
        ) i
        LEFT JOIN invade_social_settings ss ON ss.user_id = i.author_id

@@ -1483,3 +1483,22 @@ A **group** is `{ "id", "name", "visibility", "owner": <person>, "mine", "member
 
 Per device and hour: 120 group changes (reads count with the community's), 20 webhook settings
 and tests (each posts to Discord).
+
+### 15.8 A group's feed
+
+A group has its own feed, for its **insiders**: its owner and the people who own (on Invade) one
+of its League accounts. They read it and post in it; anyone else gets 404, public group or not.
+`GET /groups/:id` carries `insider: true | false` for the viewer.
+
+- `GET /groups/:id/feed?cursor=` → `{ "items": [<item>], "next" }` (§15.2), newest first.
+- `POST /items` with `"group": <id>` → 201, the item: a post (words, a clip of the person's, one
+  of their games) in that group's feed only (404 when the person is not an insider). Its audience
+  and `mentions` are ignored: the group is its audience, and no one outside is told. A clip
+  shared in a group again changes that group's item; a private clip cannot be shared. A clip kept
+  to friends that is shared in a group may be watched by its insiders (`clips/:id/media`).
+- Its GGs and comments are the item's own (`item: <id>`), never the clip's public thread, and take
+  no mentions. `DELETE /items/:id`: its author, or the group's owner.
+- These items show nowhere else: not in the Friends or Recommended feeds, a profile's Posts,
+  search or notifications of people outside the group.
+- When the group has a working Discord webhook (§15.7), each post goes to that channel too: who,
+  their words, the clip's poster and link, or the game's K/D/A.

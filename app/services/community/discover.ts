@@ -142,7 +142,7 @@ class Discover {
              FROM invade_clip_comment cc
              LEFT JOIN invade_feed_item i ON i.id = cc.item_id
              LEFT JOIN invade_clip c ON c.id = COALESCE(cc.clip_id, i.clip_id)
-             LEFT JOIN invade_feed_item ci ON ci.clip_id = cc.clip_id
+             LEFT JOIN invade_feed_item ci ON ci.clip_id = cc.clip_id AND ci.group_id IS NULL
              LEFT JOIN invade_social_settings ss ON ss.user_id = i.author_id
              WHERE to_tsvector('simple', cc.body) @@ to_tsquery('simple', :words)
                ${since ? 'AND cc.created_at > :since' : ''}

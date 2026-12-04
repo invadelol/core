@@ -7,10 +7,17 @@ import moderation from '#services/moderation/moderation'
 import { keyEvent } from '#services/clips/events'
 import { absolute, PUUID, UUID } from '#services/social/cards'
 import communityPeople, { proPerson } from '#services/community/people'
-import privacyService, { itemSeen, ITEM_JOINS } from '#services/community/privacy'
+import privacyService, {
+  groupInsider,
+  groupItemSeen,
+  itemSeen,
+  ITEM_JOINS,
+} from '#services/community/privacy'
 import communityGames from '#services/community/games'
 import communityThreads, { cleanText, threadKey, type ThreadRef } from '#services/community/threads'
 import notify from '#services/community/notify'
+import groupPosts from '#services/community/group_posts'
+import logger from '@adonisjs/core/services/logger'
 import {
   AUDIENCES,
   COMMUNITY_LIMITS,
@@ -45,6 +52,8 @@ const MATCH_ID = /^[A-Z0-9]{2,6}_\d{1,15}$/
 export type ItemRow = {
   id: string
   author_id: string | null
+  /** The group whose feed it is in (only its insiders read it), or null: the general feed. */
+  group_id: string | null
   pro_slug: string | null
   kind: FeedItem['kind']
   facet: Facet
@@ -66,7 +75,7 @@ export type ItemRow = {
   clip_visibility: string | null
 }
 
-export const ITEM_COLUMNS = `i.id::text AS id, i.author_id, i.pro_slug, i.kind, i.facet,
+export const ITEM_COLUMNS = `i.id::text AS id, i.author_id, i.group_id, i.pro_slug, i.kind, i.facet,
   i.audience, i.text, i.clip_id, i.match_id, i.puuid, i.champion_id, i.queue_id, i.data,
   i.mentions::text[] AS mentions, i.created_at,
   (extract(epoch FROM i.created_at) * 1000000)::bigint::text AS at_us,
@@ -162,9 +171,12 @@ const INVADE: Person = {
   pro: null,
 }
 
-/** What a feed item's reactions and comments live on: its clip, else itself. */
-export const threadOf = (row: Pick<ItemRow, 'id' | 'clip_id'>): ThreadRef =>
-  row.clip_id ? { kind: 'clip', id: row.clip_id } : { kind: 'item', id: row.id }
+/**
+ * What a feed item's reactions and comments live on: its clip, else itself. An item of a group's
+ * feed keeps its own (what the group says about a clip stays in the group).
+ */
+export const threadOf = (row: Pick<ItemRow, 'id' | 'clip_id' | 'group_id'>): ThreadRef =>
+  row.clip_id && !row.group_id ? { kind: 'clip', id: row.clip_id } : { kind: 'item', id: row.id }
 
 /** The facet a post gets: a clip, else a game, else words. */
 function facetOf(clip: boolean, game: boolean): Facet {
@@ -299,7 +311,8 @@ class CommunityItems {
     const visible = await moderation.visibility()
     const result = await plainQuery(
       `SELECT ${ITEM_COLUMNS} FROM invade_feed_item i ${ITEM_JOINS}
-       WHERE i.id = ANY(:ids::bigint[]) AND ${itemSeen(visible)}
+       WHERE i.id = ANY(:ids::bigint[])
+         AND (${itemSeen(visible)} OR ${groupItemSeen(visible)})
        ORDER BY i.created_at DESC, i.id DESC`,
       { ids: list, viewer: viewerId }
     )
@@ -438,6 +451,46 @@ class CommunityItems {
     return this.page(result.rows as ItemRow[], viewerId, limit)
   }
 
+  /**
+   * A group's feed (docs/desktop-sync.md §15.8), newest first: what its insiders posted there.
+   * Read by its insiders only; anyone else is told it does not exist.
+   */
+  async ofGroup(groupId: unknown, viewerId: string, cursor?: unknown): Promise<FeedPage> {
+    await this.insider(groupId, viewerId)
+    const limit = COMMUNITY_LIMITS.page
+    const after = decodeCursor(cursor)
+    const visible = await moderation.visibility()
+    const result = await plainQuery(
+      `SELECT ${ITEM_COLUMNS} FROM invade_feed_item i ${ITEM_JOINS}
+       WHERE i.group_id = :group::uuid
+         ${after ? 'AND (i.created_at, i.id) < (:at::timestamptz, :id::bigint)' : ''}
+         AND ${groupItemSeen(visible)}
+       ORDER BY i.created_at DESC, i.id DESC LIMIT :take`,
+      {
+        group: groupId,
+        viewer: viewerId,
+        at: after?.at ?? null,
+        id: after?.id ?? null,
+        take: limit + 1,
+      }
+    )
+    return this.page(result.rows as ItemRow[], viewerId, limit)
+  }
+
+  /** The group, when the person is one of its insiders (its owner, or owns one of its accounts). */
+  async insider(groupId: unknown, userId: string): Promise<{ id: string; owner_id: string }> {
+    const group =
+      typeof groupId === 'string' && UUID.test(groupId)
+        ? await plainQuery(
+            `SELECT g.id, g.owner_id, g.name FROM invade_group g
+             WHERE g.id = :group::uuid AND ${groupInsider('g.id')}`,
+            { group: groupId, viewer: userId }
+          ).then((r) => r.rows[0])
+        : null
+    if (!group) throw AccountError.notFound('This group is gone.')
+    return group
+  }
+
   private async page(rows: ItemRow[], viewerId: string | null, limit: number): Promise<FeedPage> {
     const more = rows.length > limit
     const shown = more ? rows.slice(0, limit) : rows
@@ -485,6 +538,8 @@ class CommunityItems {
       mentions?: unknown
       clipId?: unknown
       game?: unknown
+      /** A group's id: the post goes in that group's feed only (its insiders). */
+      group?: unknown
     }
   ): Promise<FeedItem> {
     const text = draft.text === undefined || draft.text === '' ? '' : cleanText(draft.text)
@@ -499,6 +554,10 @@ class CommunityItems {
           ? (draft.audience as Audience)
           : null
     if (!audience) throw AccountError.invalid('Choose who sees it.')
+    const group =
+      draft.group === undefined || draft.group === null
+        ? null
+        : await this.insider(draft.group, user.id)
 
     let clip: { id: string; match_id: string; puuid: string; champion_id: number } | null = null
     if (draft.clipId !== undefined && draft.clipId !== null) {
@@ -520,10 +579,12 @@ class CommunityItems {
     }
     if (!text && !clip && !game)
       throw AccountError.invalid('Write something, or attach a clip or a game.')
-    const mentions = await this.mentionable(user.id, draft.mentions)
+    // A group's post tells no one outside it: no mentions there.
+    const mentions = group ? [] : await this.mentionable(user.id, draft.mentions)
 
     const fields = {
       author_id: user.id,
+      group_id: group?.id ?? null,
       kind: 'post',
       facet: facetOf(Boolean(clip), Boolean(game)),
       audience,
@@ -543,6 +604,7 @@ class CommunityItems {
         const existing = await trx
           .from('invade_feed_item')
           .where('clip_id', clip.id)
+          .where((q) => (group ? q.where('group_id', group.id) : q.whereNull('group_id')))
           .forUpdate()
           .first()
         if (existing) {
@@ -561,7 +623,36 @@ class CommunityItems {
     )
     const item = await this.one(id, user.id)
     if (!item) throw AccountError.notFound('This post is gone.')
+    if (group) this.toChannel(group.id, item)
     return item
+  }
+
+  /** A group's post goes to its Discord channel too, without holding the answer up. */
+  private toChannel(groupId: string, item: FeedItem) {
+    const post = item as FeedItem & {
+      text?: string
+      clip?: FeedClip | null
+      game?: FeedGame | null
+    }
+    const g = post.game?.game
+    groupPosts
+      .shared(groupId, {
+        author: item.author.tag ? `${item.author.name}#${item.author.tag}` : item.author.name,
+        text: post.text ?? '',
+        clip: post.clip?.url
+          ? { title: post.clip.title, url: post.clip.url, poster: post.clip.poster }
+          : null,
+        game: g
+          ? {
+              championId: g.championId,
+              win: g.win,
+              kills: g.kills,
+              deaths: g.deaths,
+              assists: g.assists,
+            }
+          : null,
+      })
+      .catch((error) => logger.warn({ err: error, groupId }, 'group post to Discord failed'))
   }
 
   /**
@@ -597,11 +688,20 @@ class CommunityItems {
     return { ...game, puuid }
   }
 
-  /** Deletes the person's own item, with its comments, GGs and what people were told. */
+  /**
+   * Deletes the person's own item, or one in the feed of a group they own, with its comments,
+   * GGs and what people were told.
+   */
   async remove(user: SignedIn, id: unknown) {
     const row =
       typeof id === 'string' && ITEM_ID.test(id)
-        ? await db.from('invade_feed_item').where({ id, author_id: user.id }).first()
+        ? await db
+            .from('invade_feed_item as i')
+            .leftJoin('invade_group as g', 'g.id', 'i.group_id')
+            .where('i.id', id)
+            .where((q) => q.where('i.author_id', user.id).orWhere('g.owner_id', user.id))
+            .select('i.id')
+            .first()
         : null
     if (!row) throw AccountError.notFound('This post is gone.')
     await db.transaction(async (trx) => {
@@ -647,7 +747,11 @@ class CommunityItems {
     if (!clip) return
     const shared =
       clip.status === 'ready' && (clip.visibility === 'everyone' || clip.visibility === 'friends')
-    const existing = await db.from('invade_feed_item').where('clip_id', clipId).first()
+    const existing = await db
+      .from('invade_feed_item')
+      .where('clip_id', clipId)
+      .whereNull('group_id')
+      .first()
     if (!shared) {
       if (existing && !existing.text) {
         await db.transaction(async (trx) => {
@@ -668,7 +772,7 @@ class CommunityItems {
       `INSERT INTO invade_feed_item
          (author_id, kind, facet, audience, clip_id, match_id, puuid, champion_id, created_at)
        VALUES (:author, 'post', 'clip', :audience, :clip, :match, :puuid, :champion, :at)
-       ON CONFLICT (clip_id) WHERE clip_id IS NOT NULL DO NOTHING`,
+       ON CONFLICT (clip_id) WHERE clip_id IS NOT NULL AND group_id IS NULL DO NOTHING`,
       {
         author: clip.user_id,
         audience,

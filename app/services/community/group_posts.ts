@@ -9,8 +9,10 @@ import {
   deliver,
   gameMessage,
   postLocale,
+  postMessage,
   type Delivery,
   type PostGame,
+  type SharedPost,
 } from '#services/community/discord_webhooks'
 
 /**
@@ -70,6 +72,27 @@ export class GroupPosts {
   /** The address of a group's webhook, from what is stored. */
   urlOf(stored: unknown) {
     return typeof stored === 'string' ? encryption.decrypt<string>(stored) : null
+  }
+
+  /** A post of a group's feed, to its channel when it has a working one; whether it went. */
+  async shared(groupId: string, post: SharedPost) {
+    const group = await db
+      .from('invade_group')
+      .where('id', groupId)
+      .whereNotNull('webhook_encrypted')
+      .whereNull('webhook_broken_at')
+      .select('name', 'webhook_encrypted', 'webhook_locale')
+      .first()
+    const url = group ? this.urlOf(group.webhook_encrypted) : null
+    if (!group || !url) return false
+    const sent = await this.deliver(
+      url,
+      postMessage(post, postLocale(group.webhook_locale), String(group.name))
+    )
+    if (!sent.ok && sent.gone) {
+      await db.from('invade_group').where('id', groupId).update({ webhook_broken_at: new Date() })
+    }
+    return sent.ok
   }
 
   /** One round: the members' new games asked of Riot, then each group's new ranked games posted. */

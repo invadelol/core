@@ -72,7 +72,8 @@ class CommunityActions {
     }
     const item = await communityItems.seen(ref, user.id)
     if (!item) throw gone()
-    if (item.clip_id) {
+    // A group's item keeps its own thread, its clip's stays public.
+    if (item.clip_id && !item.group_id) {
       const clip = await clipService.find(item.clip_id, user.id)
       if (!clip) throw gone()
       return {
@@ -181,9 +182,12 @@ class CommunityActions {
     const thread = await this.thread(user, input.item)
     const text = cleanText(input.text)
     if (!text) throw AccountError.invalid(`Write 1 to ${COMMUNITY_LIMITS.text} characters.`)
-    const mentions = Array.isArray(input.mentions)
-      ? await communityItems.mentionable(user.id, input.mentions)
-      : await this.mentionsIn(user.id, text)
+    // A group's thread tells no one outside it: no mentions there.
+    const mentions = thread.item?.group_id
+      ? []
+      : Array.isArray(input.mentions)
+        ? await communityItems.mentionable(user.id, input.mentions)
+        : await this.mentionsIn(user.id, text)
     let id: string
     let parentWriter: string | null = null
     if (thread.clip) {

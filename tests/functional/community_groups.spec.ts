@@ -11,6 +11,8 @@ import type { Delivery } from '#services/community/discord_webhooks'
 import { AccountError } from '#services/accounts/errors'
 import Summoner from '#models/summoner'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
+import { storedClip } from '#tests/fixtures/clips'
+import clipService from '#services/clips/clip_service'
 import { AccountSeed, type Person } from '#tests/fixtures/accounts'
 import { TeamDecisions, moderationSchema } from '#tests/fixtures/moderation'
 import type { MatchSummary } from '@invadelol/ui/logic'
@@ -543,5 +545,90 @@ test.group('Community groups', (group) => {
     assert.lengthOf(posts, 5)
     const shown = await ember.app.get(`${API}/groups/${made.id}`)
     assert.isTrue(shown.body().webhook.broken)
+  })
+  test('a group’s feed: its insiders share clips there, and no one else sees them', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const briar = await member(http, 'Briar')
+    const cinder = await member(http, 'Cinder')
+    riot.set('briarmain#euw', briar.puuid)
+    await db
+      .from('riot_player')
+      .where('puuid', briar.puuid)
+      .update({ game_name: 'BriarMain', tag_line: 'EUW' })
+    const made = await create(ember, { name: 'Les potes', visibility: 'public' })
+    await expectStatus(add(ember, made.id, 'BriarMain#EUW'), 200)
+    await expectStatus(ember.app.put(`${API}/groups/${made.id}/webhook`, { url: HOOK }), 200)
+    posts = []
+
+    const inside = await bodyOf(briar.app.get(`${API}/groups/${made.id}`))
+    const outside = await bodyOf(cinder.app.get(`${API}/groups/${made.id}`))
+    assert.isTrue(inside.insider)
+    assert.isFalse(outside.insider)
+
+    // Briar shares a clip kept to her friends: Ember is not one of them.
+    const clip = await storedClip(briar.person, briar.puuid, { visibility: 'friends' })
+    assert.isNull(await clipService.find(clip, ember.person.id))
+    const shared = await briar.app.post(`${API}/items`, {
+      text: 'regardez ça',
+      clipId: clip,
+      group: made.id,
+    })
+    shared.assertStatus(201)
+    const item = shared.body()
+    assert.equal(item.clip.id, clip)
+
+    // To the group's channel too.
+    assert.lengthOf(posts, 1)
+    assert.equal(posts[0].body.embeds[0].title, 'BriarMain#EUW shared a clip')
+    assert.include(posts[0].body.embeds[0].description, 'regardez ça')
+
+    // Ember reads it and may watch the clip; Cinder, outside, sees nothing (public or not).
+    const feed = await bodyOf(ember.app.get(`${API}/groups/${made.id}/feed`))
+    assert.deepEqual(
+      feed.items.map((i: any) => i.id),
+      [item.id]
+    )
+    assert.isNotNull(await clipService.find(clip, ember.person.id))
+    assert.isNull(await clipService.find(clip, cinder.person.id))
+    await expectStatus(cinder.app.get(`${API}/groups/${made.id}/feed`), 404)
+    await expectStatus(cinder.app.get(`${API}/items/${item.id}`), 404)
+    await expectStatus(cinder.app.post(`${API}/items`, { text: 'coucou', group: made.id }), 404)
+
+    // Nowhere else: not in Briar's posts, not in her friends' feed.
+    const own = await bodyOf(briar.app.get(`${API}/people/${briar.person.id}/items`))
+    assert.deepEqual(own.items, [])
+    const friends = await bodyOf(briar.app.get(`${API}/feed`))
+    assert.notInclude(
+      friends.items.map((i: any) => i.id),
+      item.id
+    )
+
+    // Its own thread: what the group says stays off the clip's.
+    const said = await ember.app.post(`${API}/comments`, { item: item.id, text: 'propre' })
+    said.assertStatus(201)
+    const thread = await db.from('invade_clip_comment').where('body', 'propre').first()
+    assert.equal(String(thread.item_id), item.id)
+    assert.isNull(thread.clip_id)
+    await expectStatus(ember.app.post(`${API}/gg`, { item: item.id }), 200)
+
+    // Shared again in the group: one item, its words changed.
+    const again = await bodyOf(
+      briar.app.post(`${API}/items`, { text: 'encore', clipId: clip, group: made.id })
+    )
+    assert.equal(again.id, item.id)
+
+    // A private clip is not shared; the owner takes a post down.
+    const hidden = await storedClip(briar.person, briar.puuid, {
+      visibility: 'private',
+      match_id: 'EUW1_7000000102',
+    })
+    await expectStatus(briar.app.post(`${API}/items`, { clipId: hidden, group: made.id }), 404)
+    await expectStatus(cinder.app.delete(`${API}/items/${item.id}`), 404)
+    await expectStatus(ember.app.delete(`${API}/items/${item.id}`), 204)
+    const after = await bodyOf(briar.app.get(`${API}/groups/${made.id}/feed`))
+    assert.deepEqual(after.items, [])
   })
 })

@@ -16,6 +16,8 @@ import { postLocale, testMessage, webhookOf } from '#services/community/discord_
 import { AccountError } from '#services/accounts/errors'
 import { translateRiotError, riotErrorStatus } from '#utils/riot_errors'
 import { UUID } from '#services/social/cards'
+import { plainQuery } from '#services/community/sql'
+import { groupInsider } from '#services/community/privacy'
 import type { Person } from '#services/community/types'
 
 /**
@@ -437,9 +439,20 @@ class CommunityGroups {
     return {
       ...group,
       ranking: await this.members(groupId, viewerId),
+      // Its owner, or someone who owns one of its accounts: they read and write its feed.
+      insider: await this.insider(groupId, viewerId),
       // Only its owner learns whether it has one.
       ...(group.mine ? { webhook: await this.webhookOf(groupId) } : {}),
     }
+  }
+
+  /** The viewer reads and writes the group's feed (docs/desktop-sync.md §15.8). */
+  private async insider(groupId: string, viewerId: string) {
+    const result = await plainQuery(`SELECT ${groupInsider(':group::uuid')} AS insider`, {
+      group: groupId,
+      viewer: viewerId,
+    })
+    return Boolean(result.rows[0]?.insider)
   }
 
   private async webhookOf(groupId: string): Promise<GroupWebhook | null> {

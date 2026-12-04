@@ -183,15 +183,27 @@ const FRIEND_OF_OWNER = `(?::uuid IS NOT NULL
     AND fb.target_kind = 'user' AND fb.target_id = ?::text))`
 
 /**
+ * The visitor (each `?`, three times) is in a group the clip was shared in (its owner, or the
+ * owner of one of its League accounts): the group's feed shows it to them.
+ */
+const IN_SHARED_GROUP = `(?::uuid IS NOT NULL AND EXISTS (
+  SELECT 1 FROM invade_feed_item gf JOIN invade_group gg ON gg.id = gf.group_id
+  WHERE gf.clip_id = c.id AND gf.group_id IS NOT NULL AND (gg.owner_id = ?::uuid OR EXISTS (
+    SELECT 1 FROM invade_group_member gm
+    JOIN invade_owned_account go ON go.puuid = gm.puuid AND go.removed_at IS NULL
+    WHERE gm.group_id = gg.id AND go.user_id = ?::uuid))))`
+
+/**
  * Who may see a clip: ready, and not someone else's private one, nor someone else's for friends
- * unless they are friends. `?`: the visitor's id, four times.
+ * unless they are friends or it was shared in one of their groups. `?`: the visitor's id, seven
+ * times.
  */
 const WATCHABLE = `c.status = 'ready' AND (c.user_id = ?::uuid
   OR c.visibility IN ('everyone', 'link')
-  OR (c.visibility = 'friends' AND ${FRIEND_OF_OWNER}))`
+  OR (c.visibility = 'friends' AND (${FRIEND_OF_OWNER} OR ${IN_SHARED_GROUP})))`
 
-/** The visitor's id as many times as `WATCHABLE` and `FRIEND_OF_OWNER` read it. */
-const viewer4 = (id: string | null) => [id, id, id, id]
+/** The visitor's id as many times as `WATCHABLE` reads it. */
+const viewer7 = (id: string | null) => [id, id, id, id, id, id, id]
 const viewer3 = (id: string | null) => [id, id, id]
 
 /**
@@ -683,7 +695,7 @@ class ClipService {
     if (typeof id !== 'string' || !CLIP_ID.test(id)) return null
     const [clip] = await this.rows(
       `c.id = ? AND ${WATCHABLE}`,
-      [id, ...viewer4(viewerId)],
+      [id, ...viewer7(viewerId)],
       viewerId
     )
     return clip ?? null
