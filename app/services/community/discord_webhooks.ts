@@ -1,0 +1,236 @@
+import type { MatchSummary } from '@invadelol/ui/logic'
+import { accountOrigin } from '#services/accounts/session_service'
+
+/**
+ * Discord webhooks (a group's channel, docs/desktop-sync.md §15.7): the address an owner gives,
+ * checked and written one way; the message of a ranked game; and the call that posts it.
+ */
+
+/**
+ * `https://discord.com/api/webhooks/<id>/<token>` (also `discordapp.com`, the `ptb.` and
+ * `canary.` clients, an `/api/v10/` path): the address Discord gives a channel's webhook.
+ */
+const WEBHOOK =
+  /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api(?:\/v\d{1,2})?\/webhooks\/(\d{15,22})\/([\w-]{40,100})\/?$/
+
+/** A Discord webhook address, written one way, or null when it is not one. */
+export function webhookOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const match = WEBHOOK.exec(value.trim())
+  return match ? `https://discord.com/api/webhooks/${match[1]}/${match[2]}` : null
+}
+
+/** What Discord answered a post. */
+export type Delivery =
+  | { ok: true }
+  /** The webhook is gone (deleted, or its token changed): nothing more goes to it. */
+  | { ok: false; gone: true }
+  /** Try again later: Discord asks to wait (`retryAfter` ms), or could not be reached. */
+  | { ok: false; gone: false; retryAfter: number }
+
+/** Posts a message to a webhook. Tests stand it in. */
+export async function deliver(url: string, body: unknown): Promise<Delivery> {
+  try {
+    const response = await fetch(`${url}?wait=false`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (response.ok) return { ok: true }
+    if (response.status === 404 || response.status === 401 || response.status === 403) {
+      return { ok: false, gone: true }
+    }
+    const after = Number(response.headers.get('retry-after'))
+    return {
+      ok: false,
+      gone: false,
+      retryAfter: Number.isFinite(after) && after > 0 ? Math.ceil(after * 1000) : 60_000,
+    }
+  } catch {
+    return { ok: false, gone: false, retryAfter: 60_000 }
+  }
+}
+
+// --- the message (pure) ----------------------------------------------------------------------
+
+export type PostLocale = 'en' | 'fr'
+
+/** The language a post is written in: French for a French app, else English. */
+export const postLocale = (value: unknown): PostLocale =>
+  typeof value === 'string' && value.toLowerCase().startsWith('fr') ? 'fr' : 'en'
+
+const WORDS = {
+  en: {
+    won: (who: string) => `${who} won`,
+    lost: (who: string) => `${who} lost`,
+    remake: (who: string) => `Remake for ${who}`,
+    and: ' and ',
+    in: (queue: string) => ` in ${queue}`,
+    queue: { 420: 'Solo/Duo', 440: 'Flex' } as Record<number, string>,
+    lane: {
+      TOP: 'Top',
+      JUNGLE: 'Jungle',
+      MIDDLE: 'Mid',
+      MID: 'Mid',
+      BOTTOM: 'Bot',
+      UTILITY: 'Support',
+    } as Record<string, string>,
+    kda: 'KDA',
+    cs: 'CS/min',
+    damage: 'damage',
+    vision: 'vision',
+    lp: 'LP',
+    together: 'Together',
+    test: 'Invade is connected: the ranked games of this group will show up here.',
+    testTitle: 'Group',
+  },
+  fr: {
+    won: (who: string) => `${who} ${who.includes(' et ') ? 'ont gagné' : 'a gagné'}`,
+    lost: (who: string) => `${who} ${who.includes(' et ') ? 'ont perdu' : 'a perdu'}`,
+    remake: (who: string) => `Remake pour ${who}`,
+    and: ' et ',
+    in: (queue: string) => ` en ${queue}`,
+    queue: { 420: 'Solo/Duo', 440: 'Flex' } as Record<number, string>,
+    lane: {
+      TOP: 'Haut',
+      JUNGLE: 'Jungle',
+      MIDDLE: 'Milieu',
+      MID: 'Milieu',
+      BOTTOM: 'Bas',
+      UTILITY: 'Support',
+    } as Record<string, string>,
+    kda: 'KDA',
+    cs: 'CS/min',
+    damage: 'dégâts',
+    vision: 'vision',
+    lp: 'LP',
+    together: 'Ensemble',
+    test: 'Invade est connecté : les parties classées de ce groupe arriveront ici.',
+    testTitle: 'Groupe',
+  },
+}
+
+/** Discord's colours for a game's result. */
+export const COLORS = { win: 0x3ba55d, loss: 0xed4245, remake: 0x99aab5 }
+
+export interface PostPlayer {
+  puuid: string
+  name: string
+  tag: string
+  game: MatchSummary
+  /** LP the game moved, when the player's app told core. */
+  lp: number | null
+}
+
+export interface PostGame {
+  matchId: string
+  queueId: number
+  players: PostPlayer[]
+}
+
+const number = (locale: PostLocale, value: number, digits = 0) =>
+  value.toLocaleString(locale === 'fr' ? 'fr-FR' : 'en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+
+const thousands = (locale: PostLocale, value: number) =>
+  value >= 1000 ? `${number(locale, value / 1000, 1)}k` : number(locale, value)
+
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+
+/** A list of names: `A`, `A and B`, `A, B and C`. */
+function names(list: string[], and: string) {
+  if (list.length < 2) return list.join('')
+  return `${list.slice(0, -1).join(', ')}${and}${list[list.length - 1]}`
+}
+
+/** A player's page on the site, and their game on it. */
+export const playerUrl = (name: string, tag: string) =>
+  `${accountOrigin()}/${encodeURIComponent(`${name}-${tag}`)}`
+
+/**
+ * The message of one ranked game of a group: one embed, its colour the result, one line per
+ * member who played it (champion, lane, K/D/A, CS a minute, damage, vision, LP when known).
+ * Members on both sides of one game are told apart by their own result.
+ */
+export function gameMessage(
+  game: PostGame,
+  champions: Record<string, string>,
+  locale: PostLocale,
+  groupName: string
+) {
+  const w = WORDS[locale]
+  const first = game.players[0]
+  const queue = w.queue[game.queueId] ?? ''
+  const winners = game.players.filter((p) => p.game.win && !p.game.remake)
+  const remake = game.players.every((p) => p.game.remake)
+  const who = names(
+    (remake ? game.players : winners.length ? winners : game.players).map((p) => p.name),
+    w.and
+  )
+  const title = (remake ? w.remake(who) : winners.length ? w.won(who) : w.lost(who)) + w.in(queue)
+  const color = remake ? COLORS.remake : winners.length ? COLORS.win : COLORS.loss
+
+  const fields = game.players.map((p) => {
+    const g = p.game
+    const champion = champions[String(g.championId)] ?? `#${g.championId}`
+    const lane = g.lane ? (w.lane[g.lane] ?? '') : ''
+    const kda = (g.kills + g.assists) / Math.max(1, g.deaths)
+    const parts = [
+      `**${g.kills}/${g.deaths}/${g.assists}**`,
+      `${w.kda} ${number(locale, kda, 2)}`,
+      `${number(locale, g.csMin, 1)} ${w.cs}`,
+      `${thousands(locale, g.damage)} ${w.damage}`,
+      `${w.vision} ${number(locale, g.vision)}`,
+    ]
+    if (p.lp !== null) parts.push(`**${p.lp > 0 ? '+' : ''}${p.lp} ${w.lp}**`)
+    const result = remake ? '' : g.win ? ' ✅' : ' ❌'
+    return {
+      name: `${p.name}#${p.tag} · ${champion}${lane ? ` ${lane}` : ''}${game.players.length > 1 ? result : ''}`,
+      value: parts.join(' · '),
+      inline: false,
+    }
+  })
+
+  const end = first.game.creation + first.game.duration * 1000
+  return {
+    username: 'Invade',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: title.slice(0, 256),
+        url: `${playerUrl(first.name, first.tag)}/match/${encodeURIComponent(game.matchId)}`,
+        color,
+        thumbnail: { url: `${accountOrigin()}/cdn/champion/${first.game.championId}.png` },
+        fields: fields.slice(0, 25),
+        footer: {
+          text: [
+            groupName,
+            queue,
+            clock(first.game.duration),
+            game.players.length > 1 ? w.together : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+            .slice(0, 2048),
+        },
+        timestamp: new Date(end).toISOString(),
+      },
+    ],
+  }
+}
+
+/** The message that says a webhook works (the owner's test). */
+export function testMessage(groupName: string, locale: PostLocale) {
+  const w = WORDS[locale]
+  return {
+    username: 'Invade',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      { title: `${w.testTitle} ${groupName}`.slice(0, 256), description: w.test, color: 0x8b5cf6 },
+    ],
+  }
+}

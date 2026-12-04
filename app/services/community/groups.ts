@@ -10,6 +10,9 @@ import resolveService from '#services/desktop/resolve_service'
 import moderation from '#services/moderation/moderation'
 import communityPeople from '#services/community/people'
 import communityGames from '#services/community/games'
+import groupPosts from '#services/community/group_posts'
+import encryption from '@adonisjs/core/services/encryption'
+import { postLocale, testMessage, webhookOf } from '#services/community/discord_webhooks'
 import { AccountError } from '#services/accounts/errors'
 import { translateRiotError, riotErrorStatus } from '#utils/riot_errors'
 import { UUID } from '#services/social/cards'
@@ -77,6 +80,13 @@ export interface Group {
   /** Its first members, for a list. */
   faces: GroupFace[]
   at: number
+}
+
+/** A group's Discord webhook as its owner sees it (the address is never sent back). */
+export interface GroupWebhook {
+  /** Discord no longer knows it (deleted): nothing is posted until another is given. */
+  broken: boolean
+  since: number
 }
 
 export interface GroupGame {
@@ -424,7 +434,87 @@ class CommunityGroups {
       )
     }
     const [group] = await this.summaries([row], viewerId)
-    return { ...group, ranking: await this.members(groupId, viewerId) }
+    return {
+      ...group,
+      ranking: await this.members(groupId, viewerId),
+      // Only its owner learns whether it has one.
+      ...(group.mine ? { webhook: await this.webhookOf(groupId) } : {}),
+    }
+  }
+
+  private async webhookOf(groupId: string): Promise<GroupWebhook | null> {
+    const row = await db
+      .from('invade_group')
+      .where('id', groupId)
+      .select('webhook_encrypted', 'webhook_since', 'webhook_broken_at')
+      .first()
+    if (!row?.webhook_encrypted) return null
+    return {
+      broken: Boolean(row.webhook_broken_at),
+      since: new Date(row.webhook_since).getTime(),
+    }
+  }
+
+  /**
+   * The owner gives the group a Discord webhook (replacing any): a test message goes to it at
+   * once, and from now on each ranked game of the members is posted there. `locale`: the
+   * language of the posts (the app's).
+   */
+  async setWebhook(groupId: string, viewerId: string, body: Row) {
+    const row = await this.owned(groupId, viewerId)
+    const url = webhookOf(body.url)
+    if (!url) throw AccountError.invalid('This is not a Discord webhook address.')
+    const locale = postLocale(body.locale)
+    const sent = await groupPosts.deliver(url, testMessage(String(row.name), locale))
+    if (!sent.ok && sent.gone) throw AccountError.invalid('Discord does not know this webhook.')
+    await db
+      .from('invade_group')
+      .where('id', groupId)
+      .update({
+        webhook_encrypted: encryption.encrypt(url),
+        webhook_since: new Date(),
+        webhook_locale: locale,
+        webhook_broken_at: null,
+        updated_at: new Date(),
+      })
+    return this.show(groupId, viewerId)
+  }
+
+  async clearWebhook(groupId: string, viewerId: string) {
+    await this.owned(groupId, viewerId)
+    await db.from('invade_group').where('id', groupId).update({
+      webhook_encrypted: null,
+      webhook_since: null,
+      webhook_locale: null,
+      webhook_broken_at: null,
+      updated_at: new Date(),
+    })
+    return this.show(groupId, viewerId)
+  }
+
+  /** The owner sends a test message to the group's webhook; the group back (broken if it is). */
+  async testWebhook(groupId: string, viewerId: string) {
+    const row = await this.owned(groupId, viewerId)
+    const stored = await db
+      .from('invade_group')
+      .where('id', groupId)
+      .select('webhook_encrypted', 'webhook_locale')
+      .first()
+    const url = groupPosts.urlOf(stored?.webhook_encrypted)
+    if (!url) throw AccountError.notFound('This group has no Discord webhook.')
+    const sent = await groupPosts.deliver(
+      url,
+      testMessage(String(row.name), postLocale(stored?.webhook_locale))
+    )
+    if (!sent.ok && sent.gone) {
+      await db.from('invade_group').where('id', groupId).update({ webhook_broken_at: new Date() })
+    } else if (!sent.ok) {
+      // Discord asks to wait, or could not be reached: the app says to try again.
+      throw AccountError.rateLimited(Math.ceil(sent.retryAfter / 1000))
+    } else {
+      await db.from('invade_group').where('id', groupId).update({ webhook_broken_at: null })
+    }
+    return this.show(groupId, viewerId)
   }
 
   async create(viewerId: string, body: Row) {

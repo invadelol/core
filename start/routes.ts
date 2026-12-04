@@ -319,6 +319,12 @@ router
               'removeGroupMember',
             ])
             router.get('/groups/:id/games', [DesktopCommunityController, 'groupGames'])
+            router.put('/groups/:id/webhook', [DesktopCommunityController, 'setGroupWebhook'])
+            router.delete('/groups/:id/webhook', [DesktopCommunityController, 'clearGroupWebhook'])
+            router.post('/groups/:id/webhook/test', [
+              DesktopCommunityController,
+              'testGroupWebhook',
+            ])
           })
           .prefix('/community')
           .use(middleware.desktopAuth())

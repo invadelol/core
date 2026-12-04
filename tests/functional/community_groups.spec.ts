@@ -6,6 +6,8 @@ import rateLimiter from '#services/desktop/rate_limiter'
 import replayGuard from '#services/desktop/signing'
 import communityGames from '#services/community/games'
 import communityGroups, { MAX_MEMBERS } from '#services/community/groups'
+import groupPosts from '#services/community/group_posts'
+import type { Delivery } from '#services/community/discord_webhooks'
 import { AccountError } from '#services/accounts/errors'
 import Summoner from '#models/summoner'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
@@ -63,6 +65,9 @@ test.group('Community groups', (group) => {
     rankedOf: communityGames.rankedOf,
     summaries: communityGames.summaries,
     lpOf: communityGames.lpOf,
+    deliver: groupPosts.deliver,
+    postSync: groupPosts.sync,
+    champions: groupPosts.champions,
   }
   let seed: DesktopSeed
   let accounts: AccountSeed
@@ -72,6 +77,9 @@ test.group('Community groups', (group) => {
   /** Stored games: rows of (match, puuid), newest first. */
   let stored: { matchId: string; puuid: string; at: number; queueId: number }[]
   let synced: string[]
+  /** What Discord was sent (address, message), and what it answers next. */
+  let posts: { url: string; body: any }[]
+  let discord: Delivery[]
 
   group.setup(moderationSchema)
   group.each.setup(async () => {
@@ -112,6 +120,16 @@ test.group('Community groups', (group) => {
         refs.map((r) => [`${r.matchId}:${r.puuid}`, summary(r.matchId, 103)] as const)
       )) as never
     communityGames.lpOf = (async () => new Map()) as never
+    posts = []
+    discord = []
+    groupPosts.deliver = async (url, body) => {
+      posts.push({ url, body })
+      return discord.shift() ?? { ok: true }
+    }
+    groupPosts.sync = async (player) => {
+      synced.push(player.puuid)
+    }
+    groupPosts.champions = async () => ({ 103: 'Ahri' })
   })
   group.each.teardown(async () => {
     rateLimiter.prefix = stand.limiter
@@ -125,6 +143,11 @@ test.group('Community groups', (group) => {
       rankedOf: stand.rankedOf,
       summaries: stand.summaries,
       lpOf: stand.lpOf,
+    })
+    Object.assign(groupPosts, {
+      deliver: stand.deliver,
+      sync: stand.postSync,
+      champions: stand.champions,
     })
     await team.cleanup()
     await accounts.cleanup()
@@ -420,5 +443,105 @@ test.group('Community groups', (group) => {
     assert.lengthOf(older.body().games, 3)
 
     await expectStatus(ember.app.get(`${API}/groups/${made.id}/games?player=${outsider}`), 404)
+  })
+
+  const HOOK = `https://discord.com/api/webhooks/123456789012345678/${'t'.repeat(68)}`
+
+  test('only the owner gives a Discord webhook; it is tested, kept secret, removable', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const cinder = await member(http, 'Cinder')
+    const made = await create(ember, { name: 'Discord', visibility: 'public' })
+    const hook = `${API}/groups/${made.id}/webhook`
+
+    const before = await bodyOf(ember.app.get(`${API}/groups/${made.id}`))
+    assert.isNull(before.webhook)
+    assert.notProperty(await bodyOf(cinder.app.get(`${API}/groups/${made.id}`)), 'webhook')
+
+    await expectStatus(ember.app.put(hook, { url: 'https://example.com/hook' }), 422)
+    await expectStatus(cinder.app.put(hook, { url: HOOK }), 404)
+    assert.lengthOf(posts, 0)
+
+    discord.push({ ok: false, gone: true })
+    await expectStatus(ember.app.put(hook, { url: HOOK }), 422)
+
+    const set = await ember.app.put(hook, { url: HOOK, locale: 'fr' })
+    set.assertStatus(200)
+    assert.isFalse(set.body().webhook.broken)
+    assert.notInclude(JSON.stringify(set.body()), 'discord.com')
+    assert.equal(posts.at(-1)?.url, HOOK)
+    assert.include(posts.at(-1)?.body.embeds[0].description, 'Invade est connecté')
+    const row = await db.from('invade_group').where('id', made.id).first()
+    assert.notEqual(row.webhook_encrypted, HOOK)
+    assert.notInclude(row.webhook_encrypted, 'discord')
+
+    discord.push({ ok: false, gone: true })
+    const tested = await ember.app.post(`${hook}/test`, {})
+    tested.assertStatus(200)
+    assert.isTrue(tested.body().webhook.broken)
+    await expectStatus(cinder.app.post(`${hook}/test`, {}), 404)
+
+    const cleared = await ember.app.delete(hook)
+    cleared.assertStatus(200)
+    assert.isNull(cleared.body().webhook)
+    await expectStatus(ember.app.post(`${hook}/test`, {}), 404)
+  })
+
+  test('each new ranked game goes once to the channel, with every member in it', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const a = await league('Alpha')
+    const b = await league('Bravo')
+    const made = await create(ember, { name: 'Posts', visibility: 'private' })
+    await expectStatus(add(ember, made.id, 'Alpha#EUW'), 200)
+    await expectStatus(add(ember, made.id, 'Bravo#EUW'), 200)
+    await expectStatus(ember.app.put(`${API}/groups/${made.id}/webhook`, { url: HOOK }), 200)
+    posts = []
+    synced = []
+
+    const now = Date.now()
+    stored = [
+      { matchId: 'EUW1_3', puuid: a, at: now + 3000, queueId: 420 },
+      { matchId: 'EUW1_2', puuid: a, at: now + 2000, queueId: 440 },
+      { matchId: 'EUW1_2', puuid: b, at: now + 2000, queueId: 440 },
+      // Before the webhook was given: never posted.
+      { matchId: 'EUW1_1', puuid: b, at: now - 60_000, queueId: 420 },
+    ]
+    const first = await groupPosts.round(now + 10_000)
+    assert.equal(first.posted, 2)
+    assert.sameMembers(synced, [a, b])
+    // Oldest first; the game played together is one message with both.
+    assert.deepEqual(
+      posts.map((p) => p.body.embeds[0].fields.length),
+      [2, 1]
+    )
+    assert.match(posts[0].body.embeds[0].footer.text, /^Posts · Flex/)
+
+    const again = await groupPosts.round(now + 20_000)
+    assert.equal(again.posted, 0)
+    assert.lengthOf(posts, 2)
+
+    // Discord asks to wait: the game is posted on a later round.
+    stored.unshift({ matchId: 'EUW1_4', puuid: b, at: now + 4000, queueId: 420 })
+    discord.push({ ok: false, gone: false, retryAfter: 5000 })
+    const busy = await groupPosts.round(now + 30_000)
+    assert.equal(busy.posted, 0)
+    const later = await groupPosts.round(now + 40_000)
+    assert.equal(later.posted, 1)
+    assert.lengthOf(posts, 4)
+
+    // The webhook was deleted on Discord: marked broken, nothing more is sent.
+    stored.unshift({ matchId: 'EUW1_5', puuid: a, at: now + 5000, queueId: 420 })
+    stored.unshift({ matchId: 'EUW1_6', puuid: a, at: now + 6000, queueId: 420 })
+    discord.push({ ok: false, gone: true })
+    await groupPosts.round(now + 50_000)
+    await groupPosts.round(now + 60_000)
+    assert.lengthOf(posts, 5)
+    const shown = await ember.app.get(`${API}/groups/${made.id}`)
+    assert.isTrue(shown.body().webhook.broken)
   })
 })

@@ -1,0 +1,221 @@
+import db from '@adonisjs/lucid/services/db'
+import logger from '@adonisjs/core/services/logger'
+import encryption from '@adonisjs/core/services/encryption'
+import matchService from '#services/matches_service'
+import riotApiService from '#services/riot/api'
+import riotAssets from '#services/riot/assets'
+import communityGames from '#services/community/games'
+import {
+  deliver,
+  gameMessage,
+  postLocale,
+  type Delivery,
+  type PostGame,
+} from '#services/community/discord_webhooks'
+
+/**
+ * A group's ranked games in its Discord channel (docs/desktop-sync.md §15.7): every few minutes,
+ * the recent games of the members of the groups that have a webhook are asked from Riot (friends
+ * without Invade included), and each ranked game started since the webhook was given is posted
+ * there once, with every member who played it. A game core cannot read yet waits for the next
+ * round; Discord asking to wait stops that group's round; a webhook Discord no longer knows is
+ * marked broken and gets nothing more until its owner gives one again.
+ */
+
+/** How often the members' games are looked at. */
+export const POST_EVERY_MS = 3 * 60_000
+/** Ranked Solo/Duo and Flex. */
+const QUEUES = [420, 440] as const
+/** Games further back than this are never posted (a webhook given long ago, core down a while). */
+export const POST_LOOKBACK_MS = 6 * 3_600_000
+/** Games posted to one channel in one round at most (the rest follow next round). */
+export const POSTS_PER_ROUND = 5
+/** League accounts asked of Riot in one round at most. */
+const SYNCS_PER_ROUND = 200
+
+type Row = Record<string, unknown>
+
+/** The rows of (match, member) of a group, newest first → its games, each with its members. */
+export function gamesOf(rows: { matchId: string; puuid: string; at: number; queueId: number }[]) {
+  const games: { matchId: string; at: number; queueId: number; puuids: string[] }[] = []
+  const byId = new Map<string, (typeof games)[number]>()
+  for (const row of rows) {
+    const known = byId.get(row.matchId)
+    if (known) {
+      if (!known.puuids.includes(row.puuid)) known.puuids.push(row.puuid)
+      continue
+    }
+    const game = { matchId: row.matchId, at: row.at, queueId: row.queueId, puuids: [row.puuid] }
+    games.push(game)
+    byId.set(row.matchId, game)
+  }
+  return games
+}
+
+export class GroupPosts {
+  /** Posts to Discord. Tests stand it in. */
+  deliver: (url: string, body: unknown) => Promise<Delivery> = deliver
+
+  /** Asks Riot for a League account's recent games and stores the new ones. Tests stand it in. */
+  sync = async (player: { puuid: string; platform: string }) => {
+    await matchService.update(
+      player.puuid,
+      riotApiService.platformToRegion(player.platform as never) as never
+    )
+  }
+
+  /** Champion names by id, for the messages. Tests stand it in. */
+  champions = () => riotAssets.names('champion').catch(() => ({}) as Record<string, string>)
+
+  /** The address of a group's webhook, from what is stored. */
+  urlOf(stored: unknown) {
+    return typeof stored === 'string' ? encryption.decrypt<string>(stored) : null
+  }
+
+  /** One round: the members' new games asked of Riot, then each group's new ranked games posted. */
+  async round(now = Date.now()) {
+    const groups = (await db
+      .from('invade_group')
+      .whereNotNull('webhook_encrypted')
+      .whereNull('webhook_broken_at')
+      .select('id', 'name', 'webhook_encrypted', 'webhook_since', 'webhook_locale')) as Row[]
+    if (!groups.length) return { posted: 0 }
+    const members = (await db
+      .from('invade_group_member as gm')
+      .join('riot_player as p', 'p.puuid', 'gm.puuid')
+      .whereIn(
+        'gm.group_id',
+        groups.map((g) => String(g.id))
+      )
+      .select('gm.group_id', 'gm.puuid', 'p.platform', 'p.game_name', 'p.tag_line')) as Row[]
+
+    const players = new Map<string, { puuid: string; platform: string }>()
+    for (const m of members) {
+      players.set(String(m.puuid), { puuid: String(m.puuid), platform: String(m.platform) })
+    }
+    for (const player of [...players.values()].slice(0, SYNCS_PER_ROUND)) {
+      await this.sync(player).catch((error) =>
+        logger.warn({ err: error, puuid: player.puuid }, 'group post sync failed')
+      )
+    }
+
+    let champions: Record<string, string> | null = null
+    let posted = 0
+    for (const group of groups) {
+      const own = members.filter((m) => String(m.group_id) === String(group.id))
+      if (!own.length) continue
+      champions ??= await this.champions()
+      posted += await this.post(group, own, champions, now)
+    }
+    return { posted }
+  }
+
+  /** A group's new ranked games, oldest first, to its channel; how many were posted. */
+  private async post(group: Row, members: Row[], champions: Record<string, string>, now: number) {
+    const id = String(group.id)
+    const since = Math.max(
+      new Date(group.webhook_since as string).getTime(),
+      now - POST_LOOKBACK_MS
+    )
+    const rows = await communityGames.rankedOf(
+      members.map((m) => String(m.puuid)),
+      QUEUES,
+      null,
+      60
+    )
+    const recent = gamesOf(rows.filter((r) => r.at >= since))
+    if (!recent.length) return 0
+    const done = await db
+      .from('invade_group_post')
+      .where('group_id', id)
+      .whereIn(
+        'match_id',
+        recent.map((g) => g.matchId)
+      )
+      .select('match_id')
+    const seen = new Set(done.map((r) => String(r.match_id)))
+    const todo = recent
+      .filter((g) => !seen.has(g.matchId))
+      .reverse()
+      .slice(0, POSTS_PER_ROUND)
+    if (!todo.length) return 0
+
+    const refs = todo.flatMap((g) => g.puuids.map((puuid) => ({ matchId: g.matchId, puuid })))
+    const [summaries, lp] = await Promise.all([
+      communityGames.summaries(refs),
+      communityGames.lpOf(refs),
+    ])
+    const who = new Map(members.map((m) => [String(m.puuid), m] as const))
+    const url = this.urlOf(group.webhook_encrypted)
+    if (!url) return 0
+    const locale = postLocale(group.webhook_locale)
+
+    let posted = 0
+    for (const g of todo) {
+      const players = g.puuids.flatMap((puuid) => {
+        const game = summaries.get(`${g.matchId}:${puuid}`)
+        const m = who.get(puuid)
+        if (!game || !m) return []
+        return [
+          {
+            puuid,
+            name: String(m.game_name),
+            tag: String(m.tag_line),
+            game,
+            lp: lp.get(`${g.matchId}:${puuid}`) ?? null,
+          },
+        ]
+      })
+      // Not readable yet (being stored): next round.
+      if (!players.length) continue
+      const game: PostGame = { matchId: g.matchId, queueId: g.queueId, players }
+
+      // Claimed first: a game is posted once to a channel, whichever server gets there first.
+      const claimed = await db.rawQuery(
+        `INSERT INTO invade_group_post (group_id, match_id) VALUES (:id::uuid, :match)
+         ON CONFLICT DO NOTHING RETURNING match_id`,
+        { id, match: g.matchId }
+      )
+      if (!claimed.rows.length) continue
+
+      const sent = await this.deliver(url, gameMessage(game, champions, locale, String(group.name)))
+      if (sent.ok) {
+        posted++
+        continue
+      }
+      if (sent.gone) {
+        await db
+          .from('invade_group')
+          .where('id', id)
+          .update({ webhook_broken_at: new Date(now) })
+      } else {
+        await db.from('invade_group_post').where({ group_id: id, match_id: g.matchId }).delete()
+      }
+      break
+    }
+    return posted
+  }
+}
+
+const groupPosts = new GroupPosts()
+export default groupPosts
+
+/** Runs a round half a minute after the server starts, then every three minutes, one at a time. */
+export function startGroupPosts() {
+  let running = false
+  const run = () => {
+    if (running) return
+    running = true
+    groupPosts
+      .round()
+      .then((done) => {
+        if (done.posted) logger.info(done, 'group games posted to Discord')
+      })
+      .catch((error) => logger.warn({ err: error }, 'group posts round failed'))
+      .finally(() => {
+        running = false
+      })
+  }
+  setTimeout(run, 30_000).unref()
+  setInterval(run, POST_EVERY_MS).unref()
+}

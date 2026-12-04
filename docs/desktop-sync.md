@@ -1464,4 +1464,22 @@ A **group** is `{ "id", "name", "visibility", "owner": <person>, "mine", "member
   members who played it. With `player` (one of the members, else 404), only the games that member
   played, still listing the other members who were in them.
 
-Per device and hour: 120 group changes (reads count with the community's).
+- `PUT /groups/:id/webhook` `{ "url", "locale" }` (owner): the group's Discord channel. `url` is a
+  Discord webhook address (`https://discord.com/api/webhooks/<id>/<token>`, else 422); a test
+  message is posted to it at once (422 when Discord does not know it). Kept encrypted, never sent
+  back: the owner's `GET /groups/:id` carries `webhook: { "broken", "since" } | null` instead (no
+  one else's has the key). `locale` picks the posts' language (French for `fr…`, else English).
+- `DELETE /groups/:id/webhook` (owner): no channel any more. `POST /groups/:id/webhook/test`
+  (owner): a test message again; the group back, `broken` when Discord no longer knows it, 429
+  when Discord asks to wait.
+- The posts: every 3 minutes core asks Riot for the recent games of the members of every group
+  that has a working webhook (friends without Invade too), then posts each ranked game (Solo/Duo,
+  Flex) started after the webhook was given, and within the last 6 hours, once to that channel:
+  one embed per game, green for a win, red for a loss, grey for a remake, a line per member who
+  played it (champion, lane, K/D/A, CS a minute, damage, vision, LP when their app told core),
+  a link to the game on the site. A game core cannot read yet waits for the next round, Discord
+  asking to wait stops that group's round, a webhook Discord no longer knows is marked broken.
+  Production runs it; elsewhere `GROUP_WEBHOOKS_ENABLED=true`.
+
+Per device and hour: 120 group changes (reads count with the community's), 20 webhook settings
+and tests (each posts to Discord).

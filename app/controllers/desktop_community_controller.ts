@@ -32,6 +32,8 @@ export const COMMUNITY_RATES = {
   league: { bucket: 'community:league:device', limit: 10, window: 86_400 },
   /** Group changes; adding a member may ask Riot for their Riot ID. */
   group: { bucket: 'community:group:device', limit: 120 },
+  // Each one posts a message to Discord.
+  webhook: { bucket: 'community:group-webhook:device', limit: 20 },
 } as const
 
 type Rate = (typeof COMMUNITY_RATES)[keyof typeof COMMUNITY_RATES]
@@ -336,6 +338,24 @@ export default class DesktopCommunityController {
   async removeGroupMember(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.group, (user) =>
       communityGroups.removeMember(String(ctx.params.id), user.id, String(ctx.params.puuid))
+    )
+  }
+
+  async setGroupWebhook(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.webhook, (user) =>
+      communityGroups.setWebhook(String(ctx.params.id), user.id, ctx.request.body())
+    )
+  }
+
+  async clearGroupWebhook(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.group, (user) =>
+      communityGroups.clearWebhook(String(ctx.params.id), user.id)
+    )
+  }
+
+  async testGroupWebhook(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.webhook, (user) =>
+      communityGroups.testWebhook(String(ctx.params.id), user.id)
     )
   }
 

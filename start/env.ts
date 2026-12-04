@@ -157,4 +157,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   OPENPANEL_CLIENT_ID: Env.schema.string.optional(),
   OPENPANEL_CLIENT_SECRET: Env.schema.string.optional(),
   OPENPANEL_SCRIPT_URL: Env.schema.string.optional(),
+
+  /** Post groups' ranked games to their Discord webhooks outside production too (§15.7). */
+  GROUP_WEBHOOKS_ENABLED: Env.schema.boolean.optional(),
 })
