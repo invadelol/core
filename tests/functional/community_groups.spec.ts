@@ -1,0 +1,360 @@
+import { test } from '@japa/runner'
+import { randomUUID } from 'node:crypto'
+import type { ApiClient } from '@japa/api-client'
+import db from '@adonisjs/lucid/services/db'
+import rateLimiter from '#services/desktop/rate_limiter'
+import replayGuard from '#services/desktop/signing'
+import communityGames from '#services/community/games'
+import communityGroups, { MAX_MEMBERS } from '#services/community/groups'
+import { AccountError } from '#services/accounts/errors'
+import Summoner from '#models/summoner'
+import { DesktopSeed } from '#tests/fixtures/desktop_db'
+import { AccountSeed, type Person } from '#tests/fixtures/accounts'
+import { TeamDecisions, moderationSchema } from '#tests/fixtures/moderation'
+import type { MatchSummary } from '@invadelol/ui/logic'
+
+const API = '/api/desktop/community'
+
+function summary(matchId: string, championId: number): MatchSummary {
+  return {
+    gameId: Number(matchId.split('_')[1]),
+    matchId,
+    creation: Date.now() - 40 * 60_000,
+    duration: 1800,
+    queueId: 420,
+    mapId: 11,
+    championId,
+    win: true,
+    remake: false,
+    kills: 8,
+    deaths: 2,
+    assists: 9,
+    cs: 210,
+    csMin: 7,
+    gold: 12_000,
+    damage: 24_000,
+    vision: 20,
+    level: 16,
+    items: [],
+    spells: [4, 14],
+    keystone: 8112,
+    primaryStyle: 8100,
+    subStyle: 8300,
+    lane: 'MID',
+    placement: 0,
+    score: { score: 72 } as never,
+  }
+}
+
+/**
+ * Groups end to end (docs/desktop-sync.md §15.7), through the signed desktop routes: making one,
+ * adding League accounts by Riot ID (Riot stood in), the ranking by rank, who sees a private or a
+ * public group, only the owner changing it, the limits, and the ranked games of all members
+ * together, paged (ClickHouse stood in).
+ */
+test.group('Community groups', (group) => {
+  group.tap((t) => t.tags(['@community']))
+  const stand = {
+    limiter: rateLimiter.prefix,
+    replay: replayGuard.prefix,
+    find: communityGroups.find,
+    sync: communityGroups.sync,
+    refreshRanks: communityGroups.refreshRanks,
+    rankedOf: communityGames.rankedOf,
+    summaries: communityGames.summaries,
+    lpOf: communityGames.lpOf,
+  }
+  let seed: DesktopSeed
+  let accounts: AccountSeed
+  let team: TeamDecisions
+  /** Riot IDs Riot knows, `name#tag` → puuid. */
+  let riot: Map<string, string>
+  /** Stored games: rows of (match, puuid), newest first. */
+  let stored: { matchId: string; puuid: string; at: number; queueId: number }[]
+  let synced: string[]
+
+  group.setup(moderationSchema)
+  group.each.setup(async () => {
+    seed = new DesktopSeed()
+    accounts = new AccountSeed(seed)
+    team = new TeamDecisions()
+    riot = new Map()
+    stored = []
+    synced = []
+    rateLimiter.prefix = `desktop:rl:test:${randomUUID()}:`
+    replayGuard.prefix = `desktop:sig:test:${randomUUID()}:`
+    communityGroups.find = async (gameName: string, tagLine: string) => {
+      const puuid = riot.get(`${gameName}#${tagLine}`.toLowerCase())
+      if (!puuid) throw AccountError.notFound('No League account has this Riot ID.')
+      return (await Summoner.findOrFail(puuid)) as Summoner
+    }
+    communityGroups.sync = async (player) => {
+      synced.push(player.puuid)
+    }
+    communityGroups.refreshRanks = async () => {}
+    communityGames.rankedOf = (async (puuids: string[], _q: unknown, before: number | null) =>
+      stored.filter((r) => puuids.includes(r.puuid) && (before === null || r.at < before))) as never
+    communityGames.summaries = (async (refs: { matchId: string; puuid: string }[]) =>
+      new Map(
+        refs.map((r) => [`${r.matchId}:${r.puuid}`, summary(r.matchId, 103)] as const)
+      )) as never
+    communityGames.lpOf = (async () => new Map()) as never
+  })
+  group.each.teardown(async () => {
+    rateLimiter.prefix = stand.limiter
+    replayGuard.prefix = stand.replay
+    Object.assign(communityGroups, {
+      find: stand.find,
+      sync: stand.sync,
+      refreshRanks: stand.refreshRanks,
+    })
+    Object.assign(communityGames, {
+      rankedOf: stand.rankedOf,
+      summaries: stand.summaries,
+      lpOf: stand.lpOf,
+    })
+    await team.cleanup()
+    await accounts.cleanup()
+    await seed.cleanup()
+  })
+
+  interface Member {
+    person: Person
+    app: Awaited<ReturnType<AccountSeed['connected']>>['app']
+    puuid: string
+  }
+
+  /** A person with a connected app and a League account they show. */
+  async function member(http: ApiClient, name: string): Promise<Member> {
+    const person = await accounts.person(name)
+    const player = await seed.player()
+    const { app } = await accounts.connected(http, person)
+    await accounts.owned(person, player.puuid)
+    return { person, app, puuid: player.puuid }
+  }
+
+  /** A League account Riot knows by a Riot ID (no Invade account), with its Solo/Duo rank. */
+  async function league(name: string, solo?: [string, string, number]) {
+    const player = await seed.player('EUW1', { game_name: name, tag_line: 'EUW' })
+    riot.set(`${name}#EUW`.toLowerCase(), player.puuid)
+    if (solo) {
+      await db.table('riot_rank').insert({
+        puuid: player.puuid,
+        queue_type: 'RANKED_SOLO_5x5',
+        tier: solo[0],
+        division: solo[1],
+        league_points: solo[2],
+        wins: 30,
+        losses: 20,
+      })
+    }
+    return player.puuid
+  }
+
+  async function create(m: Member, body: Record<string, unknown>) {
+    const response = await m.app.post(`${API}/groups`, body)
+    response.assertStatus(201)
+    return response.body()
+  }
+
+  async function add(m: Member, id: string, riotId: string) {
+    const [gameName, tagLine] = riotId.split('#')
+    return m.app.post(`${API}/groups/${id}/members`, { gameName, tagLine })
+  }
+
+  async function expectStatus(request: PromiseLike<{ assertStatus(n: number): void }>, n: number) {
+    const response = await request
+    response.assertStatus(n)
+  }
+
+  async function bodyOf(request: PromiseLike<{ body(): any }>) {
+    const response = await request
+    return response.body()
+  }
+
+  test('a group is made, filled by Riot ID and ranked by rank', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const silver = await league('Silverfox', ['SILVER', 'I', 80])
+    const diamond = await league('Diamondo', ['DIAMOND', 'III', 12])
+    await league('Unranky')
+
+    const made = await create(ember, { name: '  Les   potes ', visibility: 'private' })
+    assert.equal(made.name, 'Les potes')
+    assert.equal(made.visibility, 'private')
+    assert.isTrue(made.mine)
+    assert.deepEqual(made.ranking, [])
+
+    for (const riotId of ['Silverfox#EUW', 'unranky#euw', 'Diamondo#EUW']) {
+      const added = await add(ember, made.id, riotId)
+      added.assertStatus(200)
+    }
+    // Twice is once.
+    const again = await add(ember, made.id, 'Silverfox#EUW')
+    again.assertStatus(200)
+    assert.equal(again.body().members, 3)
+    assert.deepEqual(
+      again.body().ranking.map((m: any) => m.name),
+      ['Diamondo', 'Silverfox', 'Unranky']
+    )
+    const top = again.body().ranking[0]
+    assert.equal(top.puuid, diamond)
+    assert.deepEqual(top.solo, { tier: 'DIAMOND', division: 'III', lp: 12, wins: 30, losses: 20 })
+    assert.isNull(top.flex)
+    assert.isNull(top.person)
+    assert.include(synced, silver)
+
+    const unknown = await add(ember, made.id, 'Nobody#EUW')
+    unknown.assertStatus(404)
+    const bad = await ember.app.post(`${API}/groups/${made.id}/members`, { gameName: 'x' })
+    bad.assertStatus(422)
+
+    const removed = await ember.app.delete(`${API}/groups/${made.id}/members/${silver}`)
+    removed.assertStatus(200)
+    assert.equal(removed.body().members, 2)
+
+    const list = await ember.app.get(`${API}/groups`)
+    list.assertStatus(200)
+    assert.deepEqual(
+      list.body().mine.map((g: any) => [g.name, g.members]),
+      [['Les potes', 2]]
+    )
+    assert.lengthOf(list.body().mine[0].faces, 2)
+    assert.equal(list.header('cache-control'), 'no-store')
+  })
+
+  test('a private group is its owner’s and its members’; a public one everyone’s', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const briar = await member(http, 'Briar')
+    const cinder = await member(http, 'Cinder')
+    riot.set('briarmain#euw', briar.puuid)
+    await db
+      .from('riot_player')
+      .where('puuid', briar.puuid)
+      .update({ game_name: 'BriarMain', tag_line: 'EUW' })
+
+    const secret = await create(ember, { name: 'Duo' })
+    assert.equal(secret.visibility, 'private')
+    await expectStatus(add(ember, secret.id, 'BriarMain#EUW'), 200)
+
+    // Briar owns one of its accounts: she sees it, and who shows it is her.
+    const seen = await briar.app.get(`${API}/groups/${secret.id}`)
+    seen.assertStatus(200)
+    assert.isFalse(seen.body().mine)
+    assert.equal(seen.body().ranking[0].person.id, briar.person.id)
+    const briarList = await bodyOf(briar.app.get(`${API}/groups`))
+    assert.deepEqual(
+      briarList.mine.map((g: any) => g.id),
+      [secret.id]
+    )
+    // Cinder does not.
+    await expectStatus(cinder.app.get(`${API}/groups/${secret.id}`), 404)
+    await expectStatus(cinder.app.get(`${API}/groups/${secret.id}/games`), 404)
+    const cinderBefore = await bodyOf(cinder.app.get(`${API}/groups`))
+    assert.deepEqual(cinderBefore.public, [])
+
+    // Only the owner changes it, whoever sees it.
+    await expectStatus(briar.app.put(`${API}/groups/${secret.id}`, { name: 'Mine now' }), 404)
+    await expectStatus(add(briar, secret.id, 'BriarMain#EUW'), 404)
+    await expectStatus(briar.app.delete(`${API}/groups/${secret.id}`), 404)
+
+    const opened = await ember.app.put(`${API}/groups/${secret.id}`, { visibility: 'public' })
+    opened.assertStatus(200)
+    assert.equal(opened.body().visibility, 'public')
+    await expectStatus(cinder.app.get(`${API}/groups/${secret.id}`), 200)
+    const cinderAfter = await bodyOf(cinder.app.get(`${API}/groups`))
+    assert.deepEqual(
+      cinderAfter.public.map((g: any) => g.id),
+      [secret.id]
+    )
+    const wrong = await ember.app.put(`${API}/groups/${secret.id}`, { visibility: 'friends' })
+    wrong.assertStatus(422)
+
+    // Blocks hide it both ways; a suspended owner's public group is gone for others.
+    await db
+      .table('invade_block')
+      .insert({ user_id: cinder.person.id, blocked_id: ember.person.id })
+    await expectStatus(cinder.app.get(`${API}/groups/${secret.id}`), 404)
+    await db.from('invade_block').where('user_id', cinder.person.id).delete()
+    await team.ban(ember.person.id)
+    await expectStatus(cinder.app.get(`${API}/groups/${secret.id}`), 404)
+  })
+
+  test('names, members and groups are bounded', async ({ client: http, assert }) => {
+    const ember = await member(http, 'Ember')
+    const empty = await ember.app.post(`${API}/groups`, { name: '   ' })
+    empty.assertStatus(422)
+    const long = await ember.app.post(`${API}/groups`, { name: 'x'.repeat(41) })
+    long.assertStatus(422)
+    const made = await create(ember, { name: 'Full' })
+    for (let i = 0; i < MAX_MEMBERS; i++) {
+      const puuid = await league(`Mate${i}`)
+      await db.table('invade_group_member').insert({ group_id: made.id, puuid })
+    }
+    await league('OneTooMany')
+    const over = await add(ember, made.id, 'OneTooMany#EUW')
+    over.assertStatus(422)
+    assert.equal(over.body().errors[0].code, 'E_ACCOUNT_LIMIT')
+
+    const gone = await ember.app.delete(`${API}/groups/${made.id}`)
+    gone.assertStatus(204)
+    await expectStatus(ember.app.get(`${API}/groups/${made.id}`), 404)
+    await expectStatus(ember.app.get(`${API}/groups/not-a-uuid`), 404)
+  })
+
+  test('the history is every member’s ranked games together, newest first, paged', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const a = await league('Alpha')
+    const b = await league('Bravo')
+    const outsider = await league('Outsider')
+    const made = await create(ember, { name: 'History', visibility: 'public' })
+    await expectStatus(add(ember, made.id, 'Alpha#EUW'), 200)
+    await expectStatus(add(ember, made.id, 'Bravo#EUW'), 200)
+
+    const empty = await ember.app.get(`${API}/groups/${made.id}/games`)
+    empty.assertStatus(200)
+    assert.deepEqual(empty.body(), { games: [], next: null })
+
+    const now = Date.now()
+    stored = [
+      { matchId: 'EUW1_1', puuid: a, at: now - 1000, queueId: 420 },
+      { matchId: 'EUW1_1', puuid: b, at: now - 1000, queueId: 420 },
+      { matchId: 'EUW1_9', puuid: outsider, at: now - 1500, queueId: 420 },
+    ]
+    for (let i = 2; i <= 25; i++) {
+      stored.push({
+        matchId: `EUW1_${i + 10}`,
+        puuid: i % 2 ? a : b,
+        at: now - i * 10_000,
+        queueId: 440,
+      })
+    }
+    const first = await ember.app.get(`${API}/groups/${made.id}/games`)
+    first.assertStatus(200)
+    const page = first.body()
+    assert.lengthOf(page.games, 20)
+    assert.equal(page.games[0].matchId, 'EUW1_1')
+    assert.sameMembers(
+      page.games[0].players.map((p: any) => p.puuid),
+      [a, b]
+    )
+    assert.notInclude(
+      page.games.map((g: any) => g.matchId),
+      'EUW1_9'
+    )
+    assert.isNumber(page.next)
+
+    const second = await ember.app.get(`${API}/groups/${made.id}/games?before=${page.next}`)
+    second.assertStatus(200)
+    assert.lengthOf(second.body().games, 5)
+    assert.equal(second.body().games[4].matchId, 'EUW1_35')
+  })
+})

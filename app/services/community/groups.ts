@@ -1,0 +1,525 @@
+import db from '@adonisjs/lucid/services/db'
+import cache from '@adonisjs/cache/services/main'
+import logger from '@adonisjs/core/services/logger'
+import type { MatchSummary } from '@invadelol/ui/logic'
+import Summoner from '#models/summoner'
+import summonerService from '#services/summoner_service'
+import matchService from '#services/matches_service'
+import riotApiService from '#services/riot/api'
+import resolveService from '#services/desktop/resolve_service'
+import moderation from '#services/moderation/moderation'
+import communityPeople from '#services/community/people'
+import communityGames from '#services/community/games'
+import { AccountError } from '#services/accounts/errors'
+import { translateRiotError, riotErrorStatus } from '#utils/riot_errors'
+import { UUID } from '#services/social/cards'
+import type { Person } from '#services/community/types'
+
+/**
+ * Groups (docs/desktop-sync.md §15.7): a person names a group and adds League accounts to it by
+ * Riot ID, their friends' (who need no Invade account). Whoever may see it gets its ranking (each
+ * member's Solo/Duo and Flex rank, best first) and the ranked games of all its members together,
+ * newest first. A group is `private` (its owner, and anyone who owns one of its accounts) or
+ * `public` (anyone). Only its owner renames it, changes who sees it, adds or removes members.
+ */
+
+export const GROUP_VISIBILITIES = ['private', 'public'] as const
+export type GroupVisibility = (typeof GROUP_VISIBILITIES)[number]
+
+/** Groups one person may own. */
+export const MAX_GROUPS = 20
+/** League accounts in one group. */
+export const MAX_MEMBERS = 20
+/** Characters in a group's name. */
+export const MAX_NAME = 40
+/** Games in a page of a group's history. */
+export const GAMES_PAGE = 20
+/** Ranked Solo/Duo and Flex. */
+export const RANKED_QUEUES = [420, 440] as const
+/** A member's recent games are asked from Riot again at most this often (a group's page). */
+const SYNC_EVERY = '15m'
+/** A group's page waits this long at most for its members' ranks to be refreshed. */
+const RANKS_WAIT_MS = 4000
+/** Public groups listed. */
+const PUBLIC_LISTED = 50
+
+export interface GroupRank {
+  tier: string
+  division: string | null
+  lp: number
+  wins: number
+  losses: number | null
+}
+
+export interface GroupFace {
+  puuid: string
+  name: string
+  tag: string
+  icon: number
+}
+
+export interface GroupMember extends GroupFace {
+  solo: GroupRank | null
+  flex: GroupRank | null
+  /** The Invade account that shows this League account on its profile, if any. */
+  person: Person | null
+  addedAt: number
+}
+
+export interface Group {
+  id: string
+  name: string
+  visibility: GroupVisibility
+  owner: Person | null
+  /** The viewer owns it (may change it). */
+  mine: boolean
+  members: number
+  /** Its first members, for a list. */
+  faces: GroupFace[]
+  at: number
+}
+
+export interface GroupGame {
+  matchId: string
+  at: number
+  queueId: number
+  /** The group's members in that game, each with their row and the LP it moved. */
+  players: { puuid: string; game: MatchSummary; lp: number | null }[]
+}
+
+type Row = Record<string, unknown>
+
+// --- ranking (pure) --------------------------------------------------------------------------
+
+const TIERS = [
+  'IRON',
+  'BRONZE',
+  'SILVER',
+  'GOLD',
+  'PLATINUM',
+  'EMERALD',
+  'DIAMOND',
+  'MASTER',
+  'GRANDMASTER',
+  'CHALLENGER',
+]
+const DIVISIONS = ['IV', 'III', 'II', 'I']
+
+/** A rank as one number, higher is better; -1 unranked. */
+export function rankValue(rank: Pick<GroupRank, 'tier' | 'division' | 'lp'> | null) {
+  if (!rank) return -1
+  const tier = TIERS.indexOf(rank.tier.toUpperCase())
+  if (tier < 0) return -1
+  // Master and up have no division: their LP alone orders them.
+  const division = tier >= 7 ? 0 : Math.max(0, DIVISIONS.indexOf(String(rank.division)))
+  return tier * 100_000 + division * 10_000 + Math.max(0, Math.min(9_999, rank.lp))
+}
+
+/** The ranking: Solo/Duo first, then Flex breaks ties (and orders the unranked in Solo), then name. */
+export function ranking<T extends Pick<GroupMember, 'solo' | 'flex' | 'name'>>(members: T[]): T[] {
+  return [...members].sort(
+    (a, b) =>
+      rankValue(b.solo) - rankValue(a.solo) ||
+      rankValue(b.flex) - rankValue(a.flex) ||
+      a.name.localeCompare(b.name)
+  )
+}
+
+/**
+ * A page of games from rows of (match, member) newest first: each game once with its members,
+ * at most `size` games; `next` is the start of the last one when more may follow.
+ */
+export function gamesPage(
+  rows: { matchId: string; puuid: string; at: number; queueId: number }[],
+  size: number,
+  more: boolean
+) {
+  const games: { matchId: string; at: number; queueId: number; puuids: string[] }[] = []
+  const byId = new Map<string, (typeof games)[number]>()
+  let cut = false
+  for (const row of rows) {
+    const known = byId.get(row.matchId)
+    if (known) {
+      if (!known.puuids.includes(row.puuid)) known.puuids.push(row.puuid)
+      continue
+    }
+    if (games.length === size) {
+      cut = true
+      break
+    }
+    const game = { matchId: row.matchId, at: row.at, queueId: row.queueId, puuids: [row.puuid] }
+    games.push(game)
+    byId.set(row.matchId, game)
+  }
+  const next = (cut || more) && games.length ? games[games.length - 1].at : null
+  return { games, next }
+}
+
+// --- shapes ----------------------------------------------------------------------------------
+
+function nameOf(value: unknown) {
+  if (typeof value !== 'string') throw AccountError.invalid('Give the group a name.')
+  const name = value.trim().replace(/\s+/g, ' ')
+  if (!name || [...name].length > MAX_NAME) {
+    throw AccountError.invalid(`A group's name is 1 to ${MAX_NAME} characters.`)
+  }
+  return name
+}
+
+function visibilityOf(value: unknown): GroupVisibility {
+  if (!GROUP_VISIBILITIES.includes(value as GroupVisibility)) {
+    throw AccountError.invalid('A group is private or public.')
+  }
+  return value as GroupVisibility
+}
+
+/** A Riot ID's two halves, trimmed: `Name#TAG`. */
+function riotIdOf(body: Row) {
+  const gameName = typeof body.gameName === 'string' ? body.gameName.trim() : ''
+  const tagLine = typeof body.tagLine === 'string' ? body.tagLine.trim().replace(/^#/, '') : ''
+  if (
+    ![...gameName].length ||
+    [...gameName].length > 16 ||
+    tagLine.length < 2 ||
+    tagLine.length > 5
+  ) {
+    throw AccountError.invalid('Give a Riot ID: name#tag.')
+  }
+  if (/[#/\\?]/.test(gameName) || !/^[\p{L}\p{N}]+$/u.test(tagLine)) {
+    throw AccountError.invalid('Give a Riot ID: name#tag.')
+  }
+  return { gameName, tagLine }
+}
+
+const notFound = () => AccountError.notFound('This group does not exist, or is not yours to see.')
+
+const toRank = (row: Row | undefined): GroupRank | null =>
+  row && typeof row.tier === 'string' && row.tier
+    ? {
+        tier: row.tier,
+        division: typeof row.division === 'string' ? row.division : null,
+        lp: Number(row.lp) || 0,
+        wins: Number(row.wins) || 0,
+        losses: row.losses === null || row.losses === undefined ? null : Number(row.losses),
+      }
+    : null
+
+/** SQL: the viewer `:viewer` may see the group `g`. */
+const SEES = `(g.visibility = 'public' OR g.owner_id = :viewer::uuid OR EXISTS (
+    SELECT 1 FROM invade_group_member sm
+    JOIN invade_owned_account so ON so.puuid = sm.puuid AND so.removed_at IS NULL
+    WHERE sm.group_id = g.id AND so.user_id = :viewer::uuid))`
+
+/** SQL: neither the viewer nor the group's owner blocked the other. */
+const NOT_BLOCKED = `NOT EXISTS (SELECT 1 FROM invade_block gb
+    WHERE (gb.user_id = :viewer::uuid AND gb.blocked_id = g.owner_id)
+       OR (gb.user_id = g.owner_id AND gb.blocked_id = :viewer::uuid))`
+
+class CommunityGroups {
+  /**
+   * A member's recent games and ranks, asked from Riot in the background (at most once per
+   * `SYNC_EVERY`): a friend without the app has no games stored otherwise. Tests stand it in.
+   */
+  sync = async (player: Pick<Summoner, 'puuid' | 'platform'>) => {
+    await cache.getOrSet({
+      key: `community:group-sync:${player.puuid}`,
+      ttl: SYNC_EVERY,
+      factory: async () => {
+        await matchService.update(
+          player.puuid,
+          riotApiService.platformToRegion(player.platform) as never
+        )
+        return Date.now()
+      },
+    })
+  }
+
+  /** Riot ID → the stored League account (Riot asked when it is not known). Tests stand it in. */
+  find = async (gameName: string, tagLine: string): Promise<Summoner> => {
+    try {
+      return await summonerService.resolveAndUpsert(`${gameName}-${tagLine}`)
+    } catch (error) {
+      const translated = translateRiotError(error)
+      if (riotErrorStatus(translated) === 404) {
+        throw AccountError.notFound('No League account has this Riot ID.')
+      }
+      throw translated
+    }
+  }
+
+  /** Each member's ranks, refreshed when stale (shortly waited for). Tests stand it in. */
+  refreshRanks = async (players: Summoner[]) => {
+    const work = Promise.allSettled(players.map((p) => resolveService.ranks(p)))
+    await Promise.race([work, new Promise((resolve) => setTimeout(resolve, RANKS_WAIT_MS))])
+  }
+
+  private async summaries(rows: Row[], viewerId: string): Promise<Group[]> {
+    if (!rows.length) return []
+    const ids = rows.map((r) => String(r.id))
+    const [owners, faces] = await Promise.all([
+      communityPeople.byIds(
+        rows.map((r) => String(r.owner_id)),
+        viewerId
+      ),
+      db.rawQuery(
+        `SELECT f.group_id, f.puuid, p.game_name, p.tag_line, p.profile_icon_id FROM (
+           SELECT group_id, puuid, added_at,
+             row_number() OVER (PARTITION BY group_id ORDER BY added_at, puuid) AS n
+           FROM invade_group_member WHERE group_id = ANY(:ids::uuid[])
+         ) f JOIN riot_player p ON p.puuid = f.puuid
+         WHERE f.n <= 5 ORDER BY f.group_id, f.n`,
+        { ids }
+      ),
+    ])
+    const facesOf = new Map<string, GroupFace[]>()
+    for (const row of faces.rows as Row[]) {
+      const list = facesOf.get(String(row.group_id)) ?? []
+      list.push({
+        puuid: String(row.puuid),
+        name: String(row.game_name),
+        tag: String(row.tag_line),
+        icon: row.profile_icon_id === null ? 29 : Number(row.profile_icon_id),
+      })
+      facesOf.set(String(row.group_id), list)
+    }
+    return rows.map((row) => ({
+      id: String(row.id),
+      name: String(row.name),
+      visibility: row.visibility as GroupVisibility,
+      owner: owners.get(String(row.owner_id)) ?? null,
+      mine: String(row.owner_id) === viewerId,
+      members: Number(row.members) || 0,
+      faces: facesOf.get(String(row.id)) ?? [],
+      at: new Date(row.created_at as string).getTime(),
+    }))
+  }
+
+  private groupsSql(where: string, limit: number) {
+    return `SELECT g.id, g.owner_id, g.name, g.visibility, g.created_at,
+        (SELECT count(*) FROM invade_group_member c WHERE c.group_id = g.id) AS members
+      FROM invade_group g JOIN invade_user u ON u.id = g.owner_id
+      WHERE ${where} AND ${NOT_BLOCKED}
+      ORDER BY g.created_at DESC, g.id DESC LIMIT ${limit}`
+  }
+
+  /**
+   * The viewer's groups (theirs, and the private ones they are in), and the public ones of
+   * others, newest first.
+   */
+  async list(viewerId: string) {
+    const visible = await moderation.visibility()
+    const [mine, open] = await Promise.all([
+      db.rawQuery(
+        this.groupsSql(
+          `(g.owner_id = :viewer::uuid OR EXISTS (
+             SELECT 1 FROM invade_group_member sm
+             JOIN invade_owned_account so ON so.puuid = sm.puuid AND so.removed_at IS NULL
+             WHERE sm.group_id = g.id AND so.user_id = :viewer::uuid))
+           AND (g.owner_id = :viewer::uuid OR ${visible.person('u.id')})`,
+          MAX_GROUPS * 5
+        ),
+        { viewer: viewerId }
+      ),
+      db.rawQuery(
+        this.groupsSql(
+          `g.visibility = 'public' AND g.owner_id <> :viewer::uuid AND ${visible.person('u.id')}
+           AND NOT EXISTS (SELECT 1 FROM invade_group_member sm
+             JOIN invade_owned_account so ON so.puuid = sm.puuid AND so.removed_at IS NULL
+             WHERE sm.group_id = g.id AND so.user_id = :viewer::uuid)`,
+          PUBLIC_LISTED
+        ),
+        { viewer: viewerId }
+      ),
+    ])
+    const [a, b] = await Promise.all([
+      this.summaries(mine.rows, viewerId),
+      this.summaries(open.rows, viewerId),
+    ])
+    return { mine: a, public: b }
+  }
+
+  /** One group's row, when the viewer may see it (else 404). */
+  private async row(groupId: string, viewerId: string): Promise<Row> {
+    if (!UUID.test(groupId)) throw notFound()
+    const visible = await moderation.visibility()
+    const result = await db.rawQuery(
+      this.groupsSql(
+        `g.id = :id::uuid AND ${SEES} AND (g.owner_id = :viewer::uuid OR ${visible.person('u.id')})`,
+        1
+      ),
+      { id: groupId, viewer: viewerId }
+    )
+    const row = result.rows[0] as Row | undefined
+    if (!row) throw notFound()
+    return row
+  }
+
+  /** One group the viewer owns (else 404, as for a group they cannot see). */
+  private async owned(groupId: string, viewerId: string) {
+    const row = await this.row(groupId, viewerId)
+    if (String(row.owner_id) !== viewerId) throw notFound()
+    return row
+  }
+
+  private async members(groupId: string, viewerId: string): Promise<GroupMember[]> {
+    const result = await db.rawQuery(
+      `SELECT gm.puuid, gm.added_at, p.game_name, p.tag_line, p.profile_icon_id,
+         (SELECT oa.user_id FROM invade_owned_account oa
+          WHERE oa.puuid = gm.puuid AND oa.shown AND oa.removed_at IS NULL LIMIT 1) AS person_id
+       FROM invade_group_member gm JOIN riot_player p ON p.puuid = gm.puuid
+       WHERE gm.group_id = :id::uuid
+       ORDER BY gm.added_at, gm.puuid`,
+      { id: groupId }
+    )
+    const rows = result.rows as Row[]
+    if (!rows.length) return []
+    const puuids = rows.map((r) => String(r.puuid))
+    const [ranks, people] = await Promise.all([
+      db.rawQuery(
+        `SELECT DISTINCT ON (puuid, queue_type) puuid, queue_type, tier, division,
+           league_points AS lp, wins, losses
+         FROM riot_rank WHERE puuid = ANY(:puuids::text[])
+           AND queue_type IN ('RANKED_SOLO_5x5', 'RANKED_FLEX_SR')
+         ORDER BY puuid, queue_type, fetched_at DESC`,
+        { puuids }
+      ),
+      communityPeople.byIds(
+        rows.flatMap((r) => (r.person_id ? [String(r.person_id)] : [])),
+        viewerId
+      ),
+    ])
+    const rankOf = new Map<string, Row>()
+    for (const r of ranks.rows as Row[]) rankOf.set(`${r.puuid}:${r.queue_type}`, r)
+    return ranking(
+      rows.map((row) => {
+        const puuid = String(row.puuid)
+        return {
+          puuid,
+          name: String(row.game_name),
+          tag: String(row.tag_line),
+          icon: row.profile_icon_id === null ? 29 : Number(row.profile_icon_id),
+          solo: toRank(rankOf.get(`${puuid}:RANKED_SOLO_5x5`)),
+          flex: toRank(rankOf.get(`${puuid}:RANKED_FLEX_SR`)),
+          person: row.person_id ? (people.get(String(row.person_id)) ?? null) : null,
+          addedAt: new Date(row.added_at as string).getTime(),
+        }
+      })
+    )
+  }
+
+  /**
+   * A group with its ranking. Stale ranks are refreshed first (waited for a few seconds at
+   * most), and the members' recent games are asked from Riot in the background.
+   */
+  async show(groupId: string, viewerId: string) {
+    const row = await this.row(groupId, viewerId)
+    const players = await Summoner.query().whereIn(
+      'puuid',
+      db.from('invade_group_member').where('group_id', groupId).select('puuid')
+    )
+    await this.refreshRanks(players)
+    for (const player of players) {
+      this.sync(player).catch((error) =>
+        logger.warn({ err: error, puuid: player.puuid }, 'group member sync failed')
+      )
+    }
+    const [group] = await this.summaries([row], viewerId)
+    return { ...group, ranking: await this.members(groupId, viewerId) }
+  }
+
+  async create(viewerId: string, body: Row) {
+    const name = nameOf(body.name)
+    const visibility = body.visibility === undefined ? 'private' : visibilityOf(body.visibility)
+    const id = await db.transaction(async (trx) => {
+      // One at a time per person, so the limit holds under a double click.
+      await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(:key))', {
+        key: `invade_group:${viewerId}`,
+      })
+      const count = await trx.from('invade_group').where('owner_id', viewerId).count('* as n')
+      if (Number(count[0].n) >= MAX_GROUPS) {
+        throw AccountError.limit(`You can have ${MAX_GROUPS} groups at most.`)
+      }
+      const [created] = await trx
+        .table('invade_group')
+        .insert({ owner_id: viewerId, name, visibility })
+        .returning('id')
+      return String(created.id ?? created)
+    })
+    return this.show(id, viewerId)
+  }
+
+  async update(groupId: string, viewerId: string, body: Row) {
+    await this.owned(groupId, viewerId)
+    const changes: Row = {}
+    if (body.name !== undefined) changes.name = nameOf(body.name)
+    if (body.visibility !== undefined) changes.visibility = visibilityOf(body.visibility)
+    if (Object.keys(changes).length) {
+      await db
+        .from('invade_group')
+        .where('id', groupId)
+        .update({ ...changes, updated_at: new Date() })
+    }
+    return this.show(groupId, viewerId)
+  }
+
+  async remove(groupId: string, viewerId: string) {
+    await this.owned(groupId, viewerId)
+    await db.from('invade_group').where('id', groupId).delete()
+  }
+
+  /** Adds a League account by Riot ID; the group back. Adding one already in it changes nothing. */
+  async addMember(groupId: string, viewerId: string, body: Row) {
+    const { gameName, tagLine } = riotIdOf(body)
+    await this.owned(groupId, viewerId)
+    const player = await this.find(gameName, tagLine)
+    await db.transaction(async (trx) => {
+      await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(:key))', {
+        key: `invade_group_member:${groupId}`,
+      })
+      const count = await trx.from('invade_group_member').where('group_id', groupId).count('* as n')
+      const already = await trx
+        .from('invade_group_member')
+        .where({ group_id: groupId, puuid: player.puuid })
+        .first()
+      if (already) return
+      if (Number(count[0].n) >= MAX_MEMBERS) {
+        throw AccountError.limit(`A group has ${MAX_MEMBERS} members at most.`)
+      }
+      await trx.table('invade_group_member').insert({ group_id: groupId, puuid: player.puuid })
+    })
+    return this.show(groupId, viewerId)
+  }
+
+  async removeMember(groupId: string, viewerId: string, puuid: string) {
+    await this.owned(groupId, viewerId)
+    await db.from('invade_group_member').where({ group_id: groupId, puuid }).delete()
+    return this.show(groupId, viewerId)
+  }
+
+  /** The ranked games of all the group's members, newest first, `GAMES_PAGE` a page. */
+  async games(groupId: string, viewerId: string, before: number | null) {
+    await this.row(groupId, viewerId)
+    const members = await db.from('invade_group_member').where('group_id', groupId).select('puuid')
+    const puuids = members.map((m) => String(m.puuid))
+    if (!puuids.length) return { games: [] as GroupGame[], next: null }
+    const limit = GAMES_PAGE * 3
+    const rows = await communityGames.rankedOf(puuids, RANKED_QUEUES, before, limit)
+    const page = gamesPage(rows, GAMES_PAGE, rows.length === limit)
+    const refs = page.games.flatMap((g) => g.puuids.map((puuid) => ({ matchId: g.matchId, puuid })))
+    const [summaries, lp] = await Promise.all([
+      communityGames.summaries(refs),
+      communityGames.lpOf(refs),
+    ])
+    const games: GroupGame[] = page.games.flatMap((g) => {
+      const players = g.puuids.flatMap((puuid) => {
+        const key = `${g.matchId}:${puuid}`
+        const game = summaries.get(key)
+        return game ? [{ puuid, game, lp: lp.get(key) ?? null }] : []
+      })
+      return players.length ? [{ matchId: g.matchId, at: g.at, queueId: g.queueId, players }] : []
+    })
+    return { games, next: page.next }
+  }
+}
+
+export default new CommunityGroups()

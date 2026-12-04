@@ -308,6 +308,17 @@ router
             router.put('/clips/:id/audience', [DesktopCommunityController, 'clipAudience'])
             router.put('/presence', [DesktopCommunityController, 'presence'])
             router.delete('/presence', [DesktopCommunityController, 'presence'])
+            router.get('/groups', [DesktopCommunityController, 'groups'])
+            router.post('/groups', [DesktopCommunityController, 'createGroup'])
+            router.get('/groups/:id', [DesktopCommunityController, 'group'])
+            router.put('/groups/:id', [DesktopCommunityController, 'updateGroup'])
+            router.delete('/groups/:id', [DesktopCommunityController, 'removeGroup'])
+            router.post('/groups/:id/members', [DesktopCommunityController, 'addGroupMember'])
+            router.delete('/groups/:id/members/:puuid', [
+              DesktopCommunityController,
+              'removeGroupMember',
+            ])
+            router.get('/groups/:id/games', [DesktopCommunityController, 'groupGames'])
           })
           .prefix('/community')
           .use(middleware.desktopAuth())

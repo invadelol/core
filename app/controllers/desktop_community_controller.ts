@@ -12,6 +12,7 @@ import discover from '#services/community/discover'
 import recommend from '#services/community/recommend'
 import notify from '#services/community/notify'
 import privacyService from '#services/community/privacy'
+import communityGroups from '#services/community/groups'
 import { FEED_TABS, type FeedTab } from '#services/community/types'
 
 /**
@@ -29,6 +30,8 @@ export const COMMUNITY_RATES = {
   settings: { bucket: 'community:settings:device', limit: 120 },
   presence: { bucket: 'community:presence:device', limit: 240 },
   league: { bucket: 'community:league:device', limit: 10, window: 86_400 },
+  /** Group changes; adding a member may ask Riot for their Riot ID. */
+  group: { bucket: 'community:group:device', limit: 120 },
 } as const
 
 type Rate = (typeof COMMUNITY_RATES)[keyof typeof COMMUNITY_RATES]
@@ -286,5 +289,54 @@ export default class DesktopCommunityController {
       await communityCircle.setPresence(user, on ? ctx.request.body() : null)
       return ctx.response.noContent()
     })
+  }
+  // --- groups (§15.7) ---------------------------------------------------------------------
+
+  async groups(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) => communityGroups.list(user.id))
+  }
+
+  async group(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) =>
+      communityGroups.show(String(ctx.params.id), user.id)
+    )
+  }
+
+  async createGroup(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.group, async (user) => {
+      const group = await communityGroups.create(user.id, ctx.request.body())
+      return ctx.response.created(group)
+    })
+  }
+
+  async updateGroup(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.group, (user) =>
+      communityGroups.update(String(ctx.params.id), user.id, ctx.request.body())
+    )
+  }
+
+  async removeGroup(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.group, async (user) => {
+      await communityGroups.remove(String(ctx.params.id), user.id)
+      return ctx.response.noContent()
+    })
+  }
+
+  async addGroupMember(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.group, (user) =>
+      communityGroups.addMember(String(ctx.params.id), user.id, ctx.request.body())
+    )
+  }
+
+  async removeGroupMember(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.group, (user) =>
+      communityGroups.removeMember(String(ctx.params.id), user.id, String(ctx.params.puuid))
+    )
+  }
+
+  async groupGames(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) =>
+      communityGroups.games(String(ctx.params.id), user.id, timeOf(ctx.request.input('before')))
+    )
   }
 }

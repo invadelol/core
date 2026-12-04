@@ -1433,3 +1433,34 @@ many friends were sent; nothing about anyone else: not the list, not the misses.
   `PUT /clips/:id/audience` `{ "visibility": "everyone" | "friends" | "link" }` → 204: its owner
   only (404 for anyone else); the feed item follows.
 - `GET /me` → the person, and `unread`.
+
+### 15.7 Groups
+
+A person names a **group** and adds League accounts to it by Riot ID: their friends', who need no
+Invade account. A group is `private` (seen by its owner and by anyone who owns one of its League
+accounts on Invade) or `public` (seen by anyone); neither the owner nor the viewer may have blocked
+the other, and a suspended owner's groups are seen by nobody else. Only the owner changes a group;
+for anyone else, changing it answers 404 as for a group they cannot see. 20 groups per person, 20
+accounts per group, a name of 1 to 40 characters.
+
+A **group** is `{ "id", "name", "visibility", "owner": <person>, "mine", "members" (how many),
+"faces": [{ "puuid", "name", "tag", "icon" }] (its first five), "at" }`.
+
+- `GET /groups` → `{ "mine": [<group>], "public": [<group>] }`: the person's groups and the
+  private ones they are in, then the public ones of others (50), newest first.
+- `POST /groups` `{ "name", "visibility"?: "private" }` → 201, the group with its `ranking`.
+  `PUT /groups/:id` `{ "name"?, "visibility"? }` → the group. `DELETE /groups/:id` → 204.
+- `GET /groups/:id` → the group and its `ranking`: every member `{ "puuid", "name", "tag", "icon",
+  "solo", "flex", "person": <person> | null (who shows that account), "addedAt" }`, each rank
+  `{ "tier", "division", "lp", "wins", "losses" }` or null, ordered by Solo/Duo, then Flex, then
+  name. Ranks older than ten minutes are asked from Riot first (a few seconds at most), and each
+  member's recent games are asked in the background, at most every 15 minutes.
+- `POST /groups/:id/members` `{ "gameName", "tagLine" }` → the group (404 `E_ACCOUNT_NOT_FOUND` for
+  a Riot ID Riot does not know; one already in it changes nothing). `DELETE
+  /groups/:id/members/:puuid` → the group.
+- `GET /groups/:id/games?before=<ms>` → `{ "games": [{ "matchId", "at", "queueId", "players":
+  [{ "puuid", "game" (the match row), "lp" }] }], "next": <ms> | null }`: the ranked games (Solo/Duo
+  and Flex) of all the members that core stores, newest first, 20 a page, each game once with the
+  members who played it.
+
+Per device and hour: 120 group changes (reads count with the community's).
