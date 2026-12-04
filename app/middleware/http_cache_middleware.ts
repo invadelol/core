@@ -99,6 +99,9 @@ export default class HttpCacheMiddleware {
       await next()
       const body = response.getBody()
       if (response.getStatus() !== 200 || body === null || body === undefined) return
+      // A held answer ("ask again in n s", e.g. a page of older games still being stored) is
+      // for now only: a stored copy would be replayed without its Retry-After.
+      if (response.getHeader('retry-after') !== undefined) return
       try {
         const compressed = await compressResponse(body)
         const saved = await saveResponseCache(key, resource, generation, compressed)
