@@ -92,8 +92,21 @@ test.group('Community groups', (group) => {
       synced.push(player.puuid)
     }
     communityGroups.refreshRanks = async () => {}
-    communityGames.rankedOf = (async (puuids: string[], _q: unknown, before: number | null) =>
-      stored.filter((r) => puuids.includes(r.puuid) && (before === null || r.at < before))) as never
+    communityGames.rankedOf = (async (
+      puuids: string[],
+      _q: unknown,
+      before: number | null,
+      limit: number,
+      matchIds?: string[]
+    ) =>
+      stored
+        .filter(
+          (r) =>
+            puuids.includes(r.puuid) &&
+            (before === null || r.at < before) &&
+            (!matchIds || matchIds.includes(r.matchId))
+        )
+        .slice(0, limit)) as never
     communityGames.summaries = (async (refs: { matchId: string; puuid: string }[]) =>
       new Map(
         refs.map((r) => [`${r.matchId}:${r.puuid}`, summary(r.matchId, 103)] as const)
@@ -356,5 +369,56 @@ test.group('Community groups', (group) => {
     second.assertStatus(200)
     assert.lengthOf(second.body().games, 5)
     assert.equal(second.body().games[4].matchId, 'EUW1_35')
+  })
+
+  test('a member’s games alone, still with the others who played them', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const a = await league('Alpha')
+    const b = await league('Bravo')
+    const outsider = await league('Outsider')
+    const made = await create(ember, { name: 'One player', visibility: 'private' })
+    await expectStatus(add(ember, made.id, 'Alpha#EUW'), 200)
+    await expectStatus(add(ember, made.id, 'Bravo#EUW'), 200)
+
+    const now = Date.now()
+    stored = [
+      { matchId: 'EUW1_1', puuid: a, at: now - 1000, queueId: 420 },
+      { matchId: 'EUW1_1', puuid: b, at: now - 1000, queueId: 420 },
+      { matchId: 'EUW1_2', puuid: b, at: now - 2000, queueId: 420 },
+    ]
+    for (let i = 3; i <= 24; i++) {
+      stored.push({ matchId: `EUW1_${i}`, puuid: a, at: now - i * 1000, queueId: 440 })
+    }
+
+    const first = await ember.app.get(`${API}/groups/${made.id}/games?player=${b}`)
+    first.assertStatus(200)
+    const page = first.body()
+    assert.deepEqual(
+      page.games.map((g: any) => g.matchId),
+      ['EUW1_1', 'EUW1_2']
+    )
+    assert.sameMembers(
+      page.games[0].players.map((p: any) => p.puuid),
+      [a, b]
+    )
+    assert.isNull(page.next)
+
+    const alphaPage = await ember.app.get(`${API}/groups/${made.id}/games?player=${a}`)
+    const alpha = alphaPage.body()
+    assert.lengthOf(alpha.games, 20)
+    assert.notInclude(
+      alpha.games.map((g: any) => g.matchId),
+      'EUW1_2'
+    )
+    assert.isNumber(alpha.next)
+    const older = await ember.app.get(
+      `${API}/groups/${made.id}/games?player=${a}&before=${alpha.next}`
+    )
+    assert.lengthOf(older.body().games, 3)
+
+    await expectStatus(ember.app.get(`${API}/groups/${made.id}/games?player=${outsider}`), 404)
   })
 })

@@ -68,6 +68,11 @@ function timeOf(value: unknown) {
   return Number.isInteger(n) && n > 1_600_000_000_000 && n < 4_000_000_000_000 ? n : null
 }
 
+/** A member's PUUID to show only their games of a group, or none. */
+function playerOf(value: unknown) {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{40,100}$/.test(value) ? value : null
+}
+
 /**
  * The community in the desktop app (docs/desktop-sync.md §15): the feed and its posts, comments
  * and GGs, notifications, people, search, the rail, privacy, League friends and presence. Signed
@@ -336,7 +341,12 @@ export default class DesktopCommunityController {
 
   async groupGames(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.read, (user) =>
-      communityGroups.games(String(ctx.params.id), user.id, timeOf(ctx.request.input('before')))
+      communityGroups.games(
+        String(ctx.params.id),
+        user.id,
+        timeOf(ctx.request.input('before')),
+        playerOf(ctx.request.input('player'))
+      )
     )
   }
 }

@@ -105,21 +105,25 @@ class CommunityGames {
 
   /**
    * Some League accounts' stored games of some queues, newest first, one row per account in a
-   * game (a group's history): started before `before` (epoch ms) when given, `limit` rows at most.
+   * game (a group's history): started before `before` (epoch ms) when given, `limit` rows at most,
+   * only among `matchIds` when given.
    */
   async rankedOf(
     puuids: string[],
     queueIds: readonly number[],
     before: number | null,
-    limit: number
+    limit: number,
+    matchIds?: string[]
   ): Promise<{ matchId: string; puuid: string; at: number; queueId: number }[]> {
-    if (!puuids.length || !queueIds.length) return []
+    if (!puuids.length || !queueIds.length || matchIds?.length === 0) return []
     const list = puuids.map((p) => `'${escapeClickhouseString(p)}'`).join(',')
     const queues = queueIds.map((q) => Math.trunc(Number(q))).join(',')
+    const matches = matchIds?.map((m) => `'${escapeClickhouseString(m)}'`).join(',')
     const rows = await rawRows(`
       SELECT match_id, puuid, game_start_ms, queue_id FROM participants
       PREWHERE puuid IN (${list})
       WHERE queue_id IN (${queues})
+        ${matches ? `AND match_id IN (${matches})` : ''}
         ${before === null ? '' : `AND game_start_ms < ${Math.trunc(before)}`}
       ORDER BY game_start_ms DESC, match_id DESC
       LIMIT ${Math.max(1, Math.min(200, Math.trunc(limit)))}

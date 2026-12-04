@@ -1458,9 +1458,10 @@ A **group** is `{ "id", "name", "visibility", "owner": <person>, "mine", "member
 - `POST /groups/:id/members` `{ "gameName", "tagLine" }` → the group (404 `E_ACCOUNT_NOT_FOUND` for
   a Riot ID Riot does not know; one already in it changes nothing). `DELETE
   /groups/:id/members/:puuid` → the group.
-- `GET /groups/:id/games?before=<ms>` → `{ "games": [{ "matchId", "at", "queueId", "players":
+- `GET /groups/:id/games?before=<ms>&player=<puuid>` → `{ "games": [{ "matchId", "at", "queueId", "players":
   [{ "puuid", "game" (the match row), "lp" }] }], "next": <ms> | null }`: the ranked games (Solo/Duo
   and Flex) of all the members that core stores, newest first, 20 a page, each game once with the
-  members who played it.
+  members who played it. With `player` (one of the members, else 404), only the games that member
+  played, still listing the other members who were in them.
 
 Per device and hour: 120 group changes (reads count with the community's).

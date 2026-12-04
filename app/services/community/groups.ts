@@ -497,14 +497,39 @@ class CommunityGroups {
   }
 
   /** The ranked games of all the group's members, newest first, `GAMES_PAGE` a page. */
-  async games(groupId: string, viewerId: string, before: number | null) {
+  /**
+   * The ranked games of the group's members together, newest first, 20 a page; with `player` (one
+   * of the members), only the games that member played, still with the other members in them.
+   */
+  async games(
+    groupId: string,
+    viewerId: string,
+    before: number | null,
+    player: string | null = null
+  ) {
     await this.row(groupId, viewerId)
     const members = await db.from('invade_group_member').where('group_id', groupId).select('puuid')
     const puuids = members.map((m) => String(m.puuid))
     if (!puuids.length) return { games: [] as GroupGame[], next: null }
-    const limit = GAMES_PAGE * 3
-    const rows = await communityGames.rankedOf(puuids, RANKED_QUEUES, before, limit)
-    const page = gamesPage(rows, GAMES_PAGE, rows.length === limit)
+    let page: ReturnType<typeof gamesPage>
+    if (player !== null) {
+      if (!puuids.includes(player)) throw notFound()
+      const own = await communityGames.rankedOf([player], RANKED_QUEUES, before, GAMES_PAGE + 1)
+      const others = puuids.filter((p) => p !== player)
+      const ids = [...new Set(own.map((r) => r.matchId))]
+      const alongside =
+        others.length && ids.length
+          ? await communityGames.rankedOf(others, RANKED_QUEUES, null, 200, ids)
+          : []
+      const rows = [...own, ...alongside].sort(
+        (a, b) => b.at - a.at || b.matchId.localeCompare(a.matchId)
+      )
+      page = gamesPage(rows, GAMES_PAGE, false)
+    } else {
+      const limit = GAMES_PAGE * 3
+      const rows = await communityGames.rankedOf(puuids, RANKED_QUEUES, before, limit)
+      page = gamesPage(rows, GAMES_PAGE, rows.length === limit)
+    }
     const refs = page.games.flatMap((g) => g.puuids.map((puuid) => ({ matchId: g.matchId, puuid })))
     const [summaries, lp] = await Promise.all([
       communityGames.summaries(refs),
