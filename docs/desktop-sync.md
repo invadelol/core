@@ -1470,8 +1470,8 @@ A **group** is `{ "id", "name", "visibility", "owner": <person>, "mine", "member
   back: the owner's `GET /groups/:id` carries `webhook: { "broken", "since" } | null` instead (no
   one else's has the key). `locale` picks the posts' language (French for `fr…`, else English).
 - `DELETE /groups/:id/webhook` (owner): no channel any more. `POST /groups/:id/webhook/test`
-  (owner): a test message again; the group back, `broken` when Discord no longer knows it, 429
-  when Discord asks to wait.
+  (owner): a test message again; the group back, `broken` when Discord no longer knows it, 502
+  `E_UPSTREAM_BUSY` when Discord asks to wait.
 - The posts: every 3 minutes core asks Riot for the recent games of the members of every group
   that has a working webhook (friends without Invade too), then posts each ranked game (Solo/Duo,
   Flex) started after the webhook was given, and within the last 6 hours, once to that channel:

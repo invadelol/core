@@ -510,7 +510,7 @@ class CommunityGroups {
       await db.from('invade_group').where('id', groupId).update({ webhook_broken_at: new Date() })
     } else if (!sent.ok) {
       // Discord asks to wait, or could not be reached: the app says to try again.
-      throw AccountError.rateLimited(Math.ceil(sent.retryAfter / 1000))
+      throw AccountError.upstreamBusy('Discord is busy, try again in a minute.')
     } else {
       await db.from('invade_group').where('id', groupId).update({ webhook_broken_at: null })
     }

@@ -84,6 +84,11 @@ export class AccountError extends Exception {
     )
   }
 
+  /** A service core called for the person (Discord) asks to wait, or could not be reached. */
+  static upstreamBusy(message: string) {
+    return new AccountError(message, 502, 'E_UPSTREAM_BUSY')
+  }
+
   static rateLimited(retryAfter: number) {
     const error = new AccountError('Too many attempts. Try again later.', 429, 'E_RATE_LIMITED')
     ;(error as AccountError & { retryAfter?: number }).retryAfter = retryAfter
