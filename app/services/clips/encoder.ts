@@ -81,9 +81,9 @@ export function parseProbe(json: unknown): Probe | null {
 
 /**
  * The `ffmpeg` arguments that encode `input` (probed as `p`) into `output`: at most 1080 lines
- * and 60 frames a second, every frame kept with its own time otherwise (recordings are variable
- * frame rate), the first audio track only, no metadata, the index at the front so a browser
- * starts playing before the file is in.
+ * and 60 frames a second, every frame kept at its own time otherwise (recordings are variable
+ * frame rate: the upload's own clock is kept), the first audio track only, no metadata, the index
+ * at the front so a browser starts playing before the file is in.
  */
 export function encodeArgs(p: Probe, input: string, output: string): string[] {
   const filters: string[] = []
@@ -97,7 +97,10 @@ export function encodeArgs(p: Probe, input: string, output: string): string[] {
     ...['-hide_banner', '-nostdin', '-v', 'error', '-y', '-i', input],
     ...['-map', '0:v:0', '-map', '0:a:0?'],
     ...(filters.length ? ['-vf', filters.join(',')] : []),
-    ...(capFps ? [] : ['-fps_mode', 'passthrough']),
+    // Every frame at its own recorded time: the encoder's clock is the upload's (1/60000 from the
+    // app), not ffmpeg's default of one tick per 1/60 s, which snapped a recording's 14 / 21 ms
+    // frame gaps to 0 or 33 ms and dropped the frames that landed on a taken tick (judder).
+    ...(capFps ? [] : ['-fps_mode', 'passthrough', '-enc_time_base:v', '-1']),
     ...['-c:v', 'libx264', '-preset', PRESET, '-crf', String(CRF), '-x264-params', X264_PARAMS],
     ...['-maxrate', `${maxrate}M`, '-bufsize', `${maxrate * 2}M`],
     ...['-profile:v', 'high', '-pix_fmt', 'yuv420p', '-threads', String(THREADS)],

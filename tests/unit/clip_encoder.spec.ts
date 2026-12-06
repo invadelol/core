@@ -88,6 +88,8 @@ test.group('Clip encoder', () => {
     assert.equal(after(args, '-profile:v'), 'high')
     assert.equal(after(args, '-maxrate'), '10M')
     assert.equal(after(args, '-fps_mode'), 'passthrough')
+    // The upload's clock, so no frame time is rounded or dropped.
+    assert.equal(after(args, '-enc_time_base:v'), '-1')
     assert.notInclude(args, '-vf')
     assert.equal(after(args, '-c:a'), 'copy')
     // Only the mix: the app's separate tracks (microphone, other apps) stay on the computer.
@@ -103,6 +105,7 @@ test.group('Clip encoder', () => {
     const big = encodeArgs(probe({ width: 2560, height: 1440, fps: 144 }), 'i', 'o')
     assert.equal(after(big, '-vf'), 'scale=-2:1080:flags=lanczos,fps=60')
     assert.notInclude(big, '-fps_mode')
+    assert.notInclude(big, '-enc_time_base:v')
     const ultrawide = encodeArgs(probe({ width: 3440, height: 1440, fps: 60.2 }), 'i', 'o')
     assert.equal(after(ultrawide, '-vf'), 'scale=-2:1080:flags=lanczos')
     assert.equal(after(ultrawide, '-fps_mode'), 'passthrough')
