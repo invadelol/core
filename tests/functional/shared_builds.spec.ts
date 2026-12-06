@@ -1,11 +1,41 @@
 import { test } from '@japa/runner'
 import sharp from 'sharp'
 import riotAssets from '#services/riot/assets'
+import { pageProps } from '#tests/fixtures/accounts'
 
 const PAGE = '/desktop/build/1/ahri/mid/1056,2003-3020-3118,4646,3089-3157,3102-3135'
+/** Electrocute, Inspiration second, as the app writes `r=`. */
+const RUNES = '8100,8112,8139,8140,8135,8300,8304,8347,5008,5008,5011'
+const TREES = {
+  styles: {
+    8100: {
+      name: 'Domination',
+      rows: [
+        [8112, 8128, 9923],
+        [8126, 8139, 8143],
+        [8137, 8140, 8141],
+        [8135, 8105, 8106],
+      ],
+    },
+    8300: {
+      name: 'Inspiration',
+      rows: [
+        [8351, 8360, 8369],
+        [8306, 8304, 8321],
+        [8313, 8352, 8345],
+        [8347, 8410, 8316],
+      ],
+    },
+  },
+  shards: [
+    [5008, 5005, 5007],
+    [5008, 5010, 5001],
+    [5011, 5013, 5001],
+  ],
+}
 
 test.group('Shared builds', (group) => {
-  const { get, names, championKeys } = riotAssets
+  const { get, names, championKeys, runeTrees } = riotAssets
   group.each.setup(async () => {
     const art = await sharp({
       create: { width: 1280, height: 720, channels: 3, background: '#335' },
@@ -19,9 +49,12 @@ test.group('Shared builds', (group) => {
     riotAssets.names = (async (kind: string) =>
       kind === 'champion'
         ? { 103: 'Ahri', 222: 'Jinx' }
-        : Object.fromEntries(
-            [1056, 2003, 3020, 3118, 4646, 3089, 3157, 3102, 3135].map((id) => [id, `Item ${id}`])
-          )) as typeof names
+        : kind === 'spell'
+          ? { 4: 'Flash', 14: 'Ignite' }
+          : Object.fromEntries(
+              [1056, 2003, 3020, 3118, 4646, 3089, 3157, 3102, 3135].map((id) => [id, `Item ${id}`])
+            )) as typeof names
+    riotAssets.runeTrees = async () => TREES
     riotAssets.get = (async (kind: string) => ({
       body: kind === 'item' ? icon : art,
       contentType: kind === 'item' ? 'image/png' : 'image/jpeg',
@@ -30,7 +63,7 @@ test.group('Shared builds', (group) => {
     })) as typeof get
   })
   group.each.teardown(() => {
-    Object.assign(riotAssets, { get, names, championKeys })
+    Object.assign(riotAssets, { get, names, championKeys, runeTrees })
   })
 
   test('the page carries the link preview, the name escaped', async ({ client, assert }) => {
@@ -69,6 +102,52 @@ test.group('Shared builds', (group) => {
     const image = await client.get(v2.replace('/desktop/build', '/og/build') + '.jpg?n=Burst')
     image.assertStatus(200)
     image.assertHeader('content-type', 'image/jpeg')
+  })
+
+  test('the page shows the spells and the rune page the link carries', async ({
+    client,
+    assert,
+  }) => {
+    const response = await client.get(`${PAGE}?n=Burst&d=4%2C14&r=${RUNES.replace(/,/g, '%2C')}`)
+    response.assertStatus(200)
+    const { build, link } = pageProps(response.text())
+    assert.deepEqual(build.spells, [4, 14])
+    assert.deepEqual(build.spellNames, { 4: 'Flash', 14: 'Ignite' })
+    assert.deepEqual(build.runes, RUNES.split(',').map(Number))
+    assert.deepEqual(Object.keys(build.runeTrees), ['8100', '8300'])
+    assert.equal(new URL(link).searchParams.get('r'), RUNES)
+    assert.equal(new URL(link).searchParams.get('d'), '4,14')
+  })
+
+  test('unknown or broken spells and runes are left out, the build still shows', async ({
+    client,
+    assert,
+  }) => {
+    // The page with one id changed: two runes of one row, the same tree twice, a shard of another row.
+    const swap = (at: number, id: string) =>
+      RUNES.split(',')
+        .map((old, i) => (i === at ? id : old))
+        .join(',')
+    for (const query of [
+      `d=4,4&r=${swap(7, '8306')}`,
+      `d=4&r=${swap(5, '8100')}`,
+      `d=x&r=${RUNES.split(',').slice(1).join(',')}`,
+      `d=4,14,1&r=${swap(8, '5011')}`,
+      `d[]=4&r[]=8100`,
+    ]) {
+      const response = await client.get(`${PAGE}?n=Burst&${query}`)
+      response.assertStatus(200)
+      const { build, link } = pageProps(response.text())
+      assert.isNull(build.runes, query)
+      assert.isNull(build.runeTrees, query)
+      assert.isNull(new URL(link).searchParams.get('r'), query)
+      assert.isNull(build.spells, query)
+    }
+    // A spell the game data does not know is left out on its own.
+    const unknown = await client.get(`${PAGE}?d=4,12&r=${RUNES}`)
+    const props = pageProps(unknown.text())
+    assert.isNull(props.build.spells)
+    assert.deepEqual(props.build.runes, RUNES.split(',').map(Number))
   })
 
   test('unknown champions, items and broken links are 404', async ({ client }) => {

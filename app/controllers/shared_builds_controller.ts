@@ -64,6 +64,10 @@ const pageBuild = (build: SharedBuild) => ({
   name: build.name,
   items: build.items,
   itemNames: build.itemNames,
+  spells: build.spells,
+  spellNames: build.spellNames,
+  runes: build.runes,
+  runeTrees: build.runeTrees,
 })
 
 /**
@@ -72,16 +76,20 @@ const pageBuild = (build: SharedBuild) => ({
  * its link preview (`build_card`). A build kept on an Invade account and shared has its own page,
  * `/build/<id>`: the same page with who made it, how often it was opened and imported, and Save
  * to my builds.
- * Anything the app would not have written, or that names an unknown champion or item, is a 404.
+ * Anything the app would not have written, or that names an unknown champion or item, is a 404;
+ * spells (`d`) or runes (`r`) that are not are left out, the build shown without them.
  */
 export default class SharedBuildsController {
   async show({ inertia, params, request, response }: HttpContext) {
+    const { n, d, r } = request.qs()
     const link = parseBuildLink(
       params.version,
       params.champion,
       params.role,
       params.groups,
-      request.qs().n
+      n,
+      d,
+      r
     )
     const build = await resolveBuild(link).catch(() => null)
     if (!build) {

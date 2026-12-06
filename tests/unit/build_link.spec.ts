@@ -5,12 +5,47 @@ import {
   buildPath,
   cleanName,
   groupsOf,
+  legalRunes,
+  legalSpells,
   parseBuildLink,
+  parseRunes,
+  parseSpells,
   routeOf,
+  withQuery,
 } from '#services/build_link'
 import { CARD_HEIGHT, CARD_WIDTH, buildCardLayout, renderBuildCard } from '#services/build_card'
 
 const GROUPS = '1101,2003-3047-6665,3075-3143-3053,3071'
+
+/** Electrocute, Inspiration second, as `r=` writes it. */
+const RUNES = [8100, 8112, 8139, 8140, 8135, 8300, 8304, 8347, 5008, 5008, 5011]
+/** Two trees and the shards of the live game data (riot assets' `runeTrees`). */
+const SHARDS = [
+  [5008, 5005, 5007],
+  [5008, 5010, 5001],
+  [5011, 5013, 5001],
+]
+const TREES = {
+  styles: {
+    8100: {
+      rows: [
+        [8112, 8128, 9923],
+        [8126, 8139, 8143],
+        [8137, 8140, 8141],
+        [8135, 8105, 8106],
+      ],
+    },
+    8300: {
+      rows: [
+        [8351, 8360, 8369],
+        [8306, 8304, 8321],
+        [8313, 8352, 8345],
+        [8347, 8410, 8316],
+      ],
+    },
+  },
+  shards: SHARDS,
+}
 
 test.group('Shared build links', () => {
   test('reads the app link and writes it back the same', ({ assert }) => {
@@ -30,6 +65,8 @@ test.group('Shared build links', () => {
         trinkets: [],
         max: '',
       },
+      spells: null,
+      runes: null,
     })
     assert.deepEqual(groupsOf(link.items), { version: 1, groups: GROUPS })
     const { path, query } = buildPath('/desktop/build', link)
@@ -116,6 +153,95 @@ test.group('Shared build links', () => {
       ['1', 'ahri', ['mid'], '-3020-3118'],
     ]
     for (const [v, c, r, g] of bad) assert.isNull(parseBuildLink(v, c, r, g), String(g))
+  })
+
+  test('reads spells and runes from the query, never refusing the link for them', ({ assert }) => {
+    const link = parseBuildLink(
+      '1',
+      'ahri',
+      'mid',
+      '-3020-3118',
+      'Burst',
+      '4,14',
+      RUNES.join('%2C')
+    )!
+    assert.deepEqual(link.spells, [4, 14])
+    assert.deepEqual(link.runes, RUNES)
+    // The page's address carries them, the picture's does not.
+    const page = buildPath('/desktop/build', link, '', true)
+    assert.equal(
+      withQuery(page.path, page.query),
+      `/desktop/build/1/ahri/mid/-3020-3118?n=Burst&d=4%2C14&r=${RUNES.join('%2C')}`
+    )
+    assert.isNull(buildPath('/og/build', link, '.jpg').query.get('r'))
+
+    for (const bad of [
+      undefined,
+      '',
+      '4',
+      '4,4',
+      '4,14,3',
+      '4;14',
+      '4,-1',
+      '4,0',
+      ['4'],
+      [4, 14],
+      4,
+    ]) {
+      assert.isNull(parseSpells(bad), String(bad))
+      const kept = parseBuildLink(
+        '1',
+        'ahri',
+        'mid',
+        '-3020-3118',
+        '',
+        bad,
+        RUNES.slice(1).join(',')
+      )
+      assert.isNotNull(kept)
+      assert.isNull(kept!.spells)
+      assert.isNull(kept!.runes)
+    }
+    assert.deepEqual(parseSpells('14%2c4'), [14, 4])
+    // Plain commas reach the controller already split by the query parser.
+    assert.deepEqual(parseSpells(['4', '14']), [4, 14])
+    assert.deepEqual(parseRunes(RUNES.map(String)), RUNES)
+    assert.isNull(parseRunes([...RUNES, 5001].join(',')))
+    assert.isNull(parseRunes(RUNES.join(',').replace('8112', '81x2')))
+  })
+
+  test('a rune page is one the client lets a player save', ({ assert }) => {
+    assert.isTrue(legalRunes(RUNES, TREES))
+    // The secondary runes in either order.
+    const swapped = [...RUNES]
+    ;[swapped[6], swapped[7]] = [swapped[7], swapped[6]]
+    assert.isTrue(legalRunes(swapped, TREES))
+    const page = (at: number, id: number) => RUNES.map((r, i) => (i === at ? id : r))
+    for (const [what, bad] of [
+      ['unknown tree', page(0, 8900)],
+      ['keystone of another tree', page(1, 8214)],
+      ['a row-1 rune as keystone', page(1, 8126)],
+      ['rows out of order', page(2, 8137)],
+      ['secondary tree = primary', page(5, 8100)],
+      ['secondary keystone', page(6, 8351)],
+      ['two runes of one row', page(7, 8306)],
+      ['a primary rune as secondary', page(7, 8135)],
+      ['shard of another row', page(8, 5011)],
+      ['unknown shard', page(10, 5999)],
+    ] as const) {
+      assert.isFalse(legalRunes(bad, TREES), what)
+    }
+    assert.isFalse(legalRunes(RUNES.slice(1), TREES))
+    assert.isFalse(legalRunes(null, TREES))
+    assert.isFalse(legalRunes(RUNES, { styles: {}, shards: [] }))
+  })
+
+  test('spells are known to the game data', ({ assert }) => {
+    const known = { 4: 'Flash', 14: 'Ignite' }
+    assert.isTrue(legalSpells([4, 14], known))
+    assert.isFalse(legalSpells([4, 12], known))
+    assert.isFalse(legalSpells([4, 4], known))
+    assert.isFalse(legalSpells(null, known))
   })
 
   test('names are cleaned and capped like the app', ({ assert }) => {

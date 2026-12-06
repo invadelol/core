@@ -21,6 +21,17 @@
  * Everything is checked on the way in, as the app does: the version, the champion and every
  * item against the live game data, the role, the size of each row, each item once per row. The
  * name is the player's own text: cleaned, capped, and never put in markup by hand.
+ *
+ * Besides the name (`n`), the query may carry the build's summoner spells and rune page, in any
+ * version:
+ *
+ *   ?n=Burst&d=4,14&r=8100,8112,8139,8138,8135,8300,8304,8347,5008,5008,5011
+ *     d  the two spells, D then F
+ *     r  primary tree, keystone, its rows 1-3, secondary tree, its two runes, shards offense,
+ *        flex, defense
+ *
+ * Unlike the items, a bad or unknown `d` or `r` never refuses the link: the build shows without
+ * it (a patch may have taken a rune away since the link was made).
  */
 
 export const SITE = 'https://invade.lol'
@@ -118,7 +129,14 @@ export interface BuildLink {
   lane: BuildLane
   name: string
   items: BuildItems
+  /** The two summoner spells, D then F; null for none. */
+  spells: [number, number] | null
+  /** The rune page's eleven ids, in the order of `r=`; null for none. */
+  runes: number[] | null
 }
+
+/** Ids in a rune page (`r=`). */
+export const RUNE_IDS = 11
 
 /** A name as the app keeps it: control characters out, spaces collapsed, at most 40 characters. */
 export function cleanName(raw: unknown) {
@@ -141,6 +159,64 @@ function ids(group: string): number[] | null {
 }
 
 const unique = (list: number[]) => new Set(list).size === list.length
+
+/**
+ * Exactly `length` ids in a query value (`4,14`; commas may still be `%2C`), or null. The query
+ * parser already splits plain commas into a list.
+ */
+function queryIds(raw: unknown, length: number): number[] | null {
+  const text =
+    Array.isArray(raw) && raw.every((part) => typeof part === 'string') ? raw.join(',') : raw
+  if (typeof text !== 'string' || text.length > 128) return null
+  const list = ids(text.replace(/%2C/gi, ','))
+  return list?.length === length ? list : null
+}
+
+/** The two summoner spells of `d=` (D then F, two different ones), or null. */
+export function parseSpells(raw: unknown): [number, number] | null {
+  const list = queryIds(raw, 2)
+  return list && list[0] !== list[1] ? [list[0], list[1]] : null
+}
+
+/** The eleven ids of `r=`, shape only (`legalRunes` checks them against the game data), or null. */
+export function parseRunes(raw: unknown): number[] | null {
+  return queryIds(raw, RUNE_IDS)
+}
+
+/** The rune trees of the live patch: each tree's rows, keystones first, and the shard rows. */
+export interface RuneTreeRows {
+  styles: Record<number, { rows: number[][] }>
+  shards: number[][]
+}
+
+/**
+ * Whether a page is one the client lets a player save: the keystone and rows 1-3 of the primary
+ * tree, another tree's two runes from two of its rows 1-3, each shard from its own row.
+ */
+export function legalRunes(page: number[] | null, trees: RuneTreeRows): boolean {
+  if (!page || page.length !== RUNE_IDS) return false
+  const [style, keystone, a, b, c, sub, s1, s2, ...shards] = page
+  if (style === sub || !Object.hasOwn(trees.styles, style) || !Object.hasOwn(trees.styles, sub)) {
+    return false
+  }
+  const primary = trees.styles[style].rows
+  const secondary = trees.styles[sub].rows
+  if (primary.length < 4 || secondary.length < 4) return false
+  if (![keystone, a, b, c].every((id, row) => primary[row].includes(id))) return false
+  const rowOf = (id: number) => secondary.findIndex((row, i) => i > 0 && row.includes(id))
+  const [r1, r2] = [rowOf(s1), rowOf(s2)]
+  if (r1 < 1 || r2 < 1 || r1 === r2) return false
+  return trees.shards.length === 3 && shards.every((id, row) => trees.shards[row].includes(id))
+}
+
+/** Whether both spells are known to the live game data (`known`: id to name). */
+export function legalSpells(spells: number[] | null, known: Record<string, string>): boolean {
+  return (
+    spells?.length === 2 &&
+    spells[0] !== spells[1] &&
+    spells.every((id) => Object.hasOwn(known, String(id)))
+  )
+}
 
 /** Version 1: starting items, boots, core, later slots, with version 1's own limits. */
 function itemsV1(groups: string): BuildItems | null {
@@ -198,13 +274,18 @@ function itemsV2(groups: string): BuildItems | null {
   return items
 }
 
-/** The link's shape, or `null` for anything the app would not have made. */
+/**
+ * The link's shape, or `null` for anything the app would not have made. `spells` and `runes`
+ * (`d` and `r`) are left out, never refused, when they are not the shape the app writes.
+ */
 export function parseBuildLink(
   version: unknown,
   champion: unknown,
   role: unknown,
   groups: unknown,
-  name?: unknown
+  name?: unknown,
+  spells?: unknown,
+  runes?: unknown
 ): BuildLink | null {
   if ((version !== '1' && version !== '2') || typeof champion !== 'string') return null
   if (typeof role !== 'string' || typeof groups !== 'string' || groups.length > MAX_LEN) return null
@@ -225,7 +306,14 @@ export function parseBuildLink(
   if (items.start.length > MAX_STARTS || items.start.some((s) => s.length > MAX_START)) return null
   if (items.core.length + items.later.length > MAX_ROUTE) return null
   if (rows.some((r) => r.length > MAX_ROW || !unique(r))) return null
-  return { champion: champion.toLowerCase(), lane, name: cleanName(name), items }
+  return {
+    champion: champion.toLowerCase(),
+    lane,
+    name: cleanName(name),
+    items,
+    spells: parseSpells(spells),
+    runes: parseRunes(runes),
+  }
 }
 
 /** What 0.3.4 reads: its rows, its sizes, the route holding each item once. */
@@ -294,12 +382,17 @@ export const allItems = (items: BuildItems) => [
   ]),
 ]
 
-/** The path of the build's page or picture, with its name: `/desktop/build/1/ahri/mid/…?n=…`. */
-export function buildPath(prefix: string, link: BuildLink, extra = '') {
+/**
+ * The path of the build's page or picture, with its name: `/desktop/build/1/ahri/mid/…?n=…`. The
+ * page's (`page`) carries its spells and runes too; the picture does not draw them.
+ */
+export function buildPath(prefix: string, link: BuildLink, extra = '', page = false) {
   const { version, groups } = groupsOf(link.items)
   const path = `${prefix}/${version}/${link.champion}/${SEGMENT[link.lane]}/${groups}${extra}`
   const query = new URLSearchParams()
   if (link.name) query.set('n', link.name)
+  if (page && link.spells) query.set('d', link.spells.join(','))
+  if (page && link.runes) query.set('r', link.runes.join(','))
   return { path, query }
 }
 

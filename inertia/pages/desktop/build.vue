@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
+import { RunePage } from '@invadelol/ui'
 import SiteLayout from '../../components/SiteLayout.vue'
 import Icon from '../../components/ui/Icon.vue'
 import { assetUrl, champIcon, championSplash } from '../../lib/assets.js'
@@ -10,8 +11,9 @@ import '../../css/build-page.css'
 
 /**
  * A build shared from the desktop app: its champion's art, the build's name, who made it, then the
- * build itself, big and calm: the buy path (start, core, boots, then), the max order, and its
- * other rows when it has them. `/desktop/build/…` links carry the whole build in the address;
+ * build itself, big and calm: the buy path (start, core, boots, then), its rune page and summoner
+ * spells when it carries them, the max order, and its other rows when it has them.
+ * `/desktop/build/…` links carry the whole build in the address;
  * `/build/<id>` is a build kept on an Invade account, with its author, how often it was opened
  * and imported, and Save to my builds (it joins the visitor's account and app).
  */
@@ -34,6 +36,13 @@ const props = defineProps<{
       max: string
     }
     itemNames: Record<string, string>
+    /** D then F; null without. */
+    spells: [number, number] | null
+    spellNames: Record<string, string>
+    /** Primary tree, keystone, rows 1-3, secondary tree, its two runes, shards; null without. */
+    runes: number[] | null
+    /** The rows of the page's two trees, keystones first, from the live game data. */
+    runeTrees: Record<number, number[][]> | null
   }
   link: string
   /** A build kept on an account (`/build/<id>`); null for a link that holds the whole build. */
@@ -68,6 +77,7 @@ const title = computed(() =>
 )
 const heading = computed(() => props.build.name || `${props.build.championName} build`)
 const item = (id: number) => assetUrl('item', id)
+const spell = (id: number) => assetUrl('spell', id)
 const itemName = (id: number) => props.build.itemNames[String(id)] ?? ''
 
 /** The buy path: the first starting set, the core, the boots, then each later slot's pick. */
@@ -94,6 +104,18 @@ const options = computed(() => {
   ].filter((r) => r.ids.length)
 })
 const maxKeys = computed(() => props.build.items.max.split(''))
+
+/** The rune page as `RunePage` reads it: each tree then its runes, and the shards. */
+const runePage = computed(() => {
+  const r = props.build.runes
+  return r ? { p: r.slice(0, 5), s: r.slice(5, 8), m: r.slice(8, 11) } : null
+})
+const spells = computed(() =>
+  (props.build.spells ?? []).map((id) => ({
+    id,
+    name: props.build.spellNames[String(id)] ?? '',
+  }))
+)
 
 const copied = ref(false)
 async function copy() {
@@ -228,6 +250,29 @@ onMounted(async () => (target.value = await detectDesktopTarget()))
             </li>
           </ol>
         </section>
+
+        <div v-if="runePage || spells.length" class="bw-two">
+          <section v-if="runePage" class="bw-sec" aria-labelledby="bw-runes">
+            <h2 id="bw-runes" class="bw-h">Runes</h2>
+            <div class="bw-runes">
+              <RunePage :page="runePage" :trees="build.runeTrees ?? undefined" compact />
+            </div>
+          </section>
+          <section v-if="spells.length" class="bw-sec" aria-labelledby="bw-spells">
+            <h2 id="bw-spells" class="bw-h">Summoner spells</h2>
+            <span class="bw-its">
+              <img
+                v-for="s in spells"
+                :key="s.id"
+                class="bw-it"
+                :src="spell(s.id)"
+                :alt="s.name"
+                :title="s.name"
+              />
+            </span>
+            <span class="meta">{{ spells.map((s) => s.name).join(' and ') }}</span>
+          </section>
+        </div>
 
         <div v-if="options.length || maxKeys.length" class="bw-two">
           <section v-if="options.length" class="bw-sec" aria-labelledby="bw-more">
