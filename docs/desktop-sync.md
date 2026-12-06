@@ -1051,6 +1051,14 @@ clip bucket of the site's object storage (`CLIPS_STORAGE=drive`: R2's `CLIPS_BUC
 `invade-clips`, on the site's R2 key and endpoint); in development, a local folder (`local`,
 `CLIPS_DIR`) behind addresses core signs and takes itself. Addresses last 30 minutes.
 
+Once a clip is online, core encodes its video again, smaller (`CLIPS_ENCODE`, on one server: the
+claim is in the database). The app's recorder spends a fixed bitrate whatever is on screen; x264
+at a constant quality (CRF 28, `slow`, dark-scene adaptive quantization, at most 1080 lines and 60 frames a second, the first audio
+track, metadata removed, the index at the front) needs far fewer bits for the same picture. The
+copy (`compact.mp4`) is served instead when it is at least 10% smaller, and the upload is deleted
+once every read address handed out for it has lapsed; a clip that would not gain keeps its upload.
+Nothing changes for the app: the clip's addresses stay the same.
+
 Limits: an H.264 MP4 (an HEVC recording is refused: browsers do not all play it) of 60 seconds and
 `CLIPS_MAX_MB` (default 40) MB at most, and a JPEG or WebP picture of 512 KB at most. Per device
 and hour: 30 clips created or deleted, 60 completions, 300 reads, 1,200 notification reads. Errors

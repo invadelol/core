@@ -15,6 +15,7 @@ import { cleanEvents, keyEvent, momentOf, type GamePlayer } from '#services/clip
 import { fillRecap } from '#services/clips/recap'
 import communityItems from '#services/community/items'
 import clipGames from '#services/clips/clip_game'
+import clipCompression from '#services/clips/compression'
 import { CLIP_FILES, clipKey, clipStore, type ClipFileKind } from '#services/clips/storage'
 import type {
   Clip,
@@ -102,7 +103,7 @@ export type ClipGameState = 'ready' | 'fetching'
 export type CreateResult =
   | {
       clip: { id: string; url: string; status: 'uploading'; game: ClipGameState }
-      upload: Record<ClipFileKind, string>
+      upload: Record<Exclude<ClipFileKind, 'compact'>, string>
     }
   | { existing: ExistingClip }
   /** Riot lists no game around the clip yet: post again after `retryAfter` seconds. */
@@ -548,6 +549,8 @@ class ClipService {
         .where('id', clip.id)
         .update({ status: 'ready', bytes: video.size, ready_at: new Date() })
       await communityItems.syncClip(clip.id)
+      // Online with the upload now; a smaller copy replaces it in the background.
+      clipCompression.enqueue(clip.id)
       void this.recap({
         id: clip.id,
         matchId: clip.match_id,
@@ -662,7 +665,7 @@ class ClipService {
 
   private async deleteFiles(ids: string[]) {
     for (const id of ids) {
-      for (const kind of ['video', 'poster'] as const) {
+      for (const kind of ['video', 'compact', 'poster'] as const) {
         await clipStore()
           .delete(clipKey(id, kind))
           .catch((error) => logger.warn({ err: error, clip: id }, 'clip file not deleted'))

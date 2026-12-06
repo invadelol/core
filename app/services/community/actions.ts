@@ -7,6 +7,7 @@ import followService from '#services/social/follows'
 import reportService, { type ReportInput } from '#services/moderation/reports'
 import { absolute, UUID } from '#services/social/cards'
 import { clipKey, clipStore, READ_SECONDS } from '#services/clips/storage'
+import { servedVideoKey } from '#services/clips/compression'
 import communityPeople, { PERSON_JOIN } from '#services/community/people'
 import communityItems, { ITEM_ID, type ItemRow } from '#services/community/items'
 import communityThreads, { cleanText, threadKey, type ThreadRef } from '#services/community/threads'
@@ -115,7 +116,7 @@ class CommunityActions {
     const clipId = thread.clip!.id
     const store = clipStore()
     const [video, poster] = await Promise.all([
-      store.url(clipKey(clipId, 'video')),
+      servedVideoKey(clipId).then((key) => store.url(key)),
       store.url(clipKey(clipId, 'poster')),
     ])
     return {

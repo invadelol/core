@@ -4,6 +4,7 @@ import clipService, { CLIP_ID } from '#services/clips/clip_service'
 import commentService from '#services/clips/comments'
 import { clipMatch } from '#services/clips/clip_match'
 import { CLIP_FILES, clipKey, clipStore, localUploadKey } from '#services/clips/storage'
+import { servedVideoKey } from '#services/clips/compression'
 import { renderClipCover } from '#services/clips/cover'
 import { H as COVER_H, W as COVER_W } from '#services/og/kit'
 import riotAssets from '#services/riot/assets'
@@ -117,7 +118,7 @@ export default class ClipsController {
     const [, id, ext] = parts
     const clip = await clipService.find(id, invadeUser?.id ?? null)
     if (!clip) return response.notFound()
-    const key = clipKey(id, ext === 'mp4' ? 'video' : 'poster')
+    const key = ext === 'mp4' ? await servedVideoKey(id) : clipKey(id, 'poster')
     const store = clipStore()
     response.header('Cache-Control', 'private, max-age=3600')
     const remote = await store.url(key)

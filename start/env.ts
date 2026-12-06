@@ -138,6 +138,11 @@ export default await Env.create(new URL('../', import.meta.url), {
   CLIPS_DIR: Env.schema.string.optional(),
   CLIPS_BUCKET: Env.schema.string.optional(),
   CLIPS_MAX_MB: Env.schema.number.optional(),
+  /*
+  | Posted clips encoded again smaller with ffmpeg (app/services/clips/compression.ts), one at a
+  | time at the lowest priority. On one server is enough: the claim is in the database.
+  */
+  CLIPS_ENCODE: Env.schema.boolean.optional(),
   /**
    * IndexNow (app/services/indexnow.ts): the key served at `/<key>.txt`, 8 to 128 letters, digits
    * or dashes. Set on the production site only; unset, nothing is submitted.
