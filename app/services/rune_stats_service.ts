@@ -9,7 +9,8 @@ import { pageRowsSql, summarize, type PageRow, type RuneStats } from '#services/
  * support, a mage top). The counting is in `rune_stats.ts`.
  */
 export class RuneStatsService {
-  #cache = statsCache('runes')
+  // v2: answers carry each choice on its own (`options`).
+  #cache = statsCache('runes-v2')
 
   async forRole(
     champion: number,

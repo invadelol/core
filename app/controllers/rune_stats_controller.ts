@@ -6,7 +6,9 @@ import { runeParamsValidator, runeQueryValidator } from '#validators/runes'
 export default class RuneStatsController {
   /**
    * The most played rune pages of a champion in a role, with games, win rate, share and
-   * evidence level, plus its keystones. Works for any role the champion is played in, the
+   * evidence level, plus its keystones and every choice of the page on its own (`options`:
+   * trees, keystones, runes and shards per row, each with its games, win rate, share and
+   * evidence level). Works for any role the champion is played in, the
    * uncommon ones included (Seraphine mid, Cho'Gath support).
    * @paramPath champion - Numeric champion id
    * @paramPath role - top, jungle, mid, adc or support
