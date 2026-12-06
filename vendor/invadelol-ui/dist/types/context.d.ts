@@ -105,7 +105,8 @@ export declare const useNames: () => {
     spellName: (id: number) => string;
     runeIcon: (id: number) => string | undefined;
     styleIcon: (id: number) => string | undefined;
-    spellIcon: (id: number) => string | undefined;
+    /** A summoner spell's image: Smite in its jungle pet's colour when `pet` (the pet's item id) is known. */
+    spellIcon: (id: number, pet?: number | null) => string | undefined;
     itemIcon: (id: number) => string | undefined;
     itemName: (id: number) => string;
 };

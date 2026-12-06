@@ -187,8 +187,6 @@ const picker = computed(() => {
     .sort((a, b) => b.shown - a.shown || b.oneTricks - a.oneTricks || a.champion - b.champion)
 })
 const LOW = 3
-/** The chosen champion's one-tricks play it in more than one role: each row says theirs. */
-const manyRoles = computed(() => (props.selected?.roles.length ?? 0) > 1)
 const itemName = (id: number) => assetName('item', id) ?? ''
 const runeName = (id: number) => assetName('rune', id) ?? ''
 
@@ -397,7 +395,7 @@ const updated = computed(() => since(props.updatedAt))
                   >
                   <span class="meta row lb-o1m"
                     ><RoleIcon
-                      v-if="manyRoles && laneOf(r.position)"
+                      v-if="laneOf(r.position)"
                       :lane="laneOf(r.position)!"
                       :size="13"
                       :title="roleLabel(r.position)"
