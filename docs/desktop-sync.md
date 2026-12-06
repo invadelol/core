@@ -1,4 +1,4 @@
-# Desktop ↔ core: onboarding and match sync (contract v1.10)
+# Desktop ↔ core: onboarding and match sync (contract v1.11)
 
 The Invade desktop app (`invadelol/app`, Tauri + Rust) reads League data from the League client's
 local API (LCU) on the player's computer. This contract lets it:
@@ -1237,18 +1237,23 @@ the live patch's catalogue has them. Deleting the Invade account deletes what it
 - A 403 is not retried until the next client sign-in; a 429 waits `Retry-After`; other failures
   retry with the backoff of §5.3.
 
-## 14. Builds (contract v1.8)
+## 14. Builds (contract v1.8, v1.11)
 
 The builds a person made in the app, kept on their Invade account (§10), and the shared builds
 they saved from others. A shared build has its own page on the website, `/build/<id>`, which
 says who made it and how often it was opened and imported. Errors and limits as §10; per device
 and hour: 600 reads, 120 syncs.
 
+**Spells and runes (v1.11).** A build may carry its summoner spells and its rune page. No version
+break: older apps neither send nor read the new fields, and a build without them is as before.
+
 ### 14.1 `PUT /api/desktop/builds` (auth)
 
 ```json
 { "builds": [{ "localId": "<uuid the app made>", "championId": 81, "lane": "bottom", "name": "Lethality",
-               "code": "s1055,2003-b3158-c3042,6692,3071-l6333-mqew", "updatedAt": "<ISO>", "shared": true }] }
+               "code": "s1055,2003-b3158-c3042,6692,3071-l6333-mqew", "updatedAt": "<ISO>", "shared": true,
+               "spells": [4, 7],
+               "runes": [8000, 8008, 9111, 9104, 8014, 8300, 8304, 8345, 5005, 5008, 5011] }] }
 ```
 → `{ "builds": [{ "localId": "<uuid>", "id": "<10 characters>", "url": "https://invade.lol/build/<id>", "opens": 41, "imports": 12 }] }`.
 
@@ -1261,13 +1266,33 @@ characters). Each build is checked against the live game data: an unknown champi
 build the app would not write, refuses the whole set (422 `E_ACCOUNT_INVALID`). A build with
 `shared: false` has a page only its owner sees.
 
+`spells` (v1.11): the two summoner spell ids, D then F, two different integers; absent or `[]`:
+none. `runes` (v1.11): the rune page's eleven ids in this order: primary tree, keystone, the
+primary tree's rows 1-3, secondary tree, its two runes, then the shards offense, flex, defense
+(the order of a build link's `r=`, below); absent or `null`: none. A wrong shape (not an array,
+another length, an id that is not an integer, the same spell twice) refuses the whole set like a
+bad build (422 `E_ACCOUNT_INVALID`). A shape that is right but not legal against the live game
+data (an unknown spell; a keystone or rune not of its tree's row, a secondary rune from the
+keystone row or two from one row, the secondary tree the same as the primary, a shard not of its
+row) does not refuse the set: that build is stored with no spells or no runes (a patch may have
+removed a rune; the build stays useful). Both are replaced on every sync, like `code`.
+
+The app's share link carries them too, in its query (any version, the path unchanged):
+`/desktop/build/<version>/<champion>/<role>/<groups>?n=<name>&d=4,7&r=8000,8008,…,5011`, `d` the
+two spells, `r` the eleven ids above, commas plain or encoded (`%2C`). A `d` or `r` that is
+malformed or not legal is left out and the build shows without it, never a 404. The build's
+page, `/desktop/build/…` or `/build/<id>`, shows the spells and the rune page; a rune or spell
+removed by a later patch is no longer shown.
+
 ### 14.2 `GET /api/desktop/builds` (auth)
 
 `{ "builds": [{ "localId", "id", "url", "opens", "imports", "championId", "lane", "name", "code",
-"updatedAt", "shared", "savedFrom": null | { "name": "Ember", "handle": "ember" } }] }`: the
-person's own builds (`savedFrom: null`), then the shared builds they saved from others (newest
-first; `localId` is the author's, never matched against the app's own). A saved build that its
-author stops sharing or removes leaves the list.
+"updatedAt", "shared", "spells": [4, 7] | [], "runes": [<11 ids>] | null, "savedFrom": null |
+{ "name": "Ember", "handle": "ember" } }] }`: the person's own builds (`savedFrom: null`), then the
+shared builds they saved from others (newest first; `localId` is the author's, never matched
+against the app's own). A saved build that its author stops sharing or removes leaves the list.
+`spells` (`[]` for none) and `runes` (`null` for none) are v1.11's, as last synced (a saved
+build's are its author's).
 
 `opens`: the page was opened, once a day per visitor (never its owner). `imports`: how many people
 saved it to their builds (Save to my builds on its page, `PUT /api/builds/:id/save`, same-origin,
