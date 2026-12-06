@@ -1521,3 +1521,17 @@ members that is and `oldest` the first one's time: games core never fetched do n
   (longest win and loss streak, 4 or more), `nolife` (most games, 10), `insomniac` (games started
   between midnight and 6 a.m. at `offset` minutes from UTC, 3 or more), `onetrick` (share of one
   champion, 60 % of 8 games or more), `duo` (the two players of the best duo, 5 games, above 55 %).
+
+### 15.10 A group's weekly recap
+
+A group with a working webhook (§15.7) gets its week in its Discord channel every Monday from 10:00
+(Paris time), once a week whichever server runs the round (`invade_group.webhook_recap_at`), and
+only for a webhook given before that Monday. The recap covers the last 7 days of the members'
+ranked games that core stores (remakes left out), ranks refreshed first: the games played, the
+best player (best win rate, 5 games or more), the biggest climb (Solo/Duo LP won, tiers and
+divisions counted, from the rank snapshots core keeps: the last one against the last one before
+the week), the worst losing streak (3 or more), who played most, the group's most played champion
+and its best duo (3 games or more). A week without games says so.
+
+`POST /groups/:id/webhook/recap` (owner only; 404 without a webhook, 503 when Discord asks to wait)
+sends it now and answers the group; it counts as that week's recap.

@@ -268,6 +268,39 @@ class CommunityGames {
     }))
   }
 
+  /**
+   * The champions these League accounts played most in their stored games of some queues since
+   * `since` (epoch ms), remakes left out: each with its games and wins, most played first.
+   */
+  async championsOf(
+    puuids: string[],
+    queueIds: readonly number[],
+    since: number,
+    limit = 3
+  ): Promise<{ championId: number; games: number; wins: number }[]> {
+    if (!puuids.length || !queueIds.length) return []
+    const list = puuids.map((p) => `'${escapeClickhouseString(p)}'`).join(',')
+    const queues = queueIds.map((q) => Math.trunc(Number(q))).join(',')
+    const rows = await rawRows(`
+      WITH p AS (
+        SELECT match_id, champion_id, win FROM participants
+        PREWHERE puuid IN (${list})
+        WHERE queue_id IN (${queues}) AND game_start_ms >= ${Math.max(0, Math.trunc(since))}
+      )
+      SELECT champion_id, count() AS games, sum(win) FROM p
+      WHERE match_id NOT IN (
+        SELECT match_id FROM matches
+        WHERE match_id IN (SELECT match_id FROM p) AND duration_sec < ${REMAKE_SECONDS}
+      )
+      GROUP BY champion_id ORDER BY games DESC, champion_id LIMIT ${Math.max(1, Math.min(10, Math.trunc(limit)))}
+    `)
+    return rows.map((row) => ({
+      championId: Number(row[0]),
+      games: Number(row[1]),
+      wins: Number(row[2]),
+    }))
+  }
+
   /** Who of a stored game's players are these League accounts, with their champion and side. */
   async seats(matchId: string, puuids: string[]) {
     if (!puuids.length) return []

@@ -16,6 +16,7 @@ import clipService from '#services/clips/clip_service'
 import { AccountSeed, type Person } from '#tests/fixtures/accounts'
 import { TeamDecisions, moderationSchema } from '#tests/fixtures/moderation'
 import type { MatchSummary } from '@invadelol/ui/logic'
+import { recapDue } from '#services/community/group_recap'
 
 const API = '/api/desktop/community'
 
@@ -69,6 +70,7 @@ test.group('Community groups', (group) => {
     lpOf: communityGames.lpOf,
     duosOf: communityGames.duosOf,
     formOf: communityGames.formOf,
+    championsOf: communityGames.championsOf,
     deliver: groupPosts.deliver,
     postSync: groupPosts.sync,
     champions: groupPosts.champions,
@@ -149,6 +151,7 @@ test.group('Community groups', (group) => {
       lpOf: stand.lpOf,
       duosOf: stand.duosOf,
       formOf: stand.formOf,
+      championsOf: stand.championsOf,
     })
     Object.assign(groupPosts, {
       deliver: stand.deliver,
@@ -702,5 +705,105 @@ test.group('Community groups', (group) => {
     assert.isNull(all.since)
     await expectStatus(ember.app.get(`${API}/groups/${made.id}/stats?period=year`), 422)
     await expectStatus(cinder.app.get(`${API}/groups/${made.id}/stats`), 404)
+  })
+
+  test('the week’s recap goes to the channel by hand, and by itself once on Monday', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const cinder = await member(http, 'Cinder')
+    const a = await league('Alpha')
+    const b = await league('Bravo')
+    const made = await create(ember, { name: 'Recap' })
+    for (const riotId of ['Alpha#EUW', 'Bravo#EUW']) {
+      await expectStatus(add(ember, made.id, riotId), 200)
+    }
+    const recap = `${API}/groups/${made.id}/webhook/recap`
+    const HOOK = `https://discord.com/api/webhooks/123456789012345678/${'r'.repeat(68)}`
+    await expectStatus(ember.app.post(recap, {}), 404)
+    await expectStatus(
+      ember.app.put(`${API}/groups/${made.id}/webhook`, { url: HOOK, locale: 'fr' }),
+      200
+    )
+
+    const day = 86_400_000
+    const now = Date.now()
+    await db.table('riot_rank').multiInsert([
+      {
+        puuid: a,
+        queue_type: 'RANKED_SOLO_5x5',
+        tier: 'SILVER',
+        division: 'I',
+        league_points: 70,
+        wins: 10,
+        losses: 10,
+        fetched_at: new Date(now - 9 * day),
+      },
+      {
+        puuid: a,
+        queue_type: 'RANKED_SOLO_5x5',
+        tier: 'GOLD',
+        division: 'IV',
+        league_points: 20,
+        wins: 14,
+        losses: 10,
+        fetched_at: new Date(now - day),
+      },
+    ])
+    communityGames.duosOf = (async () => ({
+      duos: [{ a, b, games: 4, wins: 3, last: now }],
+      stored: 12,
+      oldest: now - 6 * day,
+    })) as never
+    communityGames.formOf = (async (puuids: string[]) =>
+      puuids.map((puuid) => ({
+        puuid,
+        games: puuid === a ? 8 : 4,
+        wins: puuid === a ? 6 : 1,
+        kills: 0,
+        deaths: 0,
+        assists: 0,
+        damage: 0,
+        cs: 0,
+        vision: 0,
+        minutes: 100,
+        night: 0,
+        oneChampion: 0,
+        results: puuid === a ? [true, true] : [false, false, false, true],
+      }))) as never
+    communityGames.championsOf = (async () => [{ championId: 103, games: 5, wins: 3 }]) as never
+
+    await expectStatus(cinder.app.post(recap, {}), 404)
+    posts = []
+    const sent = await ember.app.post(recap, {})
+    sent.assertStatus(200)
+    const embed = posts.at(-1)!.body.embeds[0]
+    assert.equal(embed.title, 'La semaine de Recap')
+    assert.equal(embed.description, '12 parties classées jouées')
+    const fields = Object.fromEntries(embed.fields.map((f: any) => [f.name, f.value]))
+    assert.include(fields['🏆 Meilleur joueur'], 'Alpha')
+    assert.include(fields['📈 Plus grosse montée'], '+50 LP')
+    assert.include(fields['🥶 Pire série de défaites'], 'Bravo')
+    assert.include(fields['⭐ Champion le plus joué'], 'Ahri')
+    assert.include(fields['🤝 Meilleur duo'], 'Alpha')
+    const marked = await db.from('invade_group').where('id', made.id).first()
+    assert.isNotNull(marked.webhook_recap_at)
+
+    // The Monday round: the webhook is older than this Monday and no recap went since, once.
+    const due = recapDue(now)
+    await db
+      .from('invade_group')
+      .where('id', made.id)
+      .update({ webhook_since: new Date(due - 7 * day), webhook_recap_at: new Date(due - day) })
+    posts = []
+    const first = await groupPosts.round(due + 60_000)
+    assert.equal(first.recaps, 1)
+    assert.isTrue(posts.some((p) => p.body.embeds?.[0]?.title === 'La semaine de Recap'))
+    const again = await groupPosts.round(due + 120_000)
+    assert.equal(again.recaps, 0)
+    const early = await groupPosts.round(due - 60_000)
+    assert.equal(early.recaps, 0)
+    await db.from('riot_rank').whereIn('puuid', [a, b]).delete()
   })
 })

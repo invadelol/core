@@ -1,3 +1,4 @@
+import type { GroupRecap } from '#services/community/group_recap'
 import type { MatchSummary } from '@invadelol/ui/logic'
 import { accountOrigin } from '#services/accounts/session_service'
 
@@ -88,6 +89,18 @@ const WORDS = {
     posted: (who: string) => `${who} posted`,
     sharedGame: (who: string) => `${who} shared a game`,
     watch: 'Watch the clip',
+    recapTitle: (group: string) => `${group}'s week`,
+    recapGames: (n: number) => (n === 1 ? '1 ranked game played' : `${n} ranked games played`),
+    recapNone: 'No ranked game this week. Everyone is resting?',
+    recapBest: 'Best player',
+    recapClimber: 'Biggest climb',
+    recapStreak: 'Worst losing streak',
+    recapActive: 'Most games',
+    recapChampion: 'Most played champion',
+    recapDuo: 'Best duo',
+    wins: (w: number, g: number) => `${w} wins out of ${g} games`,
+    losses: (n: number) => `${n} losses in a row`,
+    games: (n: number) => (n === 1 ? '1 game' : `${n} games`),
   },
   fr: {
     won: (who: string) => `${who} ${who.includes(' et ') ? 'ont gagné' : 'a gagné'}`,
@@ -116,6 +129,19 @@ const WORDS = {
     posted: (who: string) => `${who} a publié`,
     sharedGame: (who: string) => `${who} a partagé une partie`,
     watch: 'Voir le clip',
+    recapTitle: (group: string) => `La semaine de ${group}`,
+    recapGames: (n: number) =>
+      n === 1 ? '1 partie classée jouée' : `${n} parties classées jouées`,
+    recapNone: 'Aucune partie classée cette semaine. Tout le monde se repose ?',
+    recapBest: 'Meilleur joueur',
+    recapClimber: 'Plus grosse montée',
+    recapStreak: 'Pire série de défaites',
+    recapActive: 'Le plus actif',
+    recapChampion: 'Champion le plus joué',
+    recapDuo: 'Meilleur duo',
+    wins: (w: number, g: number) => `${w} victoires sur ${g} parties`,
+    losses: (n: number) => `${n} défaites d'affilée`,
+    games: (n: number) => (n === 1 ? '1 partie' : `${n} parties`),
   },
 }
 
@@ -284,6 +310,77 @@ export function postMessage(post: SharedPost, locale: PostLocale, groupName: str
           : {}),
         footer: { text: groupName.slice(0, 2048) },
         timestamp: new Date().toISOString(),
+      },
+    ],
+  }
+}
+
+/**
+ * The message of a group's week (docs/desktop-sync.md §15.10): one embed, a field for each thing
+ * the week has (best player, climb, losing streak, most games, champion, duo), the champion's
+ * picture. A week without games says so.
+ */
+export function recapMessage(
+  recap: GroupRecap,
+  people: Map<string, { name: string; tag: string }>,
+  champions: Record<string, string>,
+  locale: PostLocale,
+  groupName: string
+) {
+  const w = WORDS[locale]
+  const who = (puuid: string) => {
+    const n = people.get(puuid)
+    return n ? `[${n.name}](${playerUrl(n.name, n.tag)})` : '?'
+  }
+  const pct = (wins: number, games: number) => `${Math.round((100 * wins) / Math.max(1, games))} %`
+  const fields: { name: string; value: string; inline: boolean }[] = []
+  const add = (name: string, value: string) => fields.push({ name, value, inline: true })
+  if (recap.best) {
+    const b = recap.best
+    add(
+      `🏆 ${w.recapBest}`,
+      `${who(b.puuid)}\n${pct(b.wins, b.games)} · ${w.wins(b.wins, b.games)}`
+    )
+  }
+  if (recap.climber) {
+    add(`📈 ${w.recapClimber}`, `${who(recap.climber.puuid)}\n**+${recap.climber.lp} ${w.lp}**`)
+  }
+  if (recap.streak) {
+    add(`🥶 ${w.recapStreak}`, `${who(recap.streak.puuid)}\n${w.losses(recap.streak.losses)}`)
+  }
+  if (recap.active) {
+    add(`🔥 ${w.recapActive}`, `${who(recap.active.puuid)}\n${w.games(recap.active.games)}`)
+  }
+  if (recap.champion) {
+    const c = recap.champion
+    const name = champions[String(c.championId)] ?? `#${c.championId}`
+    add(`⭐ ${w.recapChampion}`, `**${name}**\n${w.games(c.games)} · ${pct(c.wins, c.games)}`)
+  }
+  if (recap.duo) {
+    const d = recap.duo
+    add(
+      `🤝 ${w.recapDuo}`,
+      `${who(d.players[0])} + ${who(d.players[1])}\n${pct(d.wins, d.games)} · ${w.games(d.games)}`
+    )
+  }
+  return {
+    username: 'Invade',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: w.recapTitle(groupName).slice(0, 256),
+        description: recap.games ? w.recapGames(recap.games) : w.recapNone,
+        color: 0x8b5cf6,
+        ...(recap.champion
+          ? {
+              thumbnail: {
+                url: `${accountOrigin()}/cdn/champion/${recap.champion.championId}.png`,
+              },
+            }
+          : {}),
+        fields: fields.slice(0, 25),
+        footer: { text: groupName.slice(0, 2048) },
+        timestamp: new Date(recap.until).toISOString(),
       },
     ],
   }

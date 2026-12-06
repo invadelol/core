@@ -327,6 +327,7 @@ router
               DesktopCommunityController,
               'testGroupWebhook',
             ])
+            router.post('/groups/:id/webhook/recap', [DesktopCommunityController, 'sendGroupRecap'])
           })
           .prefix('/community')
           .use(middleware.desktopAuth())

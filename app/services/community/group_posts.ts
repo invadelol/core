@@ -5,6 +5,7 @@ import matchService from '#services/matches_service'
 import riotApiService from '#services/riot/api'
 import riotAssets from '#services/riot/assets'
 import communityGames from '#services/community/games'
+import { recapDue } from '#services/community/group_recap'
 import {
   deliver,
   gameMessage,
@@ -101,8 +102,15 @@ export class GroupPosts {
       .from('invade_group')
       .whereNotNull('webhook_encrypted')
       .whereNull('webhook_broken_at')
-      .select('id', 'name', 'webhook_encrypted', 'webhook_since', 'webhook_locale')) as Row[]
-    if (!groups.length) return { posted: 0 }
+      .select(
+        'id',
+        'name',
+        'webhook_encrypted',
+        'webhook_since',
+        'webhook_locale',
+        'webhook_recap_at'
+      )) as Row[]
+    if (!groups.length) return { posted: 0, recaps: 0 }
     const members = (await db
       .from('invade_group_member as gm')
       .join('riot_player as p', 'p.puuid', 'gm.puuid')
@@ -130,7 +138,50 @@ export class GroupPosts {
       champions ??= await this.champions()
       posted += await this.post(group, own, champions, now)
     }
-    return { posted }
+    const recaps = await this.recaps(groups, now)
+    return { posted, recaps }
+  }
+
+  /** Sends a group's recap. Tests stand it in (the groups service imports this one). */
+  recap = async (groupId: string, now: number) => {
+    const { default: groups } = await import('#services/community/groups')
+    return groups.deliverRecap(groupId, now)
+  }
+
+  /**
+   * Once Monday 10:00 (Paris) has passed, each group whose webhook was given before then and has
+   * had no recap since gets this week's. A group that just got one by hand is left alone.
+   */
+  private async recaps(groups: Row[], now: number) {
+    const due = recapDue(now)
+    if (now < due) return 0
+    let sent = 0
+    for (const group of groups) {
+      const last = group.webhook_recap_at ? new Date(group.webhook_recap_at as string).getTime() : 0
+      const since = new Date(group.webhook_since as string).getTime()
+      if (last >= due || since >= due) continue
+      // Claimed first, so two servers do not both send it; given back when it did not go.
+      const claimed = await db
+        .from('invade_group')
+        .where('id', String(group.id))
+        .where((q) =>
+          q.whereNull('webhook_recap_at').orWhere('webhook_recap_at', '<', new Date(due))
+        )
+        .update({ webhook_recap_at: new Date(now) })
+      if (!Number(claimed)) continue
+      const done = await this.recap(String(group.id), now).catch((error) => {
+        logger.warn({ err: error, group: group.id }, 'group recap failed')
+        return 'busy' as const
+      })
+      if (done === 'ok') sent++
+      else {
+        await db
+          .from('invade_group')
+          .where('id', String(group.id))
+          .update({ webhook_recap_at: group.webhook_recap_at ?? null })
+      }
+    }
+    return sent
   }
 
   /** A group's new ranked games, oldest first, to its channel; how many were posted. */
@@ -232,7 +283,7 @@ export function startGroupPosts() {
     groupPosts
       .round()
       .then((done) => {
-        if (done.posted) logger.info(done, 'group games posted to Discord')
+        if (done.posted || done.recaps) logger.info(done, 'group games posted to Discord')
       })
       .catch((error) => logger.warn({ err: error }, 'group posts round failed'))
       .finally(() => {

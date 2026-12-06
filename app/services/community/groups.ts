@@ -12,7 +12,19 @@ import communityPeople from '#services/community/people'
 import communityGames from '#services/community/games'
 import groupPosts from '#services/community/group_posts'
 import encryption from '@adonisjs/core/services/encryption'
-import { postLocale, testMessage, webhookOf } from '#services/community/discord_webhooks'
+import {
+  postLocale,
+  recapMessage,
+  testMessage,
+  webhookOf,
+} from '#services/community/discord_webhooks'
+import {
+  buildRecap,
+  lpGains,
+  RECAP_DAYS,
+  type GroupRecap,
+  type RankSnapshot,
+} from '#services/community/group_recap'
 import { AccountError } from '#services/accounts/errors'
 import { translateRiotError, riotErrorStatus } from '#utils/riot_errors'
 import { UUID } from '#services/social/cards'
@@ -666,6 +678,111 @@ class CommunityGroups {
       stored: found.stored,
       oldest: found.oldest,
     }
+  }
+
+  /**
+   * A group's last 7 days (docs/desktop-sync.md §15.10), from the games core stores and the ranks
+   * it fetched (refreshed first): see `buildRecap`. Hours are Paris's, as the recap's.
+   */
+  async recapOf(groupId: string, now = Date.now()): Promise<GroupRecap> {
+    const players = await Summoner.query().whereIn(
+      'puuid',
+      db.from('invade_group_member').where('group_id', groupId).select('puuid')
+    )
+    const puuids = players.map((p) => p.puuid)
+    await this.refreshRanks(players)
+    const since = now - RECAP_DAYS * 86_400_000
+    const [found, forms, champions, ranks] = await Promise.all([
+      communityGames.duosOf(puuids, RANKED_QUEUES, since),
+      communityGames.formOf(puuids, RANKED_QUEUES, since, 60),
+      communityGames.championsOf(puuids, RANKED_QUEUES, since, 1),
+      puuids.length
+        ? db.rawQuery(
+            `SELECT puuid, tier, division, league_points, fetched_at FROM riot_rank
+             WHERE puuid = ANY(:puuids::text[]) AND queue_type = 'RANKED_SOLO_5x5'
+               AND fetched_at >= :from
+             ORDER BY puuid, fetched_at`,
+            { puuids, from: new Date(since - 30 * 86_400_000) }
+          )
+        : { rows: [] },
+    ])
+    const snapshots: RankSnapshot[] = (ranks.rows as Row[]).map((r) => ({
+      puuid: String(r.puuid),
+      tier: String(r.tier),
+      division: r.division === null ? null : String(r.division),
+      lp: Number(r.league_points),
+      at: new Date(r.fetched_at as string).getTime(),
+    }))
+    return buildRecap({
+      since,
+      until: now,
+      games: found.stored,
+      forms,
+      duos: found.duos.map((d) => ({
+        players: [d.a, d.b] as [string, string],
+        games: d.games,
+        wins: d.wins,
+      })),
+      champions,
+      gains: lpGains(snapshots, since),
+    })
+  }
+
+  /**
+   * A group's recap to its working webhook, marked sent on success (so the Monday round skips it).
+   * `ok`, or why not: no webhook, Discord gone (marked broken), or busy.
+   */
+  async deliverRecap(groupId: string, now = Date.now()) {
+    const group = await db
+      .from('invade_group')
+      .where('id', groupId)
+      .select('name', 'webhook_encrypted', 'webhook_locale', 'webhook_broken_at')
+      .first()
+    const url = group && !group.webhook_broken_at ? groupPosts.urlOf(group.webhook_encrypted) : null
+    if (!group || !url) return 'none' as const
+    const recap = await this.recapOf(groupId, now)
+    const who = await db
+      .from('invade_group_member as gm')
+      .join('riot_player as p', 'p.puuid', 'gm.puuid')
+      .where('gm.group_id', groupId)
+      .select('gm.puuid', 'p.game_name', 'p.tag_line')
+    const names = new Map(
+      who.map((m) => [String(m.puuid), { name: String(m.game_name), tag: String(m.tag_line) }])
+    )
+    const sent = await groupPosts.deliver(
+      url,
+      recapMessage(
+        recap,
+        names,
+        await groupPosts.champions(),
+        postLocale(group.webhook_locale),
+        String(group.name)
+      )
+    )
+    if (sent.ok) {
+      await db
+        .from('invade_group')
+        .where('id', groupId)
+        .update({ webhook_recap_at: new Date(now) })
+      return 'ok' as const
+    }
+    if (sent.gone) {
+      await db
+        .from('invade_group')
+        .where('id', groupId)
+        .update({ webhook_broken_at: new Date(now) })
+      return 'gone' as const
+    }
+    return 'busy' as const
+  }
+
+  /** The owner sends the group's recap to its channel now; the group back. */
+  async sendRecap(groupId: string, viewerId: string) {
+    await this.owned(groupId, viewerId)
+    const done = await this.deliverRecap(groupId)
+    if (done === 'none') throw AccountError.notFound('This group has no Discord webhook.')
+    if (done === 'busy') throw AccountError.upstreamBusy('Discord is busy, try again in a minute.')
+    return this.show(groupId, viewerId)
   }
 
   /** When a period starts (epoch ms; 0 for all the games). */
