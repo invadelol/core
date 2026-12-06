@@ -17,6 +17,13 @@ const REFRESH_MS = 10 * 60_000
 const NEW_PATCHES = 3
 /** A champion's skins have ids `champion * 1000 + n`; anything at or above is a tier variant. */
 const MAX_SKIN_ID = 1_000_000
+/**
+ * League Classic's skins: the client lists them at `60_000_000` plus the id of their League twin
+ * (`60001001` is Goth Annie in Classic). The Classic-only ones (`60001301` "Classic Annie") have no
+ * twin; Community Dragon's catalogue lists those alone.
+ */
+export const CLASSIC = 60_000_000
+export const isClassic = (id: number) => id >= CLASSIC && id < CLASSIC + MAX_SKIN_ID
 
 const RARITIES: Record<string, SkinRarity> = {
   kNoRarity: 'standard',
@@ -81,6 +88,21 @@ export function parseSkins(raw: unknown): RawSkin[] | null {
 
 const parseIds = (raw: unknown) => parseSkins(raw)?.map((skin) => skin.id) ?? null
 
+/** League Classic's own skins of `v1/skins.json` (the ones with no League twin): id, name, rarity. */
+export function parseClassic(
+  raw: unknown
+): { id: number; name: string; rarity: SkinRarity }[] | null {
+  if (!raw || typeof raw !== 'object') return null
+  const out: { id: number; name: string; rarity: SkinRarity }[] = []
+  for (const entry of Object.values(raw as Record<string, any>)) {
+    const id = Number(entry?.id)
+    if (!Number.isInteger(id) || !isClassic(id) || entry.isBase) continue
+    if (entry.skinClassification !== 'kChampion' || typeof entry.name !== 'string') continue
+    out.push({ id, name: entry.name.trim(), rarity: RARITIES[entry.rarity] ?? 'standard' })
+  }
+  return out.sort((a, b) => a.id - b.id)
+}
+
 /** Lower case, accents and punctuation gone: how search compares names ("kda" finds K/DA). */
 export const searchKey = (text: string) =>
   text
@@ -98,7 +120,9 @@ export class Catalogue {
   constructor(
     readonly patch: string,
     readonly skins: ReadonlyMap<number, SkinFacts>,
-    readonly lines: ReadonlyMap<number, string>
+    readonly lines: ReadonlyMap<number, string>,
+    /** League Classic's own skins, by their id (`CLASSIC + …`). */
+    readonly classicOnly: ReadonlyMap<number, SkinFacts> = new Map()
   ) {
     for (const skin of skins.values()) {
       const champion = this.byChampion.get(skin.championId) ?? []
@@ -118,6 +142,26 @@ export class Catalogue {
 
   get(id: number) {
     return this.skins.get(id) ?? null
+  }
+
+  /**
+   * A League Classic skin (`CLASSIC + id`): its League twin's facts under its own id (the twin's
+   * art), else the Classic-only skin's. Null for any other id or one the catalogue does not know.
+   */
+  classic(id: number): SkinFacts | null {
+    if (!isClassic(id)) return null
+    const twin = this.skins.get(id - CLASSIC)
+    return twin ? { ...twin, id, newIn: null } : (this.classicOnly.get(id) ?? null)
+  }
+
+  /** The League Classic skins of `ids` the catalogue knows, in the order given. */
+  pickClassic(ids: Iterable<number>) {
+    const out: SkinFacts[] = []
+    for (const id of ids) {
+      const skin = this.classic(id)
+      if (skin) out.push(skin)
+    }
+    return out
   }
 
   /** The skins of `ids` the catalogue knows, in the order given. */
@@ -183,9 +227,10 @@ class SkinCatalogueService {
       const live = await riotAssets.gameFile('skins:v1', FILE, parseSkins)
       if (!live) return null
       if (this.#current?.value.patch === live.patch) return this.#current.value
-      const [champions, lines, introduced] = await Promise.all([
+      const [champions, lines, classic, introduced] = await Promise.all([
         riotAssets.names('champion'),
         riotAssets.skinLines(),
+        riotAssets.gameFile('classic-skins:v1', FILE, parseClassic).catch(() => null),
         this.introduced(
           live.patch,
           live.value.map((s) => s.id)
@@ -204,7 +249,24 @@ class SkinCatalogueService {
         })
       }
       const names = new Map(Object.entries(lines).map(([id, name]) => [Number(id), name]))
-      return new Catalogue(live.patch, skins, names)
+      // A Classic-only skin draws its champion's own art: the art proxy has none of its own.
+      const classicOnly = new Map<number, SkinFacts>()
+      for (const skin of classic?.value ?? []) {
+        if (skins.has(skin.id - CLASSIC)) continue
+        const championId = Math.floor((skin.id - CLASSIC) / 1000)
+        classicOnly.set(skin.id, {
+          ...skin,
+          championId,
+          num: 0,
+          championName: champions[String(championId)] ?? skin.name,
+          legacy: false,
+          lines: [],
+          chromas: [],
+          description: null,
+          newIn: null,
+        })
+      }
+      return new Catalogue(live.patch, skins, names, classicOnly)
     } catch (error) {
       logger.warn({ err: error }, 'skin catalogue unavailable')
       return null

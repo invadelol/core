@@ -427,6 +427,10 @@
   font-weight: 500;
   color: var(--t3);
 }
+.vb .skn-games {
+  align-self: flex-start;
+  margin-bottom: 4px;
+}
 .vb .skn-sh .meta {
   font-size: 13px;
   color: var(--t3);
