@@ -434,7 +434,15 @@ class ProfileService {
           (owned.get(b.id)?.getTime() ?? 0) - (owned.get(a.id)?.getTime() ?? 0) ||
           b.id - a.id
       )
-      .map((skin) => ({ id: skin.id, championId: skin.championId, num: skin.num, name: skin.name }))
+      // The champion and skin lines ride along so the panel's search finds "Ahri" or "K/DA" too.
+      .map((skin) => ({
+        id: skin.id,
+        championId: skin.championId,
+        num: skin.num,
+        name: skin.name,
+        championName: skin.championName,
+        lines: skin.lines.map((line) => line.name),
+      }))
     return { settings, backdrops, fallbackChampion, iconId }
   }
 }

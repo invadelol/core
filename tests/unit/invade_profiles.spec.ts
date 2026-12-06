@@ -148,7 +148,16 @@ test.group('Invade profile page', () => {
     } as unknown as Parameters<typeof previewHead>[0]
     const customize = {
       settings: settingsFromRow(null),
-      backdrops: [{ id: 81033, championId: 81, num: 33, name: 'Faerie Court Ezreal' }],
+      backdrops: [
+        {
+          id: 81033,
+          championId: 81,
+          num: 33,
+          name: 'Faerie Court Ezreal',
+          championName: 'Ezreal',
+          lines: ['Faerie Court'],
+        },
+      ],
       fallbackChampion: 81,
       iconId: 4025,
     }

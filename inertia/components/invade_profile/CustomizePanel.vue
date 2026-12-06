@@ -90,6 +90,35 @@ function toggleShowcase(index: number) {
   set('showcases', list)
 }
 
+/*
+ * Backdrop search: skin, champion or skin line, accents, case and punctuation ignored ("kda" finds
+ * K/DA, "nunu" finds Nunu & Willump). The picked one stays first, as the server orders them.
+ */
+const fold = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '')
+const keys = computed(
+  () =>
+    new Map(
+      props.customize.backdrops.map((b) => [
+        b.id,
+        fold([b.name, b.championName, ...b.lines].join(' ')),
+      ])
+    )
+)
+const query = ref('')
+const shown = computed(() => {
+  const words = query.value.split(/\s+/).map(fold).filter(Boolean)
+  if (!words.length) return props.customize.backdrops
+  return props.customize.backdrops.filter((b) =>
+    words.every((w) => keys.value.get(b.id)!.includes(w))
+  )
+})
+const searching = computed(() => query.value.trim() !== '')
+
 const backdropSection = ref<HTMLElement | null>(null)
 defineExpose({
   focusBackdrop() {
@@ -111,13 +140,28 @@ defineExpose({
     <section ref="backdropSection" class="pf-es" aria-labelledby="pf-bd-label">
       <div class="pf-el">
         <b id="pf-bd-label">Backdrop</b>
-        <span v-if="customize.backdrops.length" class="meta num"
-          >From your {{ customize.backdrops.length }} skins</span
-        >
+        <span v-if="customize.backdrops.length" class="meta num" aria-live="polite">{{
+          searching
+            ? `${shown.length} of your ${customize.backdrops.length} skins`
+            : `From your ${customize.backdrops.length} skins`
+        }}</span>
       </div>
-      <div class="pf-bds">
+      <label v-if="customize.backdrops.length > 12" class="skn-search pf-bd-find">
+        <Icon name="search" />
+        <span class="skn-vh">Search your skins</span>
+        <input
+          v-model="query"
+          type="search"
+          placeholder="Search a skin or a champion"
+          maxlength="60"
+          autocomplete="off"
+          spellcheck="false"
+          @keydown.esc.stop="query = ''"
+        />
+      </label>
+      <div v-if="!searching || shown.length" class="pf-bds">
         <button
-          v-if="customize.fallbackChampion"
+          v-if="customize.fallbackChampion && !searching"
           type="button"
           class="pf-bdo"
           :aria-pressed="draft.backdrop === null"
@@ -131,7 +175,7 @@ defineExpose({
           />
         </button>
         <button
-          v-for="b in customize.backdrops"
+          v-for="b in shown"
           :key="b.id"
           type="button"
           class="pf-bdo"
@@ -139,9 +183,12 @@ defineExpose({
           :aria-label="b.name"
           @click="set('backdrop', b.id)"
         >
-          <img :src="posterUrl(b)" alt="" loading="lazy" />
+          <img :src="posterUrl(b)" alt="" loading="lazy" :title="b.name" />
         </button>
       </div>
+      <p v-if="searching && !shown.length" class="pf-note">
+        None of your skins matches “{{ query.trim() }}”.
+      </p>
       <p v-if="!customize.backdrops.length" class="pf-note">
         The skins you own come from the Invade app, once it read your League client.
       </p>

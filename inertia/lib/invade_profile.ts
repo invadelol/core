@@ -261,7 +261,15 @@ export interface OverviewData {
 export interface CustomizeData {
   settings: ProfileSettings
   /** Their owned skins, newest bought first: the backdrops they may pick. */
-  backdrops: { id: number; championId: number; num: number; name: string }[]
+  backdrops: {
+    id: number
+    championId: number
+    num: number
+    name: string
+    championName: string
+    /** Its skin lines' names ("K/DA"), for the search. */
+    lines: string[]
+  }[]
   /** The main champion's art, used when no skin is picked. */
   fallbackChampion: number | null
   iconId: number | null

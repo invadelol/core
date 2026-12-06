@@ -102,8 +102,7 @@
 .vb .pf-bd.empty {
   background:
     radial-gradient(70% 120% at 88% -10%, rgb(var(--acc-rgb) / 0.24), transparent 62%),
-    radial-gradient(60% 110% at 6% 110%, rgb(var(--acc-rgb) / 0.1), transparent 60%),
-    var(--s2);
+    radial-gradient(60% 110% at 6% 110%, rgb(var(--acc-rgb) / 0.1), transparent 60%), var(--s2);
 }
 .vb .pf-bd.empty::after {
   display: none;
@@ -1095,6 +1094,10 @@
   font-weight: 700;
   color: var(--v300);
   white-space: nowrap;
+}
+.vb .pf-bd-find {
+  width: auto;
+  height: 36px;
 }
 .vb .pf-bds {
   display: flex;
