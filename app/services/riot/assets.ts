@@ -349,7 +349,8 @@ export class RiotAssetsService {
       kind === 'map' ||
       kind === 'mastery' ||
       kind === 'stat' ||
-      kind === 'gem'
+      kind === 'gem' ||
+      (kind === 'spell' && id.startsWith('smite-'))
     ) {
       return fallbackSources(kind, id, release)
     }

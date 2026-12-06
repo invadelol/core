@@ -104,7 +104,8 @@ export const ASSET_IDS: Record<AssetKind, RegExp> = {
   'tile': CHAMPION_SKIN,
   'ability': new RegExp(`^\\d{1,4}-[${ABILITY_KEYS.join('')}]$`),
   'item': NUMERIC,
-  'spell': NUMERIC,
+  /** A summoner spell, or Smite in a jungle pet's colour (`smite-1101`, the pet's item id). */
+  'spell': /^(?:\d{1,7}|smite-110[1-3])$/,
   'perk': NUMERIC,
   'perkstyle': NUMERIC,
   'profile-icon': NUMERIC,
