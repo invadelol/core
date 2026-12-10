@@ -4,6 +4,7 @@ import { webAnalytics } from '#services/openpanel'
 import { latestPatch } from '#services/ranked_games_service'
 import type { SignedIn } from '#services/accounts/session_service'
 import type { Viewer } from '../inertia/lib/account_types.js'
+import patchNotes from '#services/patch_notes_service'
 
 /** The header's patch badge: the newest patch the stats show, or none when it is slow to come. */
 async function currentPatch(): Promise<string | null> {
@@ -39,6 +40,8 @@ const inertiaConfig = defineConfig({
     analytics: () => webAnalytics(),
     /** The newest patch with stats (game version, `patchName()` prints it), for the header. */
     patch: () => currentPatch(),
+    /** The newest patch with notes ("26.24"), which the header's patch pill names and links to. */
+    notesPatch: () => patchNotes.list().then((list) => list[0] ?? null),
   },
 
   /**

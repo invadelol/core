@@ -2,13 +2,12 @@
 import { computed } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import Icon from '../ui/Icon.vue'
-import MenuArt from './MenuArt.vue'
 import { champIcon } from '../../lib/assets.js'
 import type { NavPatchNotes } from '../../lib/home.js'
 import { NEW_DAWN_LINK } from '../../lib/site_nav.js'
 
 /**
- * The Patch pill's menu: New Dawn first (Riot's 2027 update, with its own picture), then every
+ * The Patch pill's menu: New Dawn first (Riot's 2027 update), then every
  * patch the site has notes for, newest first, each led by the portrait of the champion its notes
  * buffed the most, with how many champions and items changed. Until the menus' data lands it
  * lists the newest patch alone.
@@ -55,7 +54,6 @@ const rows = computed(() => {
         prefetch
         @click="$emit('close')"
       >
-        <span class="dm-i"><MenuArt :name="nd.art" :size="56" /></span>
         <span class="dm-t"
           ><b>{{ nd.label }}</b
           ><span>{{ nd.line }}</span></span

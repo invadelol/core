@@ -2,16 +2,15 @@
 import { computed } from 'vue'
 import { Link } from '@inertiajs/vue3'
 import Icon from '../ui/Icon.vue'
-import MenuArt from './MenuArt.vue'
 import type { NavContext, NavSection } from '../../lib/site_nav.js'
 import { teamLabel } from '../../lib/pro_matches.js'
 import { teamLogo } from '../../lib/board.js'
 import { useTheme } from '../../lib/theme.js'
 
 /**
- * A section's menu under its trigger (352 px): one row per page, a League-art picture, the title
- * and two grey lines, then a hairline link at the foot. The Esports menu opens on the pro game
- * being played now, when there is one.
+ * A section's menu under its trigger (352 px): one row per page, the title and two grey lines,
+ * then a hairline link at the foot. The Esports menu opens on the pro game being played now, when
+ * there is one.
  */
 const props = defineProps<{ section: NavSection; ctx: NavContext; path: string }>()
 const { resolved } = useTheme()
@@ -82,7 +81,6 @@ const liveTitle = computed(() => {
         prefetch
         @click="$emit('close')"
       >
-        <span class="dm-i"><MenuArt :name="l.art" :size="56" /></span>
         <span class="dm-t"
           ><b>{{ l.label }}</b
           ><span>{{ l.line(ctx) }}</span></span

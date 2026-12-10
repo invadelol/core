@@ -12,12 +12,18 @@ import { signInHref, useViewer } from '../../lib/account.js'
  * Dawn, then every section's pages in one sheet under the bar, each with its picture, Sign in for
  * a visitor, and the theme. The page under it holds still.
  */
-const props = defineProps<{ ctx: NavContext; path: string; patchHref: string | null }>()
+const props = defineProps<{
+  ctx: NavContext
+  path: string
+  patchHref: string | null
+  /** The patch the header's pill names: the newest with notes. */
+  pillPatch: string | null
+}>()
 defineEmits<{ close: [] }>()
 
 /** The other patches with notes, beside the newest. */
 const older = computed(() =>
-  (props.ctx.nav?.patchNotes ?? []).filter((n) => n.patch !== props.ctx.patch)
+  (props.ctx.nav?.patchNotes ?? []).filter((n) => n.patch !== props.pillPatch)
 )
 const nd = NEW_DAWN_LINK
 /** Signed out, Sign in closes the sheet (the bar has no room for it on a phone). */
@@ -28,12 +34,12 @@ const { viewer } = useViewer()
   <div class="hx-phone" role="dialog" aria-label="Menu">
     <div class="wrap">
       <Link
-        v-if="patchHref && ctx.patch"
+        v-if="patchHref && pillPatch"
         :href="patchHref"
         class="hx-phone-patch"
         prefetch
         @click="$emit('close')"
-        ><Icon name="arrow" :size="14" />Patch {{ ctx.patch }}</Link
+        ><Icon name="arrow" :size="14" />Patch {{ pillPatch }}</Link
       >
       <Link
         v-for="n in older"
