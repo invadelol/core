@@ -24,6 +24,20 @@ async function limits(ctx: HttpContext, kind: 'advice' | 'player' | 'read') {
   await limit(rules[kind], ctx.desktopDevice.id)
 }
 
+/**
+ * The JSON the app sent, exactly: the body parser turns empty strings into null, and a champ select
+ * session has some (an enemy's role, unknown until the game starts).
+ */
+function sentJson(ctx: HttpContext): unknown {
+  const raw = ctx.request.raw()
+  if (!raw) return ctx.request.body()
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
 /** The draft server's answer as it is, or a refusal in the desktop routes' shape. */
 function send({ response }: HttpContext, reply: DraftReply) {
   response.header('Cache-Control', 'no-store')
@@ -80,7 +94,7 @@ export default class DesktopDraftController {
    */
   async advice(ctx: HttpContext) {
     await limits(ctx, 'advice')
-    const body = ctx.request.body()
+    const body = sentJson(ctx)
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return ctx.response.status(422).send({
         errors: [{ message: 'The body must be a JSON object', code: 'E_VALIDATION_ERROR' }],
