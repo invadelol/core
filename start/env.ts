@@ -96,6 +96,33 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   /*
   |----------------------------------------------------------
+  | Draft advice (docs/draft-advice.md)
+  |----------------------------------------------------------
+  | The desktop app's draft advice is asked here and forwarded to the draft
+  | server, whose key never leaves this environment. Without DRAFT_API_URL the
+  | routes answer 503.
+  */
+  /** The draft server's address, e.g. https://draft.example.com. Unset: draft advice is off. */
+  DRAFT_API_URL: Env.schema.string.optional(),
+  /** The draft server's key, sent as `Authorization: Bearer …`. */
+  DRAFT_API_TOKEN: Env.schema.string.optional(),
+  /** `false` switches draft advice off without removing the address and the key (default true). */
+  DRAFT_API_ENABLED: Env.schema.boolean.optional(),
+  /** How long one call to the draft server may take, in ms (default 15000). */
+  DRAFT_API_TIMEOUT_MS: Env.schema.number.optional(),
+  /** How long its champion list and settings are kept, in seconds (default 600). */
+  DRAFT_API_CACHE_SECONDS: Env.schema.number.optional(),
+  /** Advices a device may ask per hour (default 1500: a champ select asks a few dozen). */
+  DRAFT_API_ADVICE_LIMIT: Env.schema.number.optional(),
+  /** History loads and refreshes a device may ask per hour (default 30). */
+  DRAFT_API_PLAYER_LIMIT: Env.schema.number.optional(),
+  /** Other draft reads a device may make per hour (default 1200). */
+  DRAFT_API_READ_LIMIT: Env.schema.number.optional(),
+  /** Draft calls of every kind an address may make per hour (default 6000). */
+  DRAFT_API_IP_LIMIT: Env.schema.number.optional(),
+
+  /*
+  |----------------------------------------------------------
   | The publisher on /privacy and /legal
   |----------------------------------------------------------
   | Kept out of the public repository. Every one is optional:

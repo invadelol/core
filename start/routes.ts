@@ -36,6 +36,7 @@ const AppPageController = () => import('#controllers/app_page_controller')
 const DesktopController = () => import('#controllers/desktop_controller')
 const DesktopBetaController = () => import('#controllers/desktop_beta_controller')
 const DesktopReportsController = () => import('#controllers/desktop_reports_controller')
+const DesktopDraftController = () => import('#controllers/desktop_draft_controller')
 const HomeController = () => import('#controllers/home_controller')
 const LensController = () => import('#controllers/lens_controller')
 const RuneStatsController = () => import('#controllers/rune_stats_controller')
@@ -310,6 +311,24 @@ router
             router.delete('/presence', [DesktopCommunityController, 'presence'])
           })
           .prefix('/community')
+          .use(middleware.desktopAuth())
+        // Draft advice, forwarded to the draft server with its key (docs/draft-advice.md).
+        router.get('/draft/health', [DesktopDraftController, 'health'])
+        router
+          .get('/draft/champions', [DesktopDraftController, 'champions'])
+          .use(middleware.desktopAuth())
+        router
+          .get('/draft/settings', [DesktopDraftController, 'settings'])
+          .use(middleware.desktopAuth())
+        router
+          .post('/draft/advice', [DesktopDraftController, 'advice'])
+          .use(middleware.desktopAuth())
+        router
+          .get('/draft/player', [DesktopDraftController, 'player'])
+          .use(middleware.desktopAuth())
+        router.post('/draft/player', [DesktopDraftController, 'load']).use(middleware.desktopAuth())
+        router
+          .post('/draft/player/refresh', [DesktopDraftController, 'refresh'])
           .use(middleware.desktopAuth())
         // Discord's interactions for the community server's bot: machine to machine like the
         // routes above, signed by Discord (Ed25519) instead of by a device.

@@ -1,0 +1,127 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import draftService, {
+  DRAFT_ROUTES,
+  draftLimits,
+  type DraftReply,
+} from '#services/desktop/draft_service'
+import rateLimiter from '#services/desktop/rate_limiter'
+import { DesktopException } from '#exceptions/desktop_exception'
+import { draftPlayerValidator } from '#validators/desktop'
+
+type Rule = { bucket: string; limit: number }
+
+/** Counts one call against an hourly limit; over it answers 429 with `Retry-After`. */
+async function limit(rule: Rule, id: string) {
+  const result = await rateLimiter.hit(rule.bucket, id, rule.limit, 3600)
+  if (!result.allowed) throw DesktopException.rateLimited(result.retryAfter)
+}
+
+/** The address' limit, then the device's own for this kind of call. */
+async function limits(ctx: HttpContext, kind: 'advice' | 'player' | 'read') {
+  if (!ctx.desktopDevice) throw DesktopException.unauthorized()
+  const rules = draftLimits()
+  await limit(rules.ip, ctx.request.ip())
+  await limit(rules[kind], ctx.desktopDevice.id)
+}
+
+/** The draft server's answer as it is, or a refusal in the desktop routes' shape. */
+function send({ response }: HttpContext, reply: DraftReply) {
+  response.header('Cache-Control', 'no-store')
+  if (reply.ok) return response.status(reply.status).send(reply.body)
+  if (reply.retryAfter) response.header('Retry-After', String(reply.retryAfter))
+  return response.status(reply.status).send({
+    errors: [{ message: reply.message, code: reply.code }],
+    ...(reply.retryAfter ? { retryAfter: reply.retryAfter } : {}),
+  })
+}
+
+/**
+ * Draft advice for the desktop app (docs/draft-advice.md): every route forwards one call to the
+ * draft server, with the key core holds. Thin on purpose: the rules are in
+ * `app/services/desktop/draft_service.ts`.
+ */
+export default class DesktopDraftController {
+  /**
+   * Is the draft server up and its models loaded
+   * @tag Desktop
+   * @responseBody 200 - {"version": 5, "pret": true, "erreur": null, "tables": "2026-12-04", "modele": "ref7"}
+   * @responseBody 503 - Draft advice is off, or the draft server is loading
+   */
+  async health(ctx: HttpContext) {
+    await limit(draftLimits().ip, ctx.request.ip())
+    return send(ctx, await draftService.health())
+  }
+
+  /**
+   * The champions the draft server knows, with the share of each role
+   * @tag Desktop
+   * @responseBody 200 - {"champions": [{"id": 103, "nom": "Ahri", "roles": {"middle": 98.2}}]}
+   */
+  async champions(ctx: HttpContext) {
+    await limits(ctx, 'read')
+    return send(ctx, await draftService.champions())
+  }
+
+  /**
+   * The sliders, filters, roles and platforms the draft server takes
+   * @tag Desktop
+   */
+  async settings(ctx: HttpContext) {
+    await limits(ctx, 'read')
+    return send(ctx, await draftService.settings())
+  }
+
+  /**
+   * The champions advised for a draft; the body and the answer are the draft server's own
+   * @tag Desktop
+   * @responseBody 200 - {"candidats": [{"champion_id": 96, "nom": "Kog'Maw", "victoire": 52.0}], "phase": "complet"}
+   * @responseBody 400 - The draft server could not read this draft
+   * @responseBody 429 - Too many advices from this device or address
+   */
+  async advice(ctx: HttpContext) {
+    await limits(ctx, 'advice')
+    const body = ctx.request.body()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return ctx.response.status(422).send({
+        errors: [{ message: 'The body must be a JSON object', code: 'E_VALIDATION_ERROR' }],
+      })
+    }
+    return send(ctx, await draftService.forward('POST', DRAFT_ROUTES.advice, { body }))
+  }
+
+  /**
+   * Where a player's history is (ready, loading, how many games)
+   * @tag Desktop
+   * @paramQuery riot_id - Name#TAG - @type(string) @required
+   * @paramQuery plateforme - EUW1, NA1, KR… - @type(string)
+   * @responseBody 404 - The draft server does not know this player
+   */
+  async player(ctx: HttpContext) {
+    await limits(ctx, 'read')
+    const { riot_id: riotId, plateforme } = await draftPlayerValidator.validate(ctx.request.qs())
+    const query = { riot_id: riotId, ...(plateforme ? { plateforme } : {}) }
+    return send(ctx, await draftService.forward('GET', DRAFT_ROUTES.player, { query }))
+  }
+
+  /**
+   * Start loading a player's ranked history on the draft server
+   * @tag Desktop
+   * @requestBody {"riot_id": "Name#TAG", "plateforme": "EUW1"}
+   */
+  async load(ctx: HttpContext) {
+    await limits(ctx, 'player')
+    const body = await draftPlayerValidator.validate(ctx.request.body())
+    return send(ctx, await draftService.forward('POST', DRAFT_ROUTES.player, { body }))
+  }
+
+  /**
+   * Look for a player's new games now (after a game)
+   * @tag Desktop
+   * @requestBody {"riot_id": "Name#TAG", "plateforme": "EUW1"}
+   */
+  async refresh(ctx: HttpContext) {
+    await limits(ctx, 'player')
+    const body = await draftPlayerValidator.validate(ctx.request.body())
+    return send(ctx, await draftService.forward('POST', DRAFT_ROUTES.refresh, { body }))
+  }
+}
