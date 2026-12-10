@@ -296,3 +296,16 @@ export const bugReportValidator = vine.compile(
       .optional(),
   })
 )
+
+/**
+ * A player of the draft routes (docs/draft-advice.md), in the draft server's own words: a Riot ID
+ * (`Name#TAG`) and a platform. Whatever else the body carries (a known rank) goes through.
+ */
+export const draftPlayerValidator = vine.compile(
+  vine
+    .object({
+      riot_id: vine.string().trim().minLength(3).maxLength(64),
+      plateforme: vine.string().trim().minLength(2).maxLength(8).optional(),
+    })
+    .allowUnknownProperties()
+)
