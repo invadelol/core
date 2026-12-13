@@ -276,3 +276,30 @@
   .vb .tl-head, .vb .tl-row { grid-template-columns: minmax(0, 1fr) 112px 112px 112px 104px; }
   .vb .tl-head > :nth-child(5), .vb .tl-row > :nth-child(5) { display: none; }
 }
+/* The duo board on tablets: its six columns need about 750px, so the duo's names fell to nothing.
+   The share of duo games steps aside, then the games under 1024px. */
+@media (min-width: 768px) and (max-width: 1179px) {
+  .vb .du-head, .vb .du-row { grid-template-columns: minmax(0, 1fr) 124px 140px 92px 92px; }
+  .vb .du-head > :nth-child(4), .vb .du-row > :nth-child(4) { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .vb .du-head, .vb .du-row { grid-template-columns: minmax(0, 1fr) 124px 140px 92px; }
+  .vb .du-head > :nth-child(5), .vb .du-row > :nth-child(5) { display: none; }
+}
+/* Small phones: the duo's names take two lines rather than being cut to a few letters. */
+@media (max-width: 479px) {
+  .vb .du-row .tx-name .h4.ell { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+  .vb .du-row .tx-name { gap: 10px; }
+}
+@media (max-width: 399px) {
+  .vb .du-head, .vb .du-row { grid-template-columns: minmax(0, 1fr) 64px 56px; gap: 10px; padding: 0 12px; }
+  .vb .du-row .tx-name { gap: 8px; }
+  .vb .du-row .tx-fig .bar { width: 56px; }
+  .vb .du-pair { width: 50px; height: 30px; }
+  .vb .du-pair .fr { width: 30px !important; height: 30px !important; }
+  .vb .du-pair .fr:last-child { left: 20px; }
+  /* The names get the row's height (up to three lines); each champion's own win rate, cut to
+     "Jinx 52.8…" here, steps aside. */
+  .vb .du-row .tx-name .h4.ell { -webkit-line-clamp: 3; font-size: 13px; }
+  .vb .du-row .tx-name .meta { display: none; }
+}
