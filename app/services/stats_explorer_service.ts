@@ -1,3 +1,4 @@
+import logger from '@adonisjs/core/services/logger'
 import championStatsService from '#services/champion_stats_service'
 import { RANKED_SOLO, seedTiers, platformSql } from '#services/ranked_stats'
 import { rangeStart, rows, statsCache } from '#services/ranked_games_service'
@@ -59,6 +60,33 @@ export const STUDIO_LIMITS = {
   send_progress_in_http_headers: 1,
   http_headers_progress_interval_ms: '10000',
 } as const
+
+/** A studio read slower than this is logged: it nears the read's limit. */
+export const STUDIO_SLOW_MS = 30_000
+
+/**
+ * Says when a studio read went wrong without failing: no champion although the filter has games
+ * (the pages would show "Too few games"), or a read slow enough to near its limit.
+ */
+export function noteStudioRead(
+  read: {
+    filter: Filter
+    position: Position | null
+    games: number
+    step: number
+    champions: number
+    ms: number
+  },
+  log: Pick<typeof logger, 'warn'> = logger
+) {
+  const { filter, position, games, step, champions, ms } = read
+  const where = { patch: filter.patch, bracket: filter.bracket, region: filter.region, position }
+  if (games > 0 && champions === 0) {
+    log.warn({ ...where, games, step, ms }, 'stats studio: no per-game figures for games found')
+  } else if (ms > STUDIO_SLOW_MS) {
+    log.warn({ ...where, games, step, champions, ms }, 'stats studio: slow per-game read')
+  }
+}
 
 /** A champion's figures need this many games in a bucket (a length, the games ahead at 10). */
 const MIN_BUCKET = 30
@@ -261,6 +289,7 @@ export class StatsExplorerService {
       ])
       const step = studioStep(num(seeded))
       const sample = step > 1 ? `AND cityHash64(match_id) % ${step} = 0` : ''
+      const began = Date.now()
       const buckets = LENGTHS.flatMap(([from, to]) => {
         const span = `m.duration_sec >= ${from * 60} AND m.duration_sec < ${to * 60}`
         return [`countIf(${span})`, `countIf(${span} AND p.win = 1)`]
@@ -329,6 +358,14 @@ export class StatsExplorerService {
         })
         champions[num(r[0])] = gameMetrics(s)
       }
+      noteStudioRead({
+        filter: f,
+        position,
+        games: num(seeded),
+        step,
+        champions: found.length,
+        ms: Date.now() - began,
+      })
       return { champions, all: gameMetrics(total) }
     })
   }

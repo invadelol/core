@@ -2,11 +2,13 @@ import { test } from '@japa/runner'
 import {
   LENGTHS,
   STUDIO_GAMES,
+  STUDIO_SLOW_MS,
   lengthWin,
+  noteStudioRead,
   studioRows,
   studioStep,
 } from '#services/stats_explorer_service'
-import type { RoleStat } from '#services/champion_stats'
+import type { Filter, RoleStat } from '#services/champion_stats'
 import { METRICS, STATS, emptyText, fmt, oldStat, statOf } from '../../inertia/lib/studio.js'
 
 const role = (
@@ -44,6 +46,22 @@ test.group('Stats explorer', () => {
     // Twenty games say nothing yet.
     assert.isNull(lengthWin(buckets, 35, 999))
     assert.isNull(lengthWin([], 0, 25))
+  })
+
+  test('an empty or slow per-game read is logged, a good one is not', ({ assert }) => {
+    const said: string[] = []
+    const log = { warn: (_: unknown, message: string) => said.push(message) }
+    const filter = { patch: '16.24', patches: ['16.24'], bracket: 'emerald_plus' } as Filter
+    const read = { filter, position: null, games: 268_102, step: 1, champions: 173, ms: 4_000 }
+    noteStudioRead(read, log as never)
+    noteStudioRead({ ...read, games: 0, champions: 0 }, log as never)
+    assert.deepEqual(said, [])
+    noteStudioRead({ ...read, champions: 0 }, log as never)
+    noteStudioRead({ ...read, ms: STUDIO_SLOW_MS + 1 }, log as never)
+    assert.deepEqual(said, [
+      'stats studio: no per-game figures for games found',
+      'stats studio: slow per-game read',
+    ])
   })
 
   test('reads every game up to its size, then a sample that stays near it', ({ assert }) => {
