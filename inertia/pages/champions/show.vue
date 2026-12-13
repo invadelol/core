@@ -275,7 +275,18 @@ const starterIcons = (items: number[]) => {
 /* ── Item path ──────────────────────────────────────────────── */
 const core = computed(() => build.value?.cores[0] ?? null)
 const fourth = computed(() => (build.value?.slots[0] ?? []).slice(0, 3))
-const shortName = (id: number) => label('item', id).replace(/^(.+?)'s .*$/, "$1's").split(' ').slice(0, 2).join(' ')
+/** An item's short name, as players say it: "Rabadon's", "Ruined King" (Blade of The Ruined King,
+ *  which cut to its first two words read "Blade of"); a name of three words or fewer stays whole. */
+const shortName = (id: number) => {
+  const name = label('item', id)
+  const own = /^(.+?)'s /.exec(name)
+  if (own) return `${own[1]}'s`
+  const words = name.split(' ')
+  if (words.length <= 3) return name
+  const of = words.findIndex((w) => w.toLowerCase() === 'of')
+  const tail = of > 0 ? words.slice(of + 1).filter((w, i) => i > 0 || w.toLowerCase() !== 'the') : []
+  return (tail.length ? tail : words).slice(0, 2).join(' ')
+}
 const POS = ['first', 'second', 'third']
 const otherCores = computed(() => {
   const main = core.value?.items ?? []

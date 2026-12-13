@@ -198,6 +198,8 @@
   .vb .tl-head, .vb .tl-row { grid-template-columns: minmax(0, 1fr) 72px 64px; }
   .vb .tl-head > :nth-child(n + 3):not(:last-child), .vb .tl-row > :nth-child(n + 3):not(:last-child) { display: none; }
   .vb .tl-champ { gap: 10px; }
+  /* "↑ 8": the column is too narrow for "8 places", which broke over two lines. */
+  .vb .tl-plc-u { display: none; }
   .vb .tx-fig .bar, .vb .tl-fig .bar { width: 64px; }
   .vb .tl-axis { margin: 42px 12px 16px 44px; }
   .vb .tx-mv, .vb .tl-mv { grid-template-columns: 28px minmax(0, 1fr) 72px 40px; padding: 0 16px; }
@@ -254,4 +256,50 @@
   /* On a phone the sorted rows' chip sits on the picture's corner, so the name keeps its room. */
   .vb .tl-champ:has(.tl-tc), .vb .tx-name:has(.tx-tc) { position: relative; }
   .vb .tl-tc, .vb .tx-tc { position: absolute; z-index: 1; left: -6px; top: -4px; min-width: 24px; height: 18px; padding: 0 5px; border-radius: 5px; font-size: 11px; outline: 2px solid var(--s1); }
+}
+@media (max-width: 399px) {
+  /* Small phones: a smaller picture and tighter gaps give the champion's name its room (it was cut
+     to four letters at 320px). */
+  .vb .tl-head, .vb .tl-row { gap: 10px; }
+  .vb .tl-champ { gap: 8px; }
+  .vb .tl-pp { width: 36px; height: 36px; }
+}
+/* Tablets and small laptops: the seven columns need about 960px, so the champion column fell to
+   nothing (every name gone) and, under 900px, the last columns ran out of the card. The 14-day
+   line goes first, then the games under 1024px. */
+@media (min-width: 768px) and (max-width: 1179px) {
+  .vb .tl-head, .vb .tl-row { grid-template-columns: minmax(0, 1fr) 112px 112px 112px 80px 104px; gap: 16px; }
+  .vb .tl-head > :nth-child(6), .vb .tl-row > :nth-child(6) { display: none; }
+  .vb .tl-fig .bar { width: 80px; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .vb .tl-head, .vb .tl-row { grid-template-columns: minmax(0, 1fr) 112px 112px 112px 104px; }
+  .vb .tl-head > :nth-child(5), .vb .tl-row > :nth-child(5) { display: none; }
+}
+/* The duo board on tablets: its six columns need about 750px, so the duo's names fell to nothing.
+   The share of duo games steps aside, then the games under 1024px. */
+@media (min-width: 768px) and (max-width: 1179px) {
+  .vb .du-head, .vb .du-row { grid-template-columns: minmax(0, 1fr) 124px 140px 92px 92px; }
+  .vb .du-head > :nth-child(4), .vb .du-row > :nth-child(4) { display: none; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .vb .du-head, .vb .du-row { grid-template-columns: minmax(0, 1fr) 124px 140px 92px; }
+  .vb .du-head > :nth-child(5), .vb .du-row > :nth-child(5) { display: none; }
+}
+/* Small phones: the duo's names take two lines rather than being cut to a few letters. */
+@media (max-width: 479px) {
+  .vb .du-row .tx-name .h4.ell { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+  .vb .du-row .tx-name { gap: 10px; }
+}
+@media (max-width: 399px) {
+  .vb .du-head, .vb .du-row { grid-template-columns: minmax(0, 1fr) 64px 56px; gap: 10px; padding: 0 12px; }
+  .vb .du-row .tx-name { gap: 8px; }
+  .vb .du-row .tx-fig .bar { width: 56px; }
+  .vb .du-pair { width: 50px; height: 30px; }
+  .vb .du-pair .fr { width: 30px !important; height: 30px !important; }
+  .vb .du-pair .fr:last-child { left: 20px; }
+  /* The names get the row's height (up to three lines); each champion's own win rate, cut to
+     "Jinx 52.8…" here, steps aside. */
+  .vb .du-row .tx-name .h4.ell { -webkit-line-clamp: 3; font-size: 13px; }
+  .vb .du-row .tx-name .meta { display: none; }
 }
