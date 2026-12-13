@@ -198,6 +198,8 @@
   .vb .tl-head, .vb .tl-row { grid-template-columns: minmax(0, 1fr) 72px 64px; }
   .vb .tl-head > :nth-child(n + 3):not(:last-child), .vb .tl-row > :nth-child(n + 3):not(:last-child) { display: none; }
   .vb .tl-champ { gap: 10px; }
+  /* "↑ 8": the column is too narrow for "8 places", which broke over two lines. */
+  .vb .tl-plc-u { display: none; }
   .vb .tx-fig .bar, .vb .tl-fig .bar { width: 64px; }
   .vb .tl-axis { margin: 42px 12px 16px 44px; }
   .vb .tx-mv, .vb .tl-mv { grid-template-columns: 28px minmax(0, 1fr) 72px 40px; padding: 0 16px; }
@@ -254,4 +256,11 @@
   /* On a phone the sorted rows' chip sits on the picture's corner, so the name keeps its room. */
   .vb .tl-champ:has(.tl-tc), .vb .tx-name:has(.tx-tc) { position: relative; }
   .vb .tl-tc, .vb .tx-tc { position: absolute; z-index: 1; left: -6px; top: -4px; min-width: 24px; height: 18px; padding: 0 5px; border-radius: 5px; font-size: 11px; outline: 2px solid var(--s1); }
+}
+@media (max-width: 399px) {
+  /* Small phones: a smaller picture and tighter gaps give the champion's name its room (it was cut
+     to four letters at 320px). */
+  .vb .tl-head, .vb .tl-row { gap: 10px; }
+  .vb .tl-champ { gap: 8px; }
+  .vb .tl-pp { width: 36px; height: 36px; }
 }
