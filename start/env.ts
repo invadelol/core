@@ -170,6 +170,11 @@ export default await Env.create(new URL('../', import.meta.url), {
   | time at the lowest priority. On one server is enough: the claim is in the database.
   */
   CLIPS_ENCODE: Env.schema.boolean.optional(),
+  /*
+  | Days a game's timeline and events are kept in ClickHouse: the same number as the TTL of
+  | `match_timeline` and `match_events` (app/services/timeline_retention.ts). Unset, for ever.
+  */
+  TIMELINE_KEEP_DAYS: Env.schema.number.optional(),
   /**
    * IndexNow (app/services/indexnow.ts): the key served at `/<key>.txt`, 8 to 128 letters, digits
    * or dashes. Set on the production site only; unset, nothing is submitted.

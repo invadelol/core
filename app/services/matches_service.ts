@@ -16,6 +16,7 @@ import { riotCompleteness } from '#services/desktop/conversion'
 import { isExcludedQueue } from '#constants/riot'
 import { riotErrorStatus } from '#utils/riot_errors'
 import pendingMatches from '#services/pending_matches'
+import { timelineKept } from '#services/timeline_retention'
 import { TooManyRequestsException } from '#exceptions/too_many_requests_exception'
 
 type MatchCluster = Exclude<RiotAPITypes.Cluster, PlatformId.ESPORTS>
@@ -143,6 +144,8 @@ class MatchesService {
     },
     missing: { frames: boolean; events: boolean }
   ) {
+    // Past the retention its timeline was deleted on purpose: fetched again, it would be again.
+    if (!timelineKept(match.gameStartMs)) return false
     const last = this.backfillFailures.get(match.matchId)
     if (last && Date.now() - last < BACKFILL_RETRY_MS) return false
     if (this.backfillFailures.size > 5000) this.backfillFailures.clear()
