@@ -280,6 +280,10 @@ export class PlayerSnapshotService {
     reporter: Reporter,
     previous: PreviousReport | null
   ): Promise<PlayerStatus> {
+    // match-v5 proves a verified alias's PUUID before the game's players are written, and the
+    // rank, icon and mastery tables all hang on the player's row: until it exists the report
+    // waits, staged, for `riotIdsLearned` (called once the row is written) to apply it.
+    if (!(await this.stored(puuid))) return 'staged'
     const { device } = reporter
     const own = reporter.links.some(
       (link) => link.puuid === puuid || link.rawPuuid?.toLowerCase() === player.rawPuuid
@@ -319,6 +323,11 @@ export class PlayerSnapshotService {
       this.audit(puuid, player.platform, player.observedAt, ranksApplied, device.id)
     }
     return status
+  }
+
+  /** Whether core holds the player's `riot_player` row. */
+  private async stored(puuid: string) {
+    return Boolean(await db.from('riot_player').where('puuid', puuid).select('puuid').first())
   }
 
   /** The newest `riot_rank` row of each queue, any source. */
