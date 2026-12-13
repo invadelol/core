@@ -159,6 +159,11 @@
   .vb .side2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 767px) {
+  /* The matchup's tabs scroll past the screen's edge with a short fade, as the champion's: on a
+     320px phone "All Ahri matchups" was cut at the page's edge. */
+  .vb .tabs.mu-tabs { overflow-x: auto; scrollbar-width: none; gap: 20px; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 28px; }
+  .vb .tabs.mu-tabs::-webkit-scrollbar { display: none; }
+  .vb .tabs.mu-tabs > a { flex: none; white-space: nowrap; }
   .vb .mu2 { grid-template-columns: 1fr 1fr; gap: 16px; padding: 14px; }
   .vb .mu2 .art2 { height: 120px; }
   .vb .mu2 .art2 .h1 { font-size: 20px; }
