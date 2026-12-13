@@ -359,6 +359,11 @@
     }
   }
   @media (max-width: 374px) {
+    /* The picture's box runs 36px past the card (the dome itself stays inside it): cut that
+       side so the page does not scroll sideways, and keep the dome rising above the top. */
+    .vb .nd-e {
+      overflow-x: clip;
+    }
     .vb .nd-e-art,
     .vb .nd-e-pop {
       right: -36px;
