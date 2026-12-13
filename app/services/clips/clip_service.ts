@@ -326,8 +326,26 @@ class ClipService {
       )
     }
     const puuids = owned.map((o) => o.puuid)
-    const find = () =>
-      this.findGame(puuids, input.matchId ?? null, input.gameStartedAt, input.championId)
+    const find = async () => {
+      const found = await this.findGame(
+        puuids,
+        input.matchId ?? null,
+        input.gameStartedAt,
+        input.championId
+      )
+      if (found) return found
+      // A game another Riot key stored first (the crawlers store most ranked games) carries that
+      // key's PUUIDs: looked for under those, the clip kept on the account's own PUUID.
+      const aliases = await clipGames.deps.aliases(puuids).catch(() => new Map<string, string>())
+      if (!aliases.size) return null
+      const other = await this.findGame(
+        [...aliases.keys()],
+        input.matchId ?? null,
+        input.gameStartedAt,
+        input.championId
+      )
+      return other && { ...other, puuid: aliases.get(other.puuid) ?? other.puuid }
+    }
     let game = await find()
     let fetching = false
     if (!game) {

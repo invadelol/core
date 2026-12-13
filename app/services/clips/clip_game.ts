@@ -5,6 +5,7 @@ import riotApiService, { type RiotAPITypes } from '#services/riot/api'
 import { inBackground } from '#services/riot/client'
 import matchRepository from '#services/analytics/match_repository'
 import pendingMatches, { type PendingAnswer } from '#services/pending_matches'
+import identity from '#services/player_identity'
 import { RiotBudget } from '#services/desktop/riot_budget'
 import type { PlatformId } from '@fightmegg/riot-api'
 
@@ -97,6 +98,11 @@ export interface ClipGameDeps {
   idsAround(puuid: string, cluster: MatchCluster, from: number, to: number): Promise<string[]>
   /** The seats of `puuids` in the stored games `matchIds`. */
   seats(matchIds: string[], puuids: string[]): Promise<Seat[]>
+  /**
+   * The other Riot keys' PUUIDs of these League accounts, each mapped to the account's own: a
+   * game a crawler stored first carries its key's PUUIDs, never the site's.
+   */
+  aliases(puuids: string[]): Promise<Map<string, string>>
   /** Everyone who played a stored game, or null when it cannot be read. */
   players(matchId: string): Promise<string[] | null>
   /** Takes a clip down, with its files, comments and GGs. */
@@ -152,6 +158,7 @@ const defaults: ClipGameDeps = {
       platform: r.platform,
     }))
   },
+  aliases: (puuids) => aliasesOf(puuids),
   players: async (matchId) => {
     const match = await matchRepository.getSummaryById(matchId).catch(() => null)
     if (!match?.participants?.length) return null
@@ -179,6 +186,16 @@ function clusterOfPlatform(platform: string): MatchCluster | null {
 }
 
 const unique = <T>(values: T[]) => [...new Set(values)]
+
+/** `ClipGameDeps.aliases` from the stored Riot IDs (`player_identity`); none when it cannot read. */
+export async function aliasesOf(puuids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (const puuid of unique(puuids)) {
+    const all = await identity.puuidsOf(puuid).catch(() => [puuid])
+    for (const alias of all) if (alias !== puuid && !out.has(alias)) out.set(alias, puuid)
+  }
+  return out
+}
 
 /**
  * The game of a clip that core does not store. The desktop app sends core only the signed-in
@@ -304,10 +321,26 @@ export class ClipGames {
     const accountsOf = new Map<string, string[]>()
     for (const o of owned)
       accountsOf.set(o.user_id, [...(accountsOf.get(o.user_id) ?? []), o.puuid])
-    const seats = await this.deps.seats(
-      unique(ready.map((r) => r.match_id)),
-      unique([...owned.map((o) => o.puuid as string), ...ready.map((r) => r.puuid)])
-    )
+    const ownedPuuids = unique([
+      ...owned.map((o) => o.puuid as string),
+      ...ready.map((r) => r.puuid),
+    ])
+    const readyIds = unique(ready.map((r) => r.match_id))
+    let seats = await this.deps.seats(readyIds, ownedPuuids)
+    // A game another Riot key stored first (the crawlers store most ranked games) names the
+    // person under that key's PUUID: looked for under those too, each seat put back on the
+    // account's own PUUID.
+    const unseated = ready.filter((r) => !seats.some((s) => s.matchId === r.match_id))
+    const found = unseated.length
+      ? await this.deps.aliases(ownedPuuids).catch(() => null)
+      : new Map<string, string>()
+    const aliases = found ?? new Map<string, string>()
+    if (aliases.size) {
+      const more = await this.deps.seats(unique(unseated.map((r) => r.match_id)), [
+        ...aliases.keys(),
+      ])
+      seats = [...seats, ...more.map((s) => ({ ...s, puuid: aliases.get(s.puuid) ?? s.puuid }))]
+    }
     const seatOf = (matchId: string, puuid: string) =>
       seats.find((s) => s.matchId === matchId && s.puuid === puuid)
 
@@ -341,10 +374,12 @@ export class ClipGames {
         }
         continue
       }
-      // Seats are read from the stored players: a game whose players cannot be read yet waits.
-      const players = await this.deps.players(clip.match_id)
+      // Seats are read from the stored players: a game whose players cannot be read yet waits,
+      // and so does every clip while the other keys' PUUIDs cannot be read.
+      const players = found ? await this.deps.players(clip.match_id) : null
       if (!players || players.length < 2) continue
       const mine = new Set([...(accountsOf.get(clip.user_id) ?? []), clip.puuid])
+      for (const [alias, own] of aliases) if (mine.has(own)) mine.add(alias)
       if (players.some((p) => mine.has(p))) continue
       await this.deps.purge([clip.id])
       result.removed++
