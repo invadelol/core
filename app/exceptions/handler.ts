@@ -104,6 +104,19 @@ export function publicError(error: Partial<HttpError>) {
   return { status, message: authored && error.message ? error.message : null }
 }
 
+/** A short description of a thrown value that is not an Error, for the log. */
+export function thrownText(value: unknown): string {
+  if (value === undefined || value === null) return String(value)
+  if (typeof value !== 'object') return `${typeof value}: ${String(value).slice(0, 200)}`
+  let shown: string
+  try {
+    shown = JSON.stringify(value)?.slice(0, 200) ?? ''
+  } catch {
+    shown = Object.keys(value).slice(0, 10).join(', ')
+  }
+  return `${value.constructor?.name ?? 'object'}: ${shown}`
+}
+
 export default class HttpExceptionHandler extends ExceptionHandler {
   /**
    * In debug mode, the exception handler will display verbose errors
@@ -211,6 +224,9 @@ export default class HttpExceptionHandler extends ExceptionHandler {
           // 500s here (429 rate limit, 403 expired key).
           upstreamStatus: err?.response?.status ?? err?.status,
           upstreamBody: err?.response?.data ?? err?.body,
+          // Something thrown that is not an Error (undefined, a string, a bare object) leaves
+          // `err` empty in the log: say at least what it was.
+          ...(error instanceof Error ? {} : { thrown: thrownText(error) }),
         },
         `Unhandled ${status} on ${ctx.request.method()} ${ctx.request.url()}`
       )

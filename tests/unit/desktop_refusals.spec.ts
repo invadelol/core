@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { HttpContext } from '@adonisjs/core/http'
-import HttpExceptionHandler, { desktopRefusal } from '#exceptions/handler'
+import HttpExceptionHandler, { desktopRefusal, thrownText } from '#exceptions/handler'
 import { DesktopException } from '#exceptions/desktop_exception'
 import { uploadValidator } from '#validators/desktop'
 import { trustedProxy } from '#utils/trusted_proxy'
@@ -130,5 +130,17 @@ test.group('Refused desktop requests', () => {
     assert.equal(fields.route, 'POST /api/desktop/matches')
     assert.equal(fields.device, 'device-1')
     assert.equal(fields.app, '0.3.3')
+  })
+})
+
+test.group('Unhandled errors', () => {
+  test('a thrown value that is not an Error is still described in the log', ({ assert }) => {
+    assert.equal(thrownText(undefined), 'undefined')
+    assert.equal(thrownText(null), 'null')
+    assert.equal(thrownText('boom'), 'string: boom')
+    assert.equal(thrownText({ reason: 'gone' }), 'Object: {"reason":"gone"}')
+    const loop: Record<string, unknown> = { a: 1 }
+    loop.self = loop
+    assert.equal(thrownText(loop), 'Object: a, self')
   })
 })
