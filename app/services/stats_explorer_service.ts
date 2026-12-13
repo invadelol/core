@@ -53,7 +53,7 @@ export const studioStep = (games: number) => Math.max(1, Math.ceil(games / STUDI
  * on a busy ClickHouse (several patches or roles read at once) the sampled read still passed 30 s.
  * Progress headers keep the HTTP request alive past the client's 30 s idle timeout meanwhile.
  */
-const STUDIO_LIMITS = {
+export const STUDIO_LIMITS = {
   max_execution_time: 120,
   max_threads: 2,
   send_progress_in_http_headers: 1,
