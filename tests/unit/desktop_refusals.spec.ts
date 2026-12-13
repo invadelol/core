@@ -100,6 +100,22 @@ test.group('Refused desktop requests', () => {
     assert.isNull(desktopRefusal(new Error('boom'), '/api/desktop/matches'))
   })
 
+  test('a route the server lacks is not a missing player', ({ assert }) => {
+    const missingRoute = Object.assign(new Error('Cannot GET:/api/desktop/community/x'), {
+      status: 404,
+      code: 'E_ROUTE_NOT_FOUND',
+    })
+    assert.equal(
+      desktopRefusal(missingRoute, '/api/desktop/community/x')?.code,
+      'E_ROUTE_NOT_FOUND'
+    )
+    const missingPlayer = Object.assign(new Error('Summoner not found'), { status: 404 })
+    assert.equal(
+      desktopRefusal(missingPlayer, '/api/desktop/resolve')?.code,
+      'E_SUMMONER_NOT_FOUND'
+    )
+  })
+
   test('the handler writes one warning per refused desktop request', async ({ assert }) => {
     const handler = new HttpExceptionHandler()
     const warnings: unknown[][] = []

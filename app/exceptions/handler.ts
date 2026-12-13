@@ -55,6 +55,11 @@ function desktopError(
   }
 
   const status = Number(error?.status ?? error?.statusCode ?? 500)
+  // A route this server does not have (an app newer than the server): said as such, not as a
+  // player that does not exist.
+  if (error?.code === 'E_ROUTE_NOT_FOUND') {
+    return reply(404, 'E_ROUTE_NOT_FOUND', 'This server does not offer this route yet')
+  }
   if (status === 404) return reply(404, 'E_SUMMONER_NOT_FOUND', 'Summoner not found')
   if (status >= 400 && status < 500) {
     // Malformed JSON, an unsupported platform and friends: the request is wrong.
