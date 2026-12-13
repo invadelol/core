@@ -264,3 +264,15 @@
   .vb .tl-champ { gap: 8px; }
   .vb .tl-pp { width: 36px; height: 36px; }
 }
+/* Tablets and small laptops: the seven columns need about 960px, so the champion column fell to
+   nothing (every name gone) and, under 900px, the last columns ran out of the card. The 14-day
+   line goes first, then the games under 1024px. */
+@media (min-width: 768px) and (max-width: 1179px) {
+  .vb .tl-head, .vb .tl-row { grid-template-columns: minmax(0, 1fr) 112px 112px 112px 80px 104px; gap: 16px; }
+  .vb .tl-head > :nth-child(6), .vb .tl-row > :nth-child(6) { display: none; }
+  .vb .tl-fig .bar { width: 80px; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .vb .tl-head, .vb .tl-row { grid-template-columns: minmax(0, 1fr) 112px 112px 112px 104px; }
+  .vb .tl-head > :nth-child(5), .vb .tl-row > :nth-child(5) { display: none; }
+}
