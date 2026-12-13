@@ -19,6 +19,7 @@ const probe: Probe = {
   fps: 60,
   duration: 21,
   video: 'h264',
+  timeBase: '1/60000',
   audio: null,
 }
 
@@ -226,6 +227,45 @@ test.group('Clip compression', (group) => {
       const bytes = await readFile(output)
       const head = bytes.subarray(0, 64 * 1024)
       assert.isBelow(head.indexOf('moov', 0, 'latin1'), head.indexOf('mdat', 0, 'latin1'))
+    } finally {
+      await rm(work, { recursive: true, force: true })
+    }
+  }).skip(!hasFfmpeg, 'ffmpeg with libx264 is not installed')
+
+  test('ffmpeg: a variable frame rate recording keeps every frame at its own time', async ({
+    assert,
+  }) => {
+    const work = await mkdtemp(join(tmpdir(), 'clip-encode-'))
+    const frameTimes = (path: string) =>
+      spawnSync(
+        'ffprobe',
+        [
+          ...['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'frame=pts_time'],
+          ...['-of', 'csv=p=0', path],
+        ],
+        { encoding: 'utf8' }
+      )
+        .stdout.split('\n')
+        .filter(Boolean)
+        .map((t) => Math.round(Number.parseFloat(t) * 60_000))
+    try {
+      // A recorder's clock (1/60000) with uneven gaps of 17, 22 and 27 ms, as the app writes.
+      const input = join(work, 'in.mp4')
+      const made = spawnSync('ffmpeg', [
+        ...['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=60:duration=2'],
+        ...['-vf', "settb=1/60000,setpts='(N*17+mod(N\\,3)*5)/1000/TB'"],
+        ...['-fps_mode', 'passthrough', '-enc_time_base:v', '1/60000'],
+        ...['-video_track_timescale', '60000', '-c:v', 'libx264', '-preset', 'ultrafast'],
+        ...['-b:v', '8M', input],
+      ])
+      assert.equal(made.status, 0, String(made.stderr))
+      const before = frameTimes(input)
+      assert.lengthOf(new Set(before), 120)
+      const output = join(work, 'out.mp4')
+      const done = await encodeFile(input, output)
+      assert.equal(done.before.probe.timeBase, '1/60000')
+      // The same frames at the same times: none rounded onto another's tick, none dropped.
+      assert.deepEqual(frameTimes(output), before)
     } finally {
       await rm(work, { recursive: true, force: true })
     }

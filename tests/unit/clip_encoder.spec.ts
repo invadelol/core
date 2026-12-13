@@ -14,6 +14,7 @@ const probe = (over: Partial<Probe> = {}): Probe => ({
   fps: 60,
   duration: 21,
   video: 'h264',
+  timeBase: '1/60000',
   audio: { codec: 'aac', bitRate: 128_000 },
   ...over,
 })
@@ -39,6 +40,7 @@ test.group('Clip encoder', () => {
           height: 1080,
           avg_frame_rate: '56/1',
           r_frame_rate: '60/1',
+          time_base: '1/60000',
         },
         { codec_type: 'audio', codec_name: 'aac', bit_rate: '129129' },
         { codec_type: 'audio', codec_name: 'aac', bit_rate: '96000' },
@@ -51,6 +53,7 @@ test.group('Clip encoder', () => {
       fps: 56,
       duration: 36.464286,
       video: 'h264',
+      timeBase: '1/60000',
       audio: { codec: 'aac', bitRate: 129129 },
     })
     // A fragmented recording may give no average: the stream's base rate stands in.
@@ -70,6 +73,13 @@ test.group('Clip encoder', () => {
     assert.closeTo(vfr!.fps, 29.97, 0.01)
     assert.equal(vfr!.duration, 0)
     assert.isNull(vfr!.audio)
+    assert.isNull(vfr!.timeBase)
+    for (const bad of ['0/1', '1/0', '-1', '1/60000; rm', 'x']) {
+      const odd = parseProbe({
+        streams: [{ codec_type: 'video', width: 2, height: 2, time_base: bad }],
+      })
+      assert.isNull(odd!.timeBase, bad)
+    }
     assert.isNull(parseProbe({ streams: [{ codec_type: 'audio', codec_name: 'aac' }] }))
     assert.isNull(parseProbe(null))
   })
@@ -88,8 +98,11 @@ test.group('Clip encoder', () => {
     assert.equal(after(args, '-profile:v'), 'high')
     assert.equal(after(args, '-maxrate'), '10M')
     assert.equal(after(args, '-fps_mode'), 'passthrough')
-    // The upload's clock, so no frame time is rounded or dropped.
-    assert.equal(after(args, '-enc_time_base:v'), '-1')
+    // The upload's clock, so no frame time is rounded or dropped; a ratio, which every ffmpeg
+    // from 5 on reads (`-1` is refused from 7 on).
+    assert.equal(after(args, '-enc_time_base:v'), '1/60000')
+    const unnamed = encodeArgs(probe({ timeBase: null }), 'in.mp4', 'out.mp4')
+    assert.equal(after(unnamed, '-enc_time_base:v'), '1/90000')
     assert.notInclude(args, '-vf')
     assert.equal(after(args, '-c:a'), 'copy')
     // Only the mix: the app's separate tracks (microphone, other apps) stay on the computer.

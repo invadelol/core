@@ -45,8 +45,22 @@ export interface Probe {
   duration: number
   /** The first video stream's codec (`h264`). */
   video: string
+  /** The video stream's clock (`1/60000` from the app), null when ffprobe gives none. */
+  timeBase: string | null
   /** The first audio track (the mix: the app puts each source's own track after it), if any. */
   audio: { codec: string; bitRate: number | null } | null
+}
+
+/**
+ * The clock the encoder gets when the upload names none: 1/90000 s (MPEG's), fine enough that no
+ * two frames of a recording share a tick.
+ */
+const FALLBACK_TIME_BASE = '1/90000'
+
+/** A clock as ffprobe writes it (`1/60000`), or null. */
+const timeBaseOf = (raw: unknown) => {
+  const m = /^(\d{1,9})\/(\d{1,9})$/.exec(String(raw ?? ''))
+  return m && Number(m[1]) > 0 && Number(m[2]) > 0 ? `${Number(m[1])}/${Number(m[2])}` : null
 }
 
 const rate = (r: unknown) => {
@@ -75,6 +89,7 @@ export function parseProbe(json: unknown): Probe | null {
     fps: rate(v.avg_frame_rate) || rate(v.r_frame_rate),
     duration: Number(data.format?.duration) || 0,
     video: String(v.codec_name ?? ''),
+    timeBase: timeBaseOf(v.time_base),
     audio: a ? { codec: String(a.codec_name ?? ''), bitRate: bitRate > 0 ? bitRate : null } : null,
   }
 }
@@ -98,9 +113,13 @@ export function encodeArgs(p: Probe, input: string, output: string): string[] {
     ...['-map', '0:v:0', '-map', '0:a:0?'],
     ...(filters.length ? ['-vf', filters.join(',')] : []),
     // Every frame at its own recorded time: the encoder's clock is the upload's (1/60000 from the
-    // app), not ffmpeg's default of one tick per 1/60 s, which snapped a recording's 14 / 21 ms
-    // frame gaps to 0 or 33 ms and dropped the frames that landed on a taken tick (judder).
-    ...(capFps ? [] : ['-fps_mode', 'passthrough', '-enc_time_base:v', '-1']),
+    // app), not ffmpeg's default (one tick per 1/60 s in ffmpeg 5, the filter's clock later),
+    // which snapped a recording's 14 / 21 ms frame gaps to 0 or 33 ms and dropped the frames
+    // that landed on a taken tick (judder). The clock is named as a ratio: `-1` ("the input's")
+    // is refused from ffmpeg 7 on.
+    ...(capFps
+      ? []
+      : ['-fps_mode', 'passthrough', '-enc_time_base:v', p.timeBase ?? FALLBACK_TIME_BASE]),
     ...['-c:v', 'libx264', '-preset', PRESET, '-crf', String(CRF), '-x264-params', X264_PARAMS],
     ...['-maxrate', `${maxrate}M`, '-bufsize', `${maxrate * 2}M`],
     ...['-profile:v', 'high', '-pix_fmt', 'yuv420p', '-threads', String(THREADS)],
@@ -156,7 +175,7 @@ export async function probe(path: string): Promise<Probe | null> {
     ...['-v', 'error', '-of', 'json'],
     ...[
       '-show_entries',
-      'stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,bit_rate:format=duration',
+      'stream=codec_type,codec_name,width,height,avg_frame_rate,r_frame_rate,time_base,bit_rate:format=duration',
     ],
     path,
   ])
