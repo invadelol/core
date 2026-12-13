@@ -250,6 +250,22 @@ test.group('Shared build links', () => {
     assert.equal(cleanName(['x']), '')
     assert.equal(cleanName('<b>&amp;</b>'), '<b>&amp;</b>')
   })
+
+  test('a name with a plain comma keeps it (the query parser splits it into a list)', ({
+    assert,
+  }) => {
+    assert.equal(
+      parseBuildLink('1', 'shyvana', 'jungle', GROUPS, ['Kraken', 'Dusk'])!.name,
+      'Kraken,Dusk'
+    )
+    assert.equal(
+      parseBuildLink('1', 'shyvana', 'jungle', GROUPS, 'Kraken,Dusk')!.name,
+      'Kraken,Dusk'
+    )
+    assert.equal(parseBuildLink('1', 'shyvana', 'jungle', GROUPS, ['a', '', 'b'])!.name, 'a,,b')
+    assert.equal(parseBuildLink('1', 'shyvana', 'jungle', GROUPS, [1, 2])!.name, '')
+    assert.equal(parseBuildLink('1', 'shyvana', 'jungle', GROUPS, { x: 'a' })!.name, '')
+  })
 })
 
 test.group('Shared build card', () => {

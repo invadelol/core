@@ -161,12 +161,19 @@ function ids(group: string): number[] | null {
 const unique = (list: number[]) => new Set(list).size === list.length
 
 /**
+ * A query value as the link wrote it. The query parser splits a plain comma into a list
+ * (`?n=Kraken,Dusk` reads `['Kraken', 'Dusk']`), so a list of strings is joined back with commas.
+ */
+function queryText(raw: unknown): unknown {
+  return Array.isArray(raw) && raw.every((part) => typeof part === 'string') ? raw.join(',') : raw
+}
+
+/**
  * Exactly `length` ids in a query value (`4,14`; commas may still be `%2C`), or null. The query
  * parser already splits plain commas into a list.
  */
 function queryIds(raw: unknown, length: number): number[] | null {
-  const text =
-    Array.isArray(raw) && raw.every((part) => typeof part === 'string') ? raw.join(',') : raw
+  const text = queryText(raw)
   if (typeof text !== 'string' || text.length > 128) return null
   const list = ids(text.replace(/%2C/gi, ','))
   return list?.length === length ? list : null
@@ -309,7 +316,7 @@ export function parseBuildLink(
   return {
     champion: champion.toLowerCase(),
     lane,
-    name: cleanName(name),
+    name: cleanName(queryText(name)),
     items,
     spells: parseSpells(spells),
     runes: parseRunes(runes),

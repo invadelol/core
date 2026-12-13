@@ -82,6 +82,18 @@ test.group('Shared builds', (group) => {
     assert.notInclude(html, 'Burst </title>')
   })
 
+  test('a name with a plain comma shows whole, encoded or not', async ({ client, assert }) => {
+    for (const query of ['n=Kraken,Dusk', 'n=Kraken%2CDusk']) {
+      const response = await client.get(`${PAGE}?${query}&d=4,14`)
+      response.assertStatus(200)
+      const { build, link } = pageProps(response.text())
+      assert.equal(build.name, 'Kraken,Dusk', query)
+      assert.deepEqual(build.spells, [4, 14], query)
+      assert.equal(new URL(link).searchParams.get('n'), 'Kraken,Dusk', query)
+      assert.include(response.text(), '<title inertia>Kraken,Dusk', query)
+    }
+  })
+
   test('the picture is a cached JPEG', async ({ client, assert }) => {
     const image = PAGE.replace('/desktop/build', '/og/build') + '.jpg?n=Burst&v=1'
     const response = await client.get(image)
