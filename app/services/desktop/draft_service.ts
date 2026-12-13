@@ -259,7 +259,14 @@ export class DraftService {
       return refusal(503, 'E_DRAFT_UNAVAILABLE', said(body) ?? 'The draft server is loading', 5)
     }
     if (status >= 500 || status === 429) {
-      logger.warn({ route, status }, 'draft: the draft server failed')
+      // What it said, so a failure can be traced on the draft server's side.
+      const detail = (body as { detail?: unknown } | null)?.detail
+      const reason =
+        said(body) ??
+        (typeof detail === 'string'
+          ? detail.slice(0, 300)
+          : Buffer.from(bytes).toString('utf8').slice(0, 200) || null)
+      logger.warn({ route, status, reason }, 'draft: the draft server failed')
       return refusal(502, 'E_DRAFT_UNAVAILABLE', said(body) ?? 'The draft server failed', 5)
     }
     return refusal(
