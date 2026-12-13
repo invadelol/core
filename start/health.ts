@@ -12,8 +12,13 @@ import { RedisCheck } from '@adonisjs/redis'
  */
 const heapLimit = getHeapStatistics().heap_size_limit
 
+/**
+ * The disk: the package's 75 / 80 % kept the check red for weeks on a server that runs at 80 to
+ * 90 % with ClickHouse, so nobody could tell when it was really filling. Warned past 85 %,
+ * failing past 90 %.
+ */
 export const healthChecks = new HealthChecks().register([
-  new DiskSpaceCheck(),
+  new DiskSpaceCheck().warnWhenExceeds(85).failWhenExceeds(90),
   new MemoryHeapCheck()
     .warnWhenExceeds(Math.floor(heapLimit * 0.75))
     .failWhenExceeds(Math.floor(heapLimit * 0.9)),
