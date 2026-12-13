@@ -522,6 +522,11 @@ test.group('Desktop sync API', (group) => {
     missing.assertStatus(404)
     assert.equal(missing.body().errors[0].code, 'E_SUMMONER_NOT_FOUND')
 
+    // A route this server does not have (an app newer than it) is not a missing player.
+    const route = await http.get('/api/desktop/community/not-here')
+    route.assertStatus(404)
+    assert.equal(route.body().errors[0].code, 'E_ROUTE_NOT_FOUND')
+
     summonerService.resolveAndUpsert = async () => {
       throw new RiotUpstreamException('Riot is rate limiting', 'E_RIOT_RATE_LIMITED', 429, 42)
     }
