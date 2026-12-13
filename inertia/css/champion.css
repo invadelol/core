@@ -152,6 +152,8 @@
 @media (max-width: 399px) {
   /* The narrowest phones: tighter gaps give those words more room. */
   .vb .cp-li { gap: 10px; padding: 6px 12px; }
+  /* Narrower figures in the lane opponents' table: "Mordekaiser" was cut to "Morde…". */
+  .vb .cp-tbl { --cols: minmax(0, 1fr) 56px 64px; }
 }
 
 /* ── A lane matchup (the Matchup board; its classes are in facet.css) ── */
