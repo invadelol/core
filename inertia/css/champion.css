@@ -142,10 +142,16 @@
   .vb .cp-pro { --cols: minmax(0, 1fr) 72px; }
 }
 @media (max-width: 479px) {
+  /* A core's words and an item's name take up to three lines rather than being cut ("Rabadon's th…"). */
+  .vb .cp-li > .ell { display: -webkit-box; white-space: normal; -webkit-line-clamp: 3; -webkit-box-orient: vertical; line-height: 1.25; }
   /* The skill order's max order goes under the title and its note: beside them it squeezed
      "Skill order" into a 16px column, the icons over the words. */
   .vb .card-h.card-hd > .card-h-end:has(> .cp-max) { grid-column: 2 / -1; grid-row: 3; margin: 8px 0 0; }
   .vb .card-h-end > .cp-max { margin-left: 0 !important; }
+}
+@media (max-width: 399px) {
+  /* The narrowest phones: tighter gaps give those words more room. */
+  .vb .cp-li { gap: 10px; padding: 6px 12px; }
 }
 
 /* ── A lane matchup (the Matchup board; its classes are in facet.css) ── */
