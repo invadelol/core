@@ -104,6 +104,9 @@
   .vb .cp-tabs .tabs { overflow-x: auto; scrollbar-width: none; }
   .vb .cp-ctl { margin-left: 0; justify-content: flex-start; }
   .vb .cp-path { flex-wrap: wrap; }
+  /* The build's two lists, one under the other: side by side on a tablet each was too narrow, the
+     other cores' names and the boots' cut to nothing. */
+  .vb .cp-list { grid-column: 1 / -1 !important; border-right: 0 !important; }
 }
 @media (max-width: 767px) {
   .vb .cp-id { gap: 16px; }
@@ -125,7 +128,6 @@
   .vb .cp-li:has(> .its) > .its { display: flex; }
   .vb .cp-li > .its img.ic { width: 22px; height: 22px; border-radius: 4px; }
   .vb .cp-open { display: none; }
-  .vb .cp-list { grid-column: 1 / -1 !important; border-right: 0 !important; }
   /* Cells wide enough for "13": the levels ran into each other ("10111213"); the narrowest phones
      scroll the grid inside its card. */
   .vb .cp-sk { grid-template-columns: 44px repeat(15, minmax(16px, 1fr)); gap: 2px; padding: 4px 12px 16px; overflow-x: auto; }
