@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { usePage } from '@inertiajs/vue3'
 import AppHeader from './AppHeader.vue'
+import AppLine from './AppLine.vue'
 import SiteFooter from './SiteFooter.vue'
 import type { SectionKey } from '../lib/site_nav.js'
 import type { SubLink } from './header/sub_art.js'
@@ -18,10 +21,14 @@ withDefaults(
   }>(),
   { search: true, sub: null, section: null, patchOn: false }
 )
+
+const page = usePage()
+const onApp = computed(() => /^\/app(\/|$|\?)/.test(page.url))
 </script>
 
 <template>
   <div class="vb site">
+    <AppLine v-if="!onApp" />
     <AppHeader :search="search" :sub="sub" :section="section" :patch-on="patchOn" />
     <main id="main" class="site-main"><slot /></main>
     <SiteFooter />
