@@ -2,8 +2,8 @@
    The desktop app's page (`/app`), loaded with its page. Each
    section has its own staging (`ax-*`) so the page never repeats a
    pattern: the hero and its poros, the word drum, the violet draft
-   band with its drifting champions, the big "Lock in", the pinned
-   game, the score dial, the reel of clips, the Wrapped fan, the
+   band with its drifting champions, the big "Lock in", the game and
+   its overlay tabs, the score dial, the reel of clips, the Wrapped fan, the
    bento. The board's classes (feat3, ap-*) are in facet.css.
 
    Motion: transforms and opacity only, eased out long (DESIGN.md §9);
@@ -82,6 +82,11 @@
     border-left: 1px solid var(--line-2);
     font-weight: 500;
     color: var(--t3);
+  }
+  /* The words a headline leans on, in the page's violet. */
+  .vb .ax em {
+    font-style: normal;
+    color: var(--v300);
   }
   .vb .ax .c {
     margin-right: auto;
@@ -461,6 +466,10 @@
     line-height: 1;
     font-weight: 700;
     letter-spacing: -0.04em;
+    translate: var(--shift, 0) 0;
+  }
+  .vb .ax-drum.ready {
+    transition: translate 750ms var(--ax-glide);
   }
   .vb .ax-drum-lead {
     color: var(--t1);
@@ -591,12 +600,13 @@
   .vb .ax-fig {
     display: flex;
     flex-direction: column;
+    align-items: center;
     gap: 14px;
-    padding: 4px 32px 0;
+    padding: 4px 24px 0;
     border-left: 1px solid rgb(255 255 255 / 0.12);
+    text-align: center;
   }
   .vb .ax-fig:first-child {
-    padding-left: 0;
     border-left: 0;
   }
   .vb .ax-fig-n {
@@ -621,6 +631,7 @@
   }
   .vb .ax-note {
     margin-top: 28px;
+    text-align: center;
     color: var(--v200);
     opacity: 0.7;
   }
@@ -628,23 +639,42 @@
   /* A sentence that lights up word by word as it is read (`data-scrub` gives --p). */
   .vb .ax-read {
     max-width: 1060px;
-    margin-top: 128px;
+    margin: 128px auto 0;
+    text-align: center;
+    text-wrap: balance;
     font-size: 46px;
     line-height: 1.16;
     font-weight: 650;
     letter-spacing: -0.028em;
     color: #fff;
   }
+  .vb .ax-read .k {
+    color: var(--v300);
+  }
   .vb .ax-read span {
     opacity: clamp(0.2, calc((var(--p, 1) * (var(--n) + 8) - var(--i)) / 8), 1);
   }
 
   .vb .ax-lab {
-    display: grid;
-    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    gap: 64px;
+    display: flex;
+    flex-direction: column;
     align-items: center;
     margin-top: 128px;
+    text-align: center;
+  }
+  .vb .ax-lab-t {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .vb .ax-lab .ax-h3 {
+    font-size: 40px;
+    letter-spacing: -0.028em;
+  }
+  .vb .ax-lab .ax-win {
+    width: 100%;
+    max-width: 980px;
+    margin-top: 48px;
   }
   .vb .ax-band .ax-p {
     color: var(--v100);
@@ -694,19 +724,12 @@
     width: 36%;
   }
 
-  /* ── In game: the overlays come onto the game one by one while the stage stays pinned ── */
-  .vb .ax-pin {
-    --p: 1;
-    margin-top: 56px;
-  }
-  .vb .ax-pinned {
+  /* ── In game: the overlays on the game, one tab each (components/app-page/GameOverlays.vue) ── */
+  .vb .ax-stage {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 22px;
-  }
-  .vb .ax-steps li,
-  .vb .ax-scene .ax-ov {
-    --k: clamp(0, calc((var(--p) * (var(--n) + 0.4) - var(--i) - 0.15) * 3.2), 1);
+    margin-top: 56px;
   }
   .vb .ax-scene {
     --cut: 22px;
@@ -721,33 +744,59 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    transition: filter 500ms var(--ax-settle);
   }
+  .vb .ax-scene.alone .ax-still {
+    filter: brightness(0.55);
+  }
+  /* The picked overlay stands forward, the others step back; the scouting sheet shows alone. */
   .vb .ax-scene .ax-ov {
-    opacity: var(--k);
-    transform: translateY(calc((1 - var(--k)) * 18px)) scale(calc(0.97 + 0.03 * var(--k)));
-    transform-origin: 50% 100%;
+    opacity: 0.4;
+    transition:
+      opacity 450ms var(--ax-settle),
+      transform 700ms var(--ax-glide);
+  }
+  .vb .ax-scene .ax-ov.on {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  .vb .ax-scene .ax-ov.full {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+    pointer-events: none;
+  }
+  .vb .ax-scene .ax-ov.full.on {
+    opacity: 1;
+    transform: none;
+  }
+  .vb .ax-scene.alone .ax-ov:not(.full) {
+    opacity: 0;
   }
   /* Where each overlay sits on the game, about 1.4 times its size on a 1080p screen so it reads here. */
   .vb .ax-g-objectives {
     top: 3%;
     left: 2.5%;
     width: 29%;
+    transform-origin: 0 0;
   }
   .vb .ax-g-buildpath {
     top: 18%;
     right: 2.5%;
     width: 20%;
+    transform-origin: 100% 50%;
   }
   .vb .ax-g-perf {
     top: 24%;
     left: 2.5%;
     width: 16.5%;
+    transform-origin: 0 50%;
   }
   .vb .ax-g-nextskill {
     bottom: 2%;
     left: 50%;
     width: 21%;
     translate: -50% 0;
+    transform-origin: 50% 100%;
   }
   .vb .ax-g-scout {
     top: 9%;
@@ -760,15 +809,25 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 18px;
   }
-  .vb .ax-steps li {
+  .vb .ax-steps button {
     position: relative;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
     column-gap: 10px;
-    padding-top: 16px;
-    opacity: calc(0.35 + 0.65 * var(--k));
+    padding: 16px 0 6px;
+    text-align: left;
+    opacity: 0.5;
+    cursor: pointer;
+    transition: opacity 200ms var(--ease);
   }
-  .vb .ax-steps li > i {
+  .vb .ax-steps button:hover {
+    opacity: 0.8;
+  }
+  .vb .ax-steps button.on {
+    opacity: 1;
+  }
+  .vb .ax-steps button > i {
     position: absolute;
     top: 0;
     right: 0;
@@ -778,13 +837,19 @@
     background: var(--line-2);
     overflow: hidden;
   }
-  .vb .ax-steps li > i::after {
+  .vb .ax-steps button > i::after {
     content: '';
     position: absolute;
     inset: 0;
     background: var(--v400);
     transform-origin: left;
-    transform: scaleX(var(--k));
+    transform: scaleX(0);
+  }
+  .vb .ax-steps .on > i::after {
+    transform: none;
+  }
+  .vb .ax-stage.playing .ax-steps .on > i::after {
+    animation: ax-fill var(--wait) linear both;
   }
   .vb .ax-steps .i {
     grid-row: span 2;
@@ -802,30 +867,74 @@
     line-height: 1.4;
     color: var(--t3);
   }
-  /* Scouting covers the game, so it joins the scene only while the stage is pinned; otherwise it stands under it. */
-  .vb .ax-g-scout {
-    display: none;
+
+  /* ── The download again, at the end of a section ── */
+  .vb .ax-get {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+    margin-top: 88px;
+    text-align: center;
   }
-  .vb .ax-scout-alone {
-    display: block;
-    width: 100%;
-    height: auto;
+  .vb .ax-get p {
+    font-size: 30px;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.024em;
+    color: var(--t1);
+    text-wrap: balance;
   }
-  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-    .vb .ax.mo .ax-g-scout {
-      display: block;
-    }
-    .vb .ax.mo .ax-scout-alone {
-      display: none;
-    }
-    .vb .ax.mo .ax-pin {
-      height: calc(100vh + var(--n) * 44vh);
-    }
-    .vb .ax.mo .ax-pinned {
-      position: sticky;
-      top: max(16px, calc(50vh - 380px));
-      max-width: min(1280px, calc((100vh - 150px) * 16 / 9 + 64px));
-    }
+  .vb .ax-get .dl-app {
+    justify-content: center;
+    gap: 12px;
+  }
+
+  /* ── The download bar: follows the page from the bottom once the hero's buttons are gone ── */
+  .vb .ax-bar {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 10px 10px 10px 18px;
+    border-radius: 12px;
+    background: var(--s1);
+    box-shadow:
+      inset 0 0 0 1px var(--line-2),
+      var(--drop);
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 16px);
+    transition:
+      opacity 260ms var(--ax-settle),
+      transform 420ms var(--ax-glide),
+      visibility 0s 420ms;
+  }
+  .vb .ax-bar.on {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+    transition-delay: 0s;
+  }
+  .vb .ax-bar-t {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .vb .ax-bar-t b {
+    font-weight: 650;
+    color: var(--t1);
+  }
+  .vb .ax-bar-t span {
+    color: var(--t3);
+  }
+  .vb .ax-bar .dl-app {
+    gap: 8px;
   }
 
   /* ── The score dial (components/app-page/ScoreDial.vue) ── */
@@ -1357,7 +1466,6 @@
       align-items: flex-start;
       gap: 20px;
     }
-    .vb .ax-lab,
     .vb .ax-score,
     .vb .ap-last {
       grid-template-columns: minmax(0, 1fr);
@@ -1419,11 +1527,10 @@
       padding-top: 96px;
     }
     .vb .ax-drum {
-      justify-content: flex-start;
       font-size: 31px;
     }
     .vb .ax-drum-col {
-      width: 8.8em;
+      width: 8.2em;
     }
     .vb .ax-sec {
       padding-top: 96px;
@@ -1461,7 +1568,7 @@
     }
     .vb .ax-fig,
     .vb .ax-fig:first-child {
-      padding: 22px 0;
+      padding: 26px 0;
       border-left: 0;
       border-top: 1px solid rgb(255 255 255 / 0.12);
     }
@@ -1495,7 +1602,46 @@
       width: 47%;
     }
     .vb .ax-steps {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .vb .ax-steps span {
+      display: none;
+    }
+    .vb .ax-g-scout {
+      top: 12%;
+      width: 96%;
+    }
+    .vb .ax-get {
+      margin-top: 56px;
+    }
+    .vb .ax-get p {
+      font-size: 24px;
+    }
+    .vb .ax-get .dl-app {
+      flex-wrap: wrap;
+    }
+    .vb .ax-bar {
+      right: 12px;
+      bottom: 12px;
+      left: 12px;
+      justify-content: space-between;
+      gap: 12px;
+      padding-left: 14px;
+      transform: translateY(16px);
+    }
+    .vb .ax-bar.on {
+      transform: none;
+    }
+    .vb .ax-bar-t span,
+    .vb .ax-bar .btn:not(.pri) {
+      display: none;
+    }
+    .vb .ax-lab .ax-win {
+      margin-top: 32px;
+    }
+    .vb .ax-lab .ax-h3 {
+      font-size: 28px;
     }
     .vb .ax-dial {
       width: 100%;
@@ -1561,5 +1707,29 @@
     .vb .ax-end .ax-giant {
       font-size: 46px;
     }
+  }
+}
+
+/* Buttons on this page are plain colour, no sheen or glow. Outside the layer so it wins over
+   depth.css, which dresses every button of the site. */
+.vb .ax .btn {
+  background: var(--s2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.vb .ax .btn:hover {
+  background: var(--s3);
+}
+.vb .ax .btn.pri {
+  background: var(--v600);
+  box-shadow: none;
+}
+.vb .ax .btn.pri:hover {
+  background: var(--v-hover);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vb .ax-drum.ready,
+  .vb .ax-bar,
+  .vb .ax-scene .ax-ov {
+    transition: none;
   }
 }

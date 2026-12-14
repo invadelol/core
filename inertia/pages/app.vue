@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Head, usePage } from '@inertiajs/vue3'
 import SiteLayout from '../components/SiteLayout.vue'
 import DownloadApp from '../components/DownloadApp.vue'
 import AppScreens, { type AppScreen } from '../components/app-page/AppScreens.vue'
 import WordDrum from '../components/app-page/WordDrum.vue'
 import ScoreDial from '../components/app-page/ScoreDial.vue'
+import GameOverlays, { type GameOverlay } from '../components/app-page/GameOverlays.vue'
 import Icon from '../components/ui/Icon.vue'
 import MoreLink from '../components/ui/MoreLink.vue'
 import { patchName } from '../lib/patch.js'
@@ -19,10 +20,11 @@ import '../css/app-facet.css'
  * /app, the desktop app's page. Every section is staged its own way so the page never repeats a
  * pattern: the hero with its poros and the app turning through its screens; a word drum of what the
  * app does; the draft assistant on a violet band with champions drifting by, its figures and a
- * sentence that lights up as it is read; champion select as one big "Lock in"; the overlays coming
- * onto a game while the stage stays pinned; the score as a dial to play with; a reel of clips;
+ * sentence that lights up as it is read; champion select as one big "Lock in"; the overlays on a
+ * game, one tab each to click; the score as a dial to play with; a reel of clips;
  * Wrapped cards fanning out; a bento of the rest; what is new; the questions folded; the download.
- * Captures are in public/app-page/v2 (fictional players only); motion is lib/landing_motion.ts.
+ * The download follows the page: a bar comes up from the bottom once the hero's buttons are gone, and
+ * two sections end on it. Captures are in public/app-page/v2 (fictional players only); motion is lib/landing_motion.ts.
  */
 const props = defineProps<{
   version: string | null
@@ -116,15 +118,24 @@ const DRAFT_FIGURES = [
 /** What the model weighs, read as one sentence that lights up word by word as it scrolls by. */
 const WEIGHS =
   'It reads your last 150 games, your form, the champions that play like yours, your lane opponent, the bans, both teams, counters, synergies and who scales.'
-const WEIGHS_WORDS = WEIGHS.split(' ')
+const WEIGHS_KEY = new Set(['150', 'games,', 'lane', 'opponent,', 'who', 'scales.'])
+const WEIGHS_WORDS = WEIGHS.split(' ').map((w) => ({ w, key: WEIGHS_KEY.has(w) }))
 
-/** The overlays laid on the game, in the order they come in. */
-const OVERLAYS: { key: string; icon: IconName; title: string; text: string }[] = [
-  { key: 'objectives', icon: 'riotBaron', title: 'Objectives', text: 'Every timer, and who holds Baron' },
-  { key: 'buildpath', icon: 'coin', title: 'Build path', text: 'Your next item' },
-  { key: 'perf', icon: 'trend', title: 'Performance', text: 'Your CS and gold vs your rank' },
-  { key: 'nextskill', icon: 'up', title: 'Next skill', text: 'What to level' },
-  { key: 'scout', icon: 'eye', title: 'Alt X', text: 'All ten players, last 40 games' },
+/** The overlays laid on the game, one tab each. Scouting covers the game, so it shows alone. */
+const ov = (key: string, icon: IconName, title: string, text: string, full = false): GameOverlay => ({
+  key,
+  icon,
+  title,
+  text,
+  full,
+  ...overlay(key),
+})
+const OVERLAYS: GameOverlay[] = [
+  ov('objectives', 'riotBaron', 'Objectives', 'Every timer, and who holds Baron'),
+  ov('buildpath', 'coin', 'Build path', 'Your next item'),
+  ov('perf', 'trend', 'Performance', 'Your CS and gold vs your rank'),
+  ov('nextskill', 'up', 'Next skill', 'What to level'),
+  ov('scout', 'eye', 'Alt X', 'All ten players, last 40 games', true),
 ]
 
 /** Example games for the score dial. */
@@ -156,6 +167,20 @@ const WRAPPED_CARDS = [
   { key: 'wc-3', alt: 'Wrapped summary poster: top champions, best games, playstyle, peak rank' },
 ]
 
+/** The download bar: up once the hero's buttons have left the screen, away again at the last section. */
+const bar = ref(false)
+let barIo: IntersectionObserver | null = null
+onMounted(() => {
+  const marks = [...(root.value?.querySelectorAll<HTMLElement>('[data-dl]') ?? [])]
+  const seen = new Set<Element>(marks.slice(0, 1))
+  barIo = new IntersectionObserver((entries) => {
+    for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target)
+    bar.value = seen.size === 0
+  })
+  for (const m of marks) barIo.observe(m)
+})
+onBeforeUnmount(() => barIo?.disconnect())
+
 const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Português', 'Polski', 'Türkçe']
 </script>
 
@@ -183,7 +208,7 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
         </div>
         <h1 class="ax-title">Invade for desktop</h1>
         <p class="ax-sub">Your League sidekick, from the first pick to the last clip.</p>
-        <div id="download" class="ap-dl"><DownloadApp track="app" /></div>
+        <div id="download" class="ap-dl" data-dl><DownloadApp track="app" /></div>
         <p class="meta ap-ver">{{ released }}</p>
         <div class="ax-hero-win">
           <AppScreens :screens="HERO" priority label="Screens of the app" />
@@ -198,12 +223,12 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
       <!-- The draft assistant (Invade Nightly), on a violet band of its own. -->
       <section id="draft" class="ax-band iv-dark" aria-labelledby="draft-h">
         <div class="wrap">
-          <p class="ax-kick" data-mo><Icon name="target" :size="18" />Draft assistant<span>Beta, on Invade Nightly</span></p>
-          <h2 id="draft-h" class="ax-giant">
+          <p class="ax-kick c" data-mo><Icon name="target" :size="18" />Draft assistant<span>Beta, on Invade Nightly</span></p>
+          <h2 id="draft-h" class="ax-giant c">
             <span class="ax-ln" data-mo="mask"><span>Your best pick,</span></span>
             <span class="ax-ln dim" data-mo="mask" style="--d: 1"><span>for this exact draft.</span></span>
           </h2>
-          <p class="ax-lead" data-mo style="--d: 2">Not the patch’s best champion. The one that wins you the most, right now.</p>
+          <p class="ax-lead c" data-mo style="--d: 2">Not the patch’s best champion. The one that wins you the most, right now.</p>
           <div class="ax-big ax-zoom" data-scrub="0.15">
             <span class="ax-win" data-mo>
               <img
@@ -244,10 +269,17 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
           <p class="meta ax-note">Measured on past ranked games. The beta is checking it live.</p>
 
           <p class="ax-read" data-scrub="0.35" :style="{ '--n': WEIGHS_WORDS.length }" :aria-label="WEIGHS">
-            <span v-for="(w, i) in WEIGHS_WORDS" :key="i" :style="{ '--i': i }" aria-hidden="true">{{ w + ' ' }}</span>
+            <span v-for="(w, i) in WEIGHS_WORDS" :key="i" :class="{ k: w.key }" :style="{ '--i': i }" aria-hidden="true">{{ w.w + ' ' }}</span>
           </p>
 
           <div class="ax-lab">
+            <div class="ax-lab-t">
+              <h3 class="ax-h3" data-mo>Any draft, in the Draft lab</h3>
+              <p class="ax-p" data-mo style="--d: 1">Build a draft by hand. Pull the radar toward lane, scaling or counters.</p>
+              <a class="btn pri ax-cta" :href="BETA_URL" target="_blank" rel="noreferrer" data-track="app_beta" data-mo style="--d: 2"
+                ><Icon name="discord" :size="16" />Join the beta</a
+              >
+            </div>
             <span class="ax-win" data-mo="zoom">
               <img
                 v-bind="
@@ -256,27 +288,20 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
                     'The Draft lab: a draft built by hand, the champions advised for the chosen seat, and the radar of what each choice is made of'
                   )
                 "
-                sizes="(max-width: 1023px) 100vw, 720px"
+                sizes="(max-width: 1023px) 100vw, 980px"
                 width="1280"
                 height="800"
                 loading="lazy"
                 decoding="async"
               />
             </span>
-            <div>
-              <h3 class="ax-h3" data-mo>Any draft, in the Draft lab</h3>
-              <p class="ax-p" data-mo style="--d: 1">Build a draft by hand. Pull the radar toward lane, scaling or counters.</p>
-              <a class="btn pri ax-cta" :href="BETA_URL" target="_blank" rel="noreferrer" data-track="app_beta" data-mo style="--d: 2"
-                ><Icon name="discord" :size="16" />Join the beta</a
-              >
-            </div>
           </div>
         </div>
       </section>
 
       <!-- Champion select: one big "Lock in", the overlays on the client. -->
       <section id="build" class="wrap ax-sec ax-lock" aria-labelledby="build-h">
-        <h2 id="build-h" class="ax-lock-t" data-mo="mask"><span>Lock in.</span></h2>
+        <h2 id="build-h" class="ax-lock-t" data-mo="mask"><span>Lock <em>in.</em></span></h2>
         <p class="ax-lock-s" data-mo style="--d: 1">
           Your runes, spells and item set are already in the client<template v-if="patch">, from what wins on {{ patch }}</template>.
         </p>
@@ -289,58 +314,19 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
         </div>
       </section>
 
-      <!-- In game: the overlays come onto a game one by one while the stage stays pinned. -->
+      <!-- In game: the overlays on a game, one tab each, then the download. -->
       <section id="game" class="ax-sec ax-game" aria-labelledby="game-h">
         <div class="wrap ax-head2">
-          <h2 id="game-h" class="ax-h2" data-mo="mask"><span>Timers and gold, right on the game</span></h2>
+          <h2 id="game-h" class="ax-h2" data-mo="mask"><span>Timers and gold, <em>right on the game</em></span></h2>
           <p class="ax-aside" data-mo style="--d: 1">
             <Icon name="shield" :size="18" /><span>Separate windows, nothing injected. <b>Alt H</b> hides them all.</span>
           </p>
         </div>
-        <div class="ax-pin" data-pin :style="{ '--n': OVERLAYS.length }">
-          <div class="ax-pinned wrap">
-            <div class="ax-scene">
-              <img
-                class="ax-still"
-                :src="STILL.src"
-                :srcset="STILL.srcset"
-                sizes="(max-width: 1280px) 100vw, 1216px"
-                alt="A game of League of Legends on Summoner's Rift"
-                width="1920"
-                height="1080"
-                loading="lazy"
-                decoding="async"
-              />
-              <img
-                v-for="(o, i) in OVERLAYS"
-                :key="o.key"
-                :class="['ax-ov', `ax-g-${o.key}`]"
-                :style="{ '--i': i }"
-                v-bind="overlay(o.key)"
-                :alt="`The ${o.title} overlay`"
-                loading="lazy"
-                decoding="async"
-              />
-            </div>
-            <ol class="ax-steps">
-              <li v-for="(o, i) in OVERLAYS" :key="o.key" :style="{ '--i': i }">
-                <i />
-                <Icon :name="o.icon" :size="20" />
-                <b>{{ o.title }}</b>
-                <span>{{ o.text }}</span>
-              </li>
-            </ol>
-            <!-- Without the pinned scroll, scouting would hide the rest of the game: it gets its own place. -->
-            <img
-              class="ax-scout-alone"
-              v-bind="overlay('scout')"
-              alt="The Alt X scouting overlay: all ten players, their rank, form and builds"
-              width="750"
-              height="414"
-              loading="lazy"
-              decoding="async"
-              data-mo="zoom"
-            />
+        <div class="wrap">
+          <GameOverlays :overlays="OVERLAYS" :still="STILL" />
+          <div class="ax-get" data-mo>
+            <p>Have it running <em>before your next game.</em></p>
+            <DownloadApp track="app_game" />
           </div>
         </div>
       </section>
@@ -350,7 +336,7 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
         <div class="ax-score">
           <div>
             <p class="ax-kick" data-mo><Icon name="chart" :size="18" />After the game</p>
-            <h2 id="score-h" class="ax-h2" data-mo="mask"><span>Every game, scored out of 100</span></h2>
+            <h2 id="score-h" class="ax-h2" data-mo="mask"><span>Every game, scored <em>out of 100</em></span></h2>
             <p class="ax-lead" data-mo style="--d: 1">Laning, fights, vision, your team. MVP and ACE on top.</p>
           </div>
           <ScoreDial :games="SCORES" data-mo="zoom" />
@@ -363,7 +349,7 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
       <!-- Clips: a reel of moments, then the clip page. -->
       <section id="clips" class="ax-sec ax-clips-sec" aria-labelledby="clips-h">
         <div class="wrap ax-head2">
-          <h2 id="clips-h" class="ax-h2" data-mo="mask"><span>Your best plays, clipped for you</span></h2>
+          <h2 id="clips-h" class="ax-h2" data-mo="mask"><span>Your best plays, <em>clipped for you</em></span></h2>
           <p class="ax-aside" data-mo style="--d: 1"><Icon name="film" :size="18" /><span>Every game recorded. The big moments cut on their own, on your PC.</span></p>
         </div>
         <div class="ax-reel" aria-label="Moments the app clips">
@@ -390,13 +376,17 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
               decoding="async"
             />
           </span>
+          <div class="ax-get" data-mo>
+            <p>Free on Windows and macOS. <em>No account needed.</em></p>
+            <DownloadApp track="app_clips" />
+          </div>
         </div>
       </section>
 
       <!-- Invade Wrapped 2026, while Home offers it: three cards fanning out as they come up. -->
       <section v-if="wrapped" id="wrapped" class="wrap ax-sec ax-wrapped" aria-labelledby="wrapped-h">
         <p class="ax-kick c" data-mo><Icon name="spark" :size="18" />Until the end of January</p>
-        <h2 id="wrapped-h" class="ax-h2 c" data-mo="mask"><span>Your 2026 in League</span></h2>
+        <h2 id="wrapped-h" class="ax-h2 c" data-mo="mask"><span>Your <em>2026</em> in League</span></h2>
         <p class="ax-lead c" data-mo style="--d: 1">Your year as cards to share. It waits on Home.</p>
         <div class="ax-fan" data-scrub="0.45">
           <img
@@ -416,7 +406,7 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
 
       <!-- The rest of the app, as a bento. -->
       <section class="wrap ax-sec" aria-labelledby="more">
-        <h2 id="more" class="ax-h2" data-mo="mask"><span>And plenty more</span></h2>
+        <h2 id="more" class="ax-h2" data-mo="mask"><span>And <em>plenty more</em></span></h2>
         <div class="ax-bento">
           <article class="ax-t big" data-mo>
             <h3>Collection</h3>
@@ -516,18 +506,24 @@ const LANGS = ['Français', '한국어', '日本語', 'Español', 'Deutsch', 'Po
           </div>
         </section>
 
-        <section class="ax-end" aria-labelledby="get">
+        <section class="ax-end" aria-labelledby="get" data-dl>
           <div class="ax-end-poro" aria-hidden="true">
             <img class="it x" :src="'/cdn/item/3363'" alt="" width="64" height="64" />
             <img class="f" :src="'/home/poro-snoozy.webp'" alt="" width="224" height="200" />
             <img class="it y" :src="'/cdn/item/2055'" alt="" width="64" height="64" />
             <span class="sh" />
           </div>
-          <h2 id="get" class="ax-giant c" data-mo="mask"><span>See you on the Rift</span></h2>
+          <h2 id="get" class="ax-giant c" data-mo="mask"><span>See you <em>on the Rift</em></span></h2>
           <p class="ax-p" data-mo style="--d: 1">Free on Windows and macOS.</p>
           <div class="ap-dl" data-mo style="--d: 2"><DownloadApp track="app_end" /></div>
         </section>
       </div>
+
+      <!-- The download, following the page between the hero and the last section. -->
+      <aside :class="['ax-bar', { on: bar }]" :inert="!bar" aria-label="Download Invade">
+        <span class="ax-bar-t"><b>Invade for desktop</b><span>Free</span></span>
+        <DownloadApp size="sm" track="app_bar" />
+      </aside>
     </div>
   </SiteLayout>
 </template>
