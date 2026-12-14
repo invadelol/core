@@ -169,7 +169,11 @@
     content: '';
     position: absolute;
     inset: -14% -10% 20%;
-    background: radial-gradient(50% 50% at 50% 50%, rgb(123 109 255 / 0.22), rgb(123 109 255 / 0) 100%);
+    background: radial-gradient(
+      50% 50% at 50% 50%,
+      rgb(123 109 255 / 0.22),
+      rgb(123 109 255 / 0) 100%
+    );
     pointer-events: none;
   }
   .vb .ax-hero-win > .ax-screens {
@@ -347,7 +351,8 @@
   }
   [data-theme='light'] .vb .ax-pa .f,
   [data-theme='light'] .vb .ax-end-poro .f {
-    filter: drop-shadow(0 16px 18px rgb(40 30 90 / 0.22)) drop-shadow(0 2px 3px rgb(40 30 90 / 0.18));
+    filter: drop-shadow(0 16px 18px rgb(40 30 90 / 0.22))
+      drop-shadow(0 2px 3px rgb(40 30 90 / 0.18));
   }
   [data-theme='light'] .vb .ax-pa .sh,
   [data-theme='light'] .vb .ax-end-poro .sh {
@@ -1021,7 +1026,8 @@
     box-shadow:
       0 0 0 1px var(--line-2),
       var(--drop);
-    transform: translateX(calc(-50% + var(--k) * var(--s) * 330px)) rotate(calc(var(--k) * var(--s) * 7deg));
+    transform: translateX(calc(-50% + var(--k) * var(--s) * 330px))
+      rotate(calc(var(--k) * var(--s) * 7deg));
     transition: translate 360ms var(--ax-glide);
   }
   .vb .ax-fan img:nth-child(2) {
@@ -1372,7 +1378,8 @@
     }
     .vb .ax-fan img {
       width: 220px;
-      transform: translateX(calc(-50% + var(--k) * var(--s) * 220px)) rotate(calc(var(--k) * var(--s) * 7deg));
+      transform: translateX(calc(-50% + var(--k) * var(--s) * 220px))
+        rotate(calc(var(--k) * var(--s) * 7deg));
     }
     .vb .ap-qs {
       grid-template-columns: minmax(0, 1fr);
@@ -1501,10 +1508,13 @@
       font-size: 88px;
     }
     .vb .ax-dial-picks {
-      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0 14px;
     }
     .vb .ax-dial-picks button {
       font-size: 13px;
+      white-space: nowrap;
     }
     .vb .ax-mom {
       width: 230px;
@@ -1514,10 +1524,11 @@
       margin-top: 48px;
     }
     .vb .ax-fan img {
-      width: 136px;
+      width: min(136px, 35vw);
       border-radius: 10px;
       top: calc(var(--a) * 18px);
-      transform: translateX(calc(-50% + var(--k) * var(--s) * 100px)) rotate(calc(var(--k) * var(--s) * 6deg));
+      transform: translateX(calc(-50% + var(--k) * var(--s) * min(100px, 26vw)))
+        rotate(calc(var(--k) * var(--s) * 6deg));
     }
     .vb .ax-bento {
       grid-template-columns: minmax(0, 1fr);
