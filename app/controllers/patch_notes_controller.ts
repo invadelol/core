@@ -15,6 +15,30 @@ export default class PatchNotesController {
   }
 
   /**
+   * `GET /api/patch-notes/:version?`: a patch's notes and what it did, for the desktop app's Meta
+   * page: the page's figures without its search-engine fields. Without a version, the newest.
+   */
+  async feed({ params, response }: HttpContext) {
+    const patches = await patchNotesService.list()
+    const asked = params.version ? String(params.version) : patches[0]
+    if (!asked || !PATCH_NAME.test(asked)) return response.notFound({ error: 'not_found' })
+    const notes = await patchNotesService.get(asked)
+    if (!notes) return response.notFound({ error: 'not_found' })
+    const ids = [
+      ...notes.champions.map((c) => c.id),
+      ...(notes.aram?.champions ?? []).map((c) => c.id),
+    ]
+    const [stats, skins] = await Promise.all([
+      patchNotesService.stats(notes.version, ids),
+      patchNotesService.skins(notes),
+    ])
+    const daily =
+      stats && asked === patches[0] ? await patchNotesService.daily(stats.byChampion) : null
+    const roles = stats ? {} : await patchNotesService.mainRoles(notes.champions.map((c) => c.id))
+    return response.json({ current: asked, notes, patches, stats, daily, roles, skins })
+  }
+
+  /**
    * `/patch/:version`: a patch's changes (Riot's facts: champions, items, ARAM: Mayhem, skins, bug
    * fixes) with how each changed champion did on that patch in our games. A patch the site has no
    * notes for says so (and is not indexed); a game version (`16.22`) moves to the players' name.

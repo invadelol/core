@@ -162,6 +162,13 @@ router
     /** The tier list from our own ranked games, for any stored patch, bracket and region. */
     router.get('/tier-list', [TierListStatsController, 'show'])
 
+    /** The stats studio's figures and a patch's notes, for the desktop app's Meta page. */
+    router.get('/stats', [StatsController, 'feed']).use(middleware.httpCache())
+    router
+      .get('/patch-notes/:version?', [PatchNotesController, 'feed'])
+      .where('version', /^\d{2}\.\d{1,2}$/)
+      .use(middleware.httpCache())
+
     /** Everything counted for a champion in a role, for the desktop app's statistics page. */
     router.get('/statistics/:champion/:role', [ChampionStatisticsController, 'show'])
 
