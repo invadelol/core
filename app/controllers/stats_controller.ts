@@ -17,7 +17,54 @@ const READY_MS = 150
  * one) by that figure. The old explorer's addresses (`/stats?view=early`, `?sort=`) move to
  * their page.
  */
+/**
+ * The studio's figures for one role, every block awaited: what the page shows, without its
+ * search-engine fields. Null when the filters name no stored patch.
+ */
+async function studioData(query: Record<string, unknown>) {
+  const position = positionOf(query.role as string | undefined)
+  const filter = await championStatsService.filter(query)
+  const patches = await championStatsService.patches()
+  if (!filter) return { patch: null, position, patches, filter, rows: [], game: null, lane: null }
+  const [role, game, lane, updatedAt] = await Promise.all([
+    statsExplorerService.roleRows(filter, position).catch(() => null),
+    statsExplorerService.studio(filter, position).catch(() => null),
+    statsExplorerService.lane(filter, position).catch(() => null),
+    statsExplorerService.updatedAt(filter.patch).catch(() => null),
+  ])
+  const rows = role?.rows ?? []
+  const ids = new Set(rows.map((r) => r.champion))
+  const listed = (found: { champions: Record<number, Metrics>; all: Metrics } | null) =>
+    found && {
+      all: found.all,
+      champions: Object.fromEntries(
+        Object.entries(found.champions).filter(([c]) => ids.has(Number(c)))
+      ),
+    }
+  return {
+    patch: filter.patch,
+    position,
+    patches,
+    filter,
+    rows,
+    games: role?.summary.games ?? 0,
+    roleGames: rows.reduce((n, r) => n + r.games, 0),
+    previousPatch: role?.previousPatch ?? null,
+    updatedAt,
+    game: listed(game),
+    lane: listed(lane),
+  }
+}
+
 export default class StatsController {
+  /**
+   * `GET /api/stats`: the studio's figures for the desktop app's Meta page (`?rank`, `?patch`,
+   * `?region`, `?role` as on `/stats`), every statistic of every champion of the role.
+   */
+  async feed({ request, response }: HttpContext) {
+    return response.json(await studioData(request.qs()))
+  }
+
   async index(ctx: HttpContext) {
     const { inertia, request, response, params } = ctx
     const query = request.qs()
