@@ -79,13 +79,19 @@ class CommunityGames {
     return out
   }
 
-  /** Feed rows of games: the player (a person's id), the row, the LP. */
+  /** Feed rows of games: the player (a person's id), their League account, the row, the LP. */
   async feedGames(refs: (GameRef & { player: string })[]): Promise<Map<string, FeedGame>> {
     const [rows, lp] = await Promise.all([this.summaries(refs), this.lpOf(refs)])
     const out = new Map<string, FeedGame>()
     for (const ref of refs) {
       const game = rows.get(keyOf(ref))
-      if (game) out.set(keyOf(ref), { player: ref.player, game, lp: lp.get(keyOf(ref)) ?? null })
+      if (game)
+        out.set(keyOf(ref), {
+          player: ref.player,
+          puuid: ref.puuid,
+          game,
+          lp: lp.get(keyOf(ref)) ?? null,
+        })
     }
     return out
   }

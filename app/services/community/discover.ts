@@ -274,9 +274,9 @@ class Discover {
     const summaries = await communityGames.summaries(newest).catch(() => new Map())
     const games = me
       ? newest
-          .map((r) => summaries.get(`${r.matchId}:${r.puuid}`))
-          .filter((g) => !!g)
-          .map((game) => ({ player: me, game }))
+          .map((r) => ({ puuid: r.puuid, game: summaries.get(`${r.matchId}:${r.puuid}`) }))
+          .filter((g) => !!g.game)
+          .map((g) => ({ player: me, puuid: g.puuid, game: g.game }))
       : []
     return { stats, games }
   }

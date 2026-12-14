@@ -171,6 +171,14 @@ function facetOf(clip: boolean, game: boolean): Facet {
   return clip ? 'clip' : game ? 'game' : 'post'
 }
 
+/**
+ * A stored game with the League account that played it: items made before games carried it get
+ * their item's account (a post's game, a sitting's games are its author's on that account).
+ */
+function played(game: FeedGame, row: ItemRow): FeedGame {
+  return game.puuid || !row.puuid ? game : { ...game, puuid: row.puuid }
+}
+
 class CommunityItems {
   /**
    * Feed items as the viewer sees them, completed in a fixed number of queries: the people
@@ -248,14 +256,14 @@ class CommunityItems {
           text: row.text,
           mentions: (row.mentions ?? []).map((m) => people.get(m)).filter((p) => !!p),
           clip: clipOf(row),
-          game: (d.game as FeedGame | undefined) ?? null,
+          game: d.game ? played(d.game as FeedGame, row) : null,
         }
       case 'sitting':
         return {
           with: ((d.with as string[] | undefined) ?? [])
             .map((w) => people.get(w))
             .filter((p) => !!p),
-          games: d.games ?? [],
+          games: ((d.games as FeedGame[] | undefined) ?? []).map((g) => played(g, row)),
           from: d.from ?? 0,
           to: d.to ?? 0,
           won: d.won ?? 0,
@@ -534,7 +542,9 @@ class CommunityItems {
       champion_id: clip?.champion_id ?? game?.game.championId ?? null,
       queue_id: game?.game.queueId ?? null,
       data: JSON.stringify(
-        game ? { game: { player: game.player, game: game.game, lp: game.lp } } : {}
+        game
+          ? { game: { player: game.player, puuid: game.puuid, game: game.game, lp: game.lp } }
+          : {}
       ),
       mentions: `{${mentions.join(',')}}`,
     }

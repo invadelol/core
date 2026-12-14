@@ -80,7 +80,10 @@ export interface Comment {
 }
 
 export interface FeedGame {
+  /** Whose game: the person's id. */
   player: string
+  /** The League account that played it (Riot API puuid); stored items made before it lack it. */
+  puuid?: string
   game: MatchSummary
   lp: number | null
 }

@@ -699,6 +699,8 @@ test.group('Community', (group) => {
     const posted = await say(ember, 'carried', { game: { matchId: MATCH, puuid: ember.puuid } })
     assert.equal(posted.game.game.matchId, MATCH)
     assert.equal(posted.game.player, ember.person.id)
+    // The League account that played it: what the app's post-game page opens the game with.
+    assert.equal(posted.game.puuid, ember.puuid)
     const notMine = await ember.app.post(`${API}/items`, {
       text: 'x',
       game: { matchId: MATCH, puuid: briar.puuid },
