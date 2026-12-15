@@ -1412,7 +1412,8 @@ its page; a shared clip's item answers with its clip's thread) or a game's.
 "clip" | "game" | "post" | "comment", "item", "title", "poster", "champion", "kda" } | null }],
 "next", "unread" }`, 30 lines a page; GGs on one thing are one line (three faces, and how many
 others). `GET /notifications/unread` → `{ "count" }` (99 at most). `POST /notifications/read` →
-204: everything until now is read. Never about one's own doing, never between people who
+204: everything until now is read. `POST /notifications/:id/read` → 204: that line alone is read
+(a line of GGs: every GG of it); an id that is not the person's changes nothing. Never about one's own doing, never between people who
 blocked each other, nothing from a suspended account or about what was taken down.
 
 ### 15.5 People
