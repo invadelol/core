@@ -303,6 +303,7 @@ router
             router.get('/notifications', [DesktopCommunityController, 'notifications'])
             router.get('/notifications/unread', [DesktopCommunityController, 'unread'])
             router.post('/notifications/read', [DesktopCommunityController, 'markRead'])
+            router.post('/notifications/:id/read', [DesktopCommunityController, 'markOneRead'])
             router.get('/search', [DesktopCommunityController, 'search'])
             router.get('/rail', [DesktopCommunityController, 'rail'])
             router.get('/privacy', [DesktopCommunityController, 'privacy'])

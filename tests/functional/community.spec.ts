@@ -415,6 +415,17 @@ test.group('Community', (group) => {
 
     const unread = await ember.app.get(`${API}/notifications/unread`)
     assert.equal(unread.body().count, 4)
+    // One line read on its own: the others stay unread, and nobody reads someone else's.
+    const line = forEmber.body().items[0]
+    const notMine = await briar.app.post(`${API}/notifications/${line.id}/read`, {})
+    notMine.assertStatus(204)
+    assert.equal((await ember.app.get(`${API}/notifications/unread`)).body().count, 4)
+    const one = await ember.app.post(`${API}/notifications/${line.id}/read`, {})
+    one.assertStatus(204)
+    const partly = await ember.app.get(`${API}/notifications`)
+    assert.isTrue(partly.body().items.find((n: any) => n.id === line.id).read)
+    assert.isTrue(partly.body().items.some((n: any) => !n.read))
+    assert.isBelow(partly.body().unread, 4)
     const read = await ember.app.post(`${API}/notifications/read`, {})
     read.assertStatus(204)
     const after = await ember.app.get(`${API}/notifications`)

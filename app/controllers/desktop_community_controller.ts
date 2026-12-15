@@ -227,6 +227,13 @@ export default class DesktopCommunityController {
     })
   }
 
+  async markOneRead(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.settings, async (user) => {
+      await notify.markOne(user.id, ctx.params.id)
+      return ctx.response.noContent()
+    })
+  }
+
   async search(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.read, (user) => discover.search(user, ctx.request.input('q')))
   }
