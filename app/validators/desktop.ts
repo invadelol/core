@@ -27,8 +27,16 @@ const appAndOs = () =>
 
 export const registerDeviceValidator = vine.compile(appAndOs())
 
-/** The daily ping (§2.7): the version and system only, nothing else. */
-export const seenValidator = vine.compile(appAndOs())
+/**
+ * The daily ping (§2.7): the version and system, and `mark` when the app has the "Show that I use
+ * Invade" setting (true: on, false: off; absent in a version from before it).
+ */
+export const seenValidator = vine.compile(
+  vine.object({
+    ...appAndOs().getProperties(),
+    mark: strictBoolean().optional(),
+  })
+)
 
 export const linkValidator = vine.compile(
   vine.object({
