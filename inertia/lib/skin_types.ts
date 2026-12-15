@@ -34,6 +34,8 @@ export interface SkinFacts extends SkinCard {
   description: string | null
   /** The patch it arrived in, when that is one of the last few. */
   newIn: string | null
+  /** A tiered skin's later stages, listed only inside its first stage. */
+  forms?: { id: number; name: string }[]
 }
 
 /** Ratings in half stars (1 = half a star, 10 = five stars). */

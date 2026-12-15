@@ -6,7 +6,7 @@ import {
   settingsFromRow,
 } from '#services/profiles/profile_settings'
 import { avatarUrl } from '#services/profiles/people'
-import { parseSkins } from '#services/skins/skin_catalogue'
+import { Catalogue, parseSkins } from '#services/skins/skin_catalogue'
 import { fakeCatalogue, SKINS } from '#tests/fixtures/profiles'
 import { DEFAULT_SHOWCASES, SHOWCASES } from '../../inertia/lib/invade_profile.js'
 import { overviewColumns, previewHead } from '../../inertia/lib/profile_view.js'
@@ -277,6 +277,47 @@ test.group('Skins catalogue', () => {
       '21st',
       '22nd',
       '103rd',
+    ])
+  })
+})
+
+test.group('Profile backdrops', () => {
+  test("a tiered skin's later stages and the champion's base art are backdrops too", ({
+    assert,
+  }) => {
+    const [indie] = parseSkins({
+      '147001': {
+        id: 147001,
+        name: 'K/DA ALL OUT Seraphine Indie',
+        skinClassification: 'kChampion',
+        questSkinInfo: {
+          tiers: [
+            { id: 147001, name: 'K/DA ALL OUT Seraphine Indie' },
+            { id: 147002, name: 'K/DA ALL OUT Seraphine Rising Star' },
+            { id: 147003, name: 'K/DA ALL OUT Seraphine Superstar' },
+            { id: 'x', name: 'Broken' },
+          ],
+        },
+      },
+    })!
+    const catalogue = new Catalogue(
+      '16.23',
+      new Map([
+        [
+          147001,
+          { ...indie, championId: 147, num: 1, championName: 'Seraphine', lines: [], newIn: null },
+        ],
+      ]),
+      new Map()
+    )
+    const picked = catalogue
+      .backdrops([147001, 999999])
+      .map(({ skin, of }) => [skin.id, skin.name, of])
+    assert.deepEqual(picked, [
+      [147001, 'K/DA ALL OUT Seraphine Indie', 147001],
+      [147002, 'K/DA ALL OUT Seraphine Rising Star', 147001],
+      [147003, 'K/DA ALL OUT Seraphine Superstar', 147001],
+      [147000, 'Seraphine', 147001],
     ])
   })
 })
