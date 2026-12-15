@@ -165,7 +165,7 @@ const moment = computed(() =>
               width="14rem"
               @update:model-value="(v: ClipVisibility) => setVisibility(v)"
             />
-            <span class="meta num">{{ clip.views.toLocaleString('en-US') }} views</span>
+            <span class="meta num">{{ clip.views.toLocaleString('en-US') }} {{ clip.views === 1 ? 'view' : 'views' }}</span>
           </div>
 
           <div class="clp-by">

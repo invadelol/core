@@ -1157,8 +1157,16 @@
     flex-wrap: wrap;
   }
   .vb .clp-acts {
+    position: relative;
     width: 100%;
     flex-wrap: wrap;
+  }
+  /* The buttons wrap, so "More" can sit anywhere in the row: anchor its menu to the whole row. */
+  .vb .clp-menu {
+    position: static;
+  }
+  .vb .clp-dm {
+    max-width: 100%;
   }
   .vb .clp-compose.reply,
   .vb .clp-c-row.reply,
