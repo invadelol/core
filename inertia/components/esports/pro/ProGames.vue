@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { packItems } from '@invadelol/ui/logic'
 import { computed, ref, shallowRef, watch } from 'vue'
 import Icon from '../../ui/Icon.vue'
 import Frame from '../../ui/Frame.vue'
@@ -121,7 +122,7 @@ watch(
           <span class="meta num">{{ clock(g.durationSec) }}</span>
         </span>
         <span v-if="items" class="sq-it">
-          <template v-for="(it, k) in g.items.slice(0, 6)" :key="k"
+          <template v-for="(it, k) in packItems(g.items.slice(0, 6))" :key="k"
             ><img v-if="it" :src="assetUrl('item', it)" alt="" loading="lazy" /><i v-else></i
           ></template>
         </span>
