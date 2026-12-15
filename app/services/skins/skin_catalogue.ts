@@ -46,6 +46,11 @@ interface RawSkin {
   lines: number[]
   chromas: { name: string; colors: string[] }[]
   description: string | null
+  /**
+   * A tiered skin's later stages (K/DA ALL OUT Seraphine Rising Star, Superstar): the client and
+   * Community Dragon list them inside the first stage only, never as skins of their own.
+   */
+  forms?: { id: number; name: string }[]
 }
 
 /** The fields of `v1/skins.json` the pages need, so only those are cached. */
@@ -68,7 +73,17 @@ export function parseSkins(raw: unknown): RawSkin[] | null {
           ]
         : []
     )
+    const forms = (Array.isArray(entry.questSkinInfo?.tiers) ? entry.questSkinInfo.tiers : [])
+      .map((t: any) => ({
+        id: Number(t?.id),
+        name: typeof t?.name === 'string' ? t.name.trim() : '',
+      }))
+      .filter(
+        (t: { id: number; name: string }) =>
+          t.id !== id && Number.isInteger(t.id) && t.id > 0 && t.id < MAX_SKIN_ID && t.name
+      )
     out.push({
+      ...(forms.length ? { forms } : {}),
       id,
       name: entry.name.trim(),
       rarity: RARITIES[entry.rarity] ?? 'standard',
@@ -142,6 +157,57 @@ export class Catalogue {
 
   get(id: number) {
     return this.skins.get(id) ?? null
+  }
+
+  /**
+   * What a profile may use as its backdrop from the skins of `ids`: each skin the catalogue
+   * knows, then its later stages (a tiered skin's), and its champion's own art (the base skin,
+   * which the client never lists as owned). `of` is the skin each one comes from.
+   */
+  backdrops(ids: Iterable<number>): { skin: SkinFacts; of: number }[] {
+    const out: { skin: SkinFacts; of: number }[] = []
+    const bases = new Map<number, number>()
+    for (const skin of this.pick(ids)) {
+      out.push({ skin, of: skin.id })
+      for (const form of skin.forms ?? []) {
+        out.push({
+          skin: {
+            ...skin,
+            id: form.id,
+            num: form.id % 1000,
+            name: form.name,
+            forms: undefined,
+            chromas: [],
+          },
+          of: skin.id,
+        })
+      }
+      if (!bases.has(skin.championId)) bases.set(skin.championId, skin.id)
+    }
+    for (const [championId, of] of bases) {
+      const base = this.base(championId)
+      if (base) out.push({ skin: base, of })
+    }
+    return out
+  }
+
+  /** A champion's base skin (`championId * 1000`), named after the champion; null if unknown. */
+  base(championId: number): SkinFacts | null {
+    const any = this.byChampion.get(championId)?.[0]
+    if (!any) return null
+    return {
+      ...any,
+      id: championId * 1000,
+      num: 0,
+      name: any.championName,
+      rarity: 'standard',
+      legacy: false,
+      lines: [],
+      chromas: [],
+      description: null,
+      newIn: null,
+      forms: undefined,
+    }
   }
 
   /**
@@ -224,7 +290,7 @@ class SkinCatalogueService {
 
   private async build(): Promise<Catalogue | null> {
     try {
-      const live = await riotAssets.gameFile('skins:v1', FILE, parseSkins)
+      const live = await riotAssets.gameFile('skins:v2', FILE, parseSkins)
       if (!live) return null
       if (this.#current?.value.patch === live.patch) return this.#current.value
       const [champions, lines, classic, introduced] = await Promise.all([

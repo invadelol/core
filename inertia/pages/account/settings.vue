@@ -76,6 +76,23 @@ async function saveName() {
   if (await apply({ op: 'rename', name: name.value })) naming.value = false
 }
 
+/* ── Handle ───────────────────────────────────────────────────────── */
+
+const handling = ref(false)
+const handle = ref('')
+const handleField = ref<HTMLInputElement>()
+async function editHandle() {
+  handle.value = user.value.handle
+  handling.value = true
+  await nextTick()
+  handleField.value?.focus()
+}
+async function saveHandle() {
+  if (await apply({ op: 'handle', handle: handle.value.trim().toLowerCase() })) {
+    handling.value = false
+  }
+}
+
 /* ── Privacy ──────────────────────────────────────────────────────── */
 
 const AUDIENCE: { value: ClipAudience; label: string }[] = [
@@ -235,6 +252,37 @@ async function removeAll() {
                   <span class="meta">{{ user.name }}</span>
                 </span>
                 <button type="button" class="btn sm" @click="editName">Edit</button>
+              </template>
+            </li>
+            <li class="ac-row">
+              <form
+                v-if="handling"
+                class="ac-name-form"
+                @submit.prevent="saveHandle"
+                @keydown.esc="handling = false"
+              >
+                <label class="field">
+                  <input
+                    ref="handleField"
+                    v-model="handle"
+                    maxlength="24"
+                    pattern="[A-Za-z0-9_]{2,24}"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    aria-label="Handle"
+                  />
+                </label>
+                <button type="submit" class="btn sm" :disabled="busy || handle.trim().length < 2">
+                  Save
+                </button>
+                <button type="button" class="btn sm ghost" @click="handling = false">Cancel</button>
+              </form>
+              <template v-else>
+                <span class="ac-row-t">
+                  <span class="h5">Handle</span>
+                  <span class="meta">@{{ user.handle }}</span>
+                </span>
+                <button type="button" class="btn sm" @click="editHandle">Edit</button>
               </template>
             </li>
           </ul>

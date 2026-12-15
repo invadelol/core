@@ -141,7 +141,8 @@ class ProfileService {
     ])
     const settings = await parseSettings(input, {
       premium: granted.premium,
-      owned: new Set(owned.keys()),
+      // The backdrop may be a skin owned, one of its later stages or its champion's own art.
+      owned: new Set(catalogue.backdrops(owned.keys()).map(({ skin }) => skin.id)),
       known: (id) => catalogue.get(id) !== null,
     })
     const row = {
@@ -175,25 +176,39 @@ class ProfileService {
     if (!user) return null
     const viewerId = viewer?.id ?? null
     const owner = viewerId === user.id
-    const [stored, granted, tags, accounts, social, clips, builds, skinsOwned, verified] =
-      await Promise.all([
-        this.settings(user.id),
-        entitlements.of(user.id),
-        moderation.tags(user.id),
-        shownAccounts(user.id),
-        loadProfileSocial(viewerId, user.id),
-        loadProfileClips(user.id, viewerId),
-        loadProfileBuilds(user.id, viewerId),
-        this.ownedSkins(user.id),
-        this.verifiedPro(user.id),
-      ])
+    const [
+      stored,
+      granted,
+      tags,
+      accounts,
+      social,
+      clips,
+      builds,
+      skinsOwned,
+      verified,
+      catalogue,
+    ] = await Promise.all([
+      this.settings(user.id),
+      entitlements.of(user.id),
+      moderation.tags(user.id),
+      shownAccounts(user.id),
+      loadProfileSocial(viewerId, user.id),
+      loadProfileClips(user.id, viewerId),
+      loadProfileBuilds(user.id, viewerId),
+      this.ownedSkins(user.id),
+      this.verifiedPro(user.id),
+      skinCatalogue.get(),
+    ])
     const settings = effectiveSettings(stored, granted.premium)
     const plates = await platesOf(accounts)
     const main = plates.find((p) => p.main) ?? null
     const signature = main ? await this.signature(main.puuid) : []
 
     const backdropSkin =
-      settings.backdrop !== null && skinsOwned.has(settings.backdrop) ? settings.backdrop : null
+      settings.backdrop !== null &&
+      catalogue.backdrops(skinsOwned.keys()).some(({ skin }) => skin.id === settings.backdrop)
+        ? settings.backdrop
+        : null
     const backdropChampion = verified?.signature ?? signature[0]?.championId ?? null
     const backdrop = backdropSkin
       ? { url: splashOf(Math.floor(backdropSkin / 1000), backdropSkin % 1000), skin: backdropSkin }
@@ -425,17 +440,19 @@ class ProfileService {
       skinCatalogue.get(),
       collectionService.owned(userId),
     ])
-    // The current backdrop first, then the newest bought.
+    // The current backdrop first, then the newest bought; a stage or a base art beside its skin.
+    const bought = (of: number) => owned.get(of)?.getTime() ?? 0
     const backdrops = catalogue
-      .pick(owned.keys())
+      .backdrops(owned.keys())
       .sort(
         (a, b) =>
-          Number(b.id === settings.backdrop) - Number(a.id === settings.backdrop) ||
-          (owned.get(b.id)?.getTime() ?? 0) - (owned.get(a.id)?.getTime() ?? 0) ||
-          b.id - a.id
+          Number(b.skin.id === settings.backdrop) - Number(a.skin.id === settings.backdrop) ||
+          bought(b.of) - bought(a.of) ||
+          b.of - a.of ||
+          a.skin.id - b.skin.id
       )
       // The champion and skin lines ride along so the panel's search finds "Ahri" or "K/DA" too.
-      .map((skin) => ({
+      .map(({ skin }) => ({
         id: skin.id,
         championId: skin.championId,
         num: skin.num,

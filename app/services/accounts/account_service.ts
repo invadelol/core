@@ -340,6 +340,22 @@ class AccountService {
         await trx.from('invade_user').where('id', user.id).update({ display_name: name })
         return
       }
+      case 'handle': {
+        const handle = typeof op.handle === 'string' ? op.handle.trim().toLowerCase() : ''
+        if (!isHandle(handle)) {
+          throw AccountError.invalid(
+            'Choose 2 to 24 lower case letters, digits or underscores, not a reserved word.'
+          )
+        }
+        const taken = await trx
+          .from('invade_user')
+          .where('handle', handle)
+          .whereNot('id', user.id)
+          .first()
+        if (taken) throw AccountError.invalid('Someone already has this handle.')
+        await trx.from('invade_user').where('id', user.id).update({ handle })
+        return
+      }
       case 'settings':
         return this.saveSettings(trx, user.id, op.settings)
       default:

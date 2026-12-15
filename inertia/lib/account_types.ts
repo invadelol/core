@@ -139,6 +139,8 @@ export type SiteAccountOp =
   | { op: 'notMine'; puuid: string }
   | { op: 'disconnect'; deviceId: string }
   | { op: 'rename'; name: string }
+  /** A new address, `/u/<handle>`: 2 to 24 lower case letters, digits and underscores. */
+  | { op: 'handle'; handle: string }
   | { op: 'settings'; settings: Partial<AccountSettings> }
 
 /** What every page knows about the signed-in visitor (the header's account menu). */
