@@ -9,7 +9,7 @@ import RankEmblem from '../ui/RankEmblem.vue'
 import Skeleton from '../ui/Skeleton.vue'
 import { assetUrl, champIcon, championName, nameOf as assetName } from '../../lib/assets.js'
 import { SERVER } from '../../lib/board.js'
-import { profilePath, quotaRefusal } from '../../lib/format.js'
+import { compact, profilePath, quotaRefusal } from '../../lib/format.js'
 import { since } from '../../lib/ladders.js'
 import type { LiveCheck, LiveGame } from '../../lib/types.js'
 
@@ -163,7 +163,13 @@ const hrefOf = (p: Player) => {
 }
 const record = (p: Player) => {
   const c = p.championStats
-  if (!c?.games) return `First stored game on ${championName(p.championId)}`
+  if (!c?.games) {
+    // No stored game says nothing about real games: show the mastery their app synced instead.
+    const m = p.mastery
+    return m
+      ? `${championName(p.championId)} · M${m.level}, ${compact(m.points)} pts`
+      : `No stored game on ${championName(p.championId)}`
+  }
   return `${c.games} ${c.games === 1 ? 'game' : 'games'} on ${championName(p.championId)}, ${Math.round(c.winrate * 100)}%`
 }
 const tierLine = (p: Player) =>
