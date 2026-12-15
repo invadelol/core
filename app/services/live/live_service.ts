@@ -3,6 +3,7 @@ import { Exception } from '@adonisjs/core/exceptions'
 import logger from '@adonisjs/core/services/logger'
 import Summoner from '#models/summoner'
 import Rank from '#models/rank'
+import PlayerMastery from '#models/player_mastery'
 import riotApiService from '#services/riot/api'
 import { inBackground } from '#services/riot/client'
 import { normalizePlatform } from '#services/riot/routing'
@@ -31,7 +32,8 @@ import { SyncGuard } from '#utils/sync_guard'
  * - each other player's Solo/Duo rank: the stored one when it is recent, else league-v4 behind
  *   every visitor's own request (`inBackground`, a few at a time), kept `RANK_MS`; a rank Riot
  *   cannot give right now is left out, never guessed;
- * - their games on their champion: the games already stored, no request.
+ * - their games on their champion: the games already stored, no request; their mastery on it,
+ *   when none is stored, from the top ten their desktop app synced (`player_mastery`), no request.
  *
  * An address may ask Riot a few times per window (the route's quota, `riot_quota.ts`), so a page
  * left open or a script cannot spend the key; a kept answer costs nothing and is never counted.
@@ -142,7 +144,7 @@ class LiveService {
           .filter(isPuuid)
       ),
     ]
-    const [stored, games] = await Promise.all([
+    const [stored, games, mastery] = await Promise.all([
       ids.length
         ? Rank.query()
             .whereIn('puuid', ids)
@@ -153,6 +155,12 @@ class LiveService {
             .catch(() => [])
         : [],
       recentGamesOf(data, ids, platform).catch(() => []),
+      // shortcut: the live PUUID's own row only, not its aliases; widen if mastery rows land under another key.
+      ids.length
+        ? PlayerMastery.query()
+            .whereIn('puuid', ids)
+            .catch(() => [])
+        : [],
     ])
     const known = new Map<string, LobbyRank>()
     const recent = new Set<string>()
@@ -178,7 +186,8 @@ class LiveService {
         else if (read.rank === null) known.delete(id)
       }).catch((error) => logger.warn({ err: error }, 'live ranks unreadable'))
     }
-    return buildLiveGame(data, [...known.values()], games, statuses)
+    const masteries = new Map(mastery.map((m) => [m.puuid, m.entries ?? []]))
+    return buildLiveGame(data, [...known.values()], games, statuses, masteries)
   }
 }
 

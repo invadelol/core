@@ -1,6 +1,7 @@
 import { positionOf, type Position } from '@invadelol/ui/logic'
 import { assignPositions, POSITION_ORDER } from '#services/live/positions'
 import type { RankStatus } from '#services/live/ranks'
+import type { ObservedMastery } from '#types/desktop'
 
 /** Stored games read per player: the champion record and the lanes come from these. */
 export const LOBBY_HISTORY_GAMES = 100
@@ -74,6 +75,11 @@ export interface LiveParticipant {
   mainPosition: Position | null
   /** Share of their stored games on this champion, 0 to 1. */
   championShare: number | null
+  /**
+   * Their stored mastery on this champion (level, points), from the top ten their app last
+   * synced; null when none. What "games on it" cannot say when the games were never stored.
+   */
+  mastery: { level: number; points: number } | null
   /** Teammates in this game they were on the same team with in two or more stored games. */
   premade: string[]
   rank: {
@@ -105,6 +111,11 @@ export interface LiveGame {
 /** Riot's puuids; anything else (a bot's empty id) is never looked up. */
 export const isPuuid = (id: unknown): id is string =>
   typeof id === 'string' && /^[a-zA-Z0-9_-]{78}$/.test(id)
+
+const masteryOn = (entries: readonly ObservedMastery[] | undefined, championId: number) => {
+  const found = entries?.find((e) => e.championId === championId)
+  return found ? { level: found.championLevel, points: found.championPoints } : null
+}
 
 const emptyCounts = () => POSITION_ORDER.map(() => 0)
 
@@ -183,7 +194,8 @@ export function buildLiveGame(
   data: SpectatorGame,
   ranks: readonly LobbyRank[],
   games: readonly LobbyGame[],
-  rankStatuses: ReadonlyMap<string, RankStatus> = new Map()
+  rankStatuses: ReadonlyMap<string, RankStatus> = new Map(),
+  masteries: ReadonlyMap<string, readonly ObservedMastery[]> = new Map()
 ): LiveGame {
   const byPlayer = new Map<string, LobbyGame[]>()
   for (const game of games) {
@@ -218,6 +230,7 @@ export function buildLiveGame(
         streak: context.streak,
         mainPosition: context.mainPosition,
         championShare: context.championShare,
+        mastery: masteryOn(tracked ? masteries.get(p.puuid!) : undefined, p.championId),
         premade: [],
         rankStatus:
           (tracked && rankStatuses.get(p.puuid!)) || (rank?.tier ? 'ranked' : 'unavailable'),
