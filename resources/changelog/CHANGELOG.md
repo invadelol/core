@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.3.13 - 2026-12-16
+
+### New
+
+- **Draft advice in champ select.** A draft model trained on ranked games rates the champions you can pick: for your seat it says which ones the draft favours and why (lane, counters, synergy, scaling). It shows in the champ select overlay and on the Live page, and replaces the Counters and Draft odds overlays. <!-- highlight --> <!-- image draft.webp -->
+- **Region themes.** Thirteen regions of Runeterra dress the whole window, from Piltover and Zaun to the Void, Ixtal and Bandle City, and the in-game overlays take the theme's accent. Settings → Appearance. <!-- highlight --> <!-- image themes.webp -->
+- **A theme of your own.** In Appearance, Your theme is made of six picks: dark or light, the accent, the background tint, the brightness, the glow and the text contrast.
+- **Tabs in the main window.** A champion, a player or a clip opens in its own tab; pin the ones you keep, close the others. Settings → Appearance turns the tabs off, or their sounds on. <!-- highlight --> <!-- image tabs.webp -->
+- **Champions becomes Meta.** One page with picture tabs: Champions, Items, Runes, Duos, One-tricks, Stats and Patch.
+- **Every one-trick of every champion,** with a search for champions and players, a champion picker and a flag on each server.
+- **Play and copy a clip without your microphone.** Clips keep the game's sound on a track of its own.
+- **Choose which objectives make a clip:** steals, dragons, Baron, Herald and Voidgrubs, towers. Settings → Recording.
+- **900p recording.**
+
+### Changed
+
+- **A new first launch.** The clips, champ select and overlays steps are redone: champ select as the League client shows it, the overlays on a real game screen.
+- **The Build path overlay hides once your build is complete,** and comes back next game.
+- **Champions and Matchups keep their answers:** coming back to a page shows it at once.
+- **Item rows have no hole:** an empty slot goes to the end.
+- **Home's Match history uses the history page's win and loss colours.**
+- **Full-page errors and empty pages** show the poro and the way out.
+
+### Fixed
+
+- **The Objectives overlay stays centred** when its width changes.
+- **A game's detail opens on the profile's player,** not on the first player of the blue side.
+- **Loading screen plates sit on the right players** on the red side and in ARAM.
+- **The overlays stay up** while one of Invade's own windows is in front.
+- **A disabled overlay shows a crossed eye** instead of a label that covered long names.
+
+## 0.3.12 - 2026-12-09
+
+### Changed
+
+- **The window answers your hand.** Buttons, rows, tabs and switches share one hover, one press and one focus, and the mark of a tab or a filter slides to the one you pick.
+- **The poro looks at your pointer,** and you can pet it.
+- **No more tooltips in the sidebar.**
+
+### Fixed
+
+- **Wrapped for an account League never opened on this PC.** Home offers Wrapped only for accounts it can read here, and Wrapped no longer says the account is not yours: it waits for League to sign in to it.
+
+## 0.3.11 - 2026-12-08
+
+### New
+
+- **Invade Wrapped 2026 on Home.** Your year of League as a story made to share, read from the League client. <!-- highlight --> <!-- image wrapped.webp -->
+
 ## 0.3.10 - 2026-12-07
 
 ### New
