@@ -14,6 +14,7 @@ defineProps<{ publisher: LegalPublisher }>()
     <h2>Publisher</h2>
     <ul>
       <li v-if="publisher.name">{{ publisher.name }}</li>
+      <li v-if="publisher.registration">{{ publisher.registration }}</li>
       <li v-if="publisher.address">{{ publisher.address }}</li>
       <li v-if="publisher.email">
         <a :href="`mailto:${publisher.email}`">{{ publisher.email }}</a>

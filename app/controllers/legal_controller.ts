@@ -12,7 +12,9 @@ const value = (key: Parameters<typeof env.get>[0]) => {
 const DEFAULTS = {
   name: 'Louis Leschevin',
   email: 'louis.leschevin@gmail.com',
-  address: '1005 Haute Folie, 14200 Hérouville-Saint-Clair, France',
+  address: '126 B rue François Mitterrand, 76920 Amfreville-la-Mi-Voie, France',
+  /** Legal form and registration numbers, as the company register lists them. */
+  registration: 'Entrepreneur individuel (EI), SIREN 102 121 761, VAT FR10102121761',
   /** OVHcloud's head office; the servers run in its Gravelines data centre. */
   host: 'OVH SAS, 2 rue Kellermann, 59100 Roubaix, France, +33 9 72 10 10 07',
 }
@@ -27,6 +29,7 @@ export function legalPublisher(): LegalPublisher {
     name: value('LEGAL_PUBLISHER_NAME') ?? DEFAULTS.name,
     email: value('LEGAL_CONTACT_EMAIL') ?? DEFAULTS.email,
     address: value('LEGAL_ADDRESS') ?? DEFAULTS.address,
+    registration: value('LEGAL_REGISTRATION') ?? DEFAULTS.registration,
     phone: value('LEGAL_PHONE'),
     host,
     hostCompany: host ? host.split(',')[0].trim() || null : null,

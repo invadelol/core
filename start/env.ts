@@ -132,6 +132,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   LEGAL_CONTACT_EMAIL: Env.schema.string.optional(),
   /** Unset: the publisher is a private individual whose identity the host holds (LCEN 6-III-2). */
   LEGAL_ADDRESS: Env.schema.string.optional(),
+  LEGAL_REGISTRATION: Env.schema.string.optional(),
   LEGAL_PHONE: Env.schema.string.optional(),
   /** The host in one line: company, address, phone. The company is the text before the first comma. */
   LEGAL_HOST: Env.schema.string.optional(),
