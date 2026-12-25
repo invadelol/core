@@ -58,8 +58,13 @@ export interface StatsCacheOptions {
 }
 
 const DAY_MS = 86_400_000
-/** A load holds its key's lock at most this long (a crashed process frees it this way). */
-const LOCK_MS = 60_000
+/**
+ * A load holds its key's lock at most this long: past the longest read a load allows (the tier
+ * lists' 300 s; the stats studio's 120 s), or a second process would start the same read before
+ * the first ends. A crashed process frees its locks this way: until then a stale answer is served
+ * without a refresh, and a missing one is loaded after `waitMs`.
+ */
+const LOCK_MS = 6 * 60_000
 
 interface Entry {
   at: number
@@ -179,7 +184,9 @@ export class StatsCache {
 
   /**
    * A stale answer's refresh, in the background: once per key in this process, and only by the
-   * process holding the lock. It fails quietly; the stale answer stays until `keepMs`.
+   * process holding the lock. A fresh answer another process left in Redis is taken as is: it is
+   * looked for once the lock is held, as a load writes its answer before it lets the lock go.
+   * It fails quietly; the stale answer stays until `keepMs`.
    */
   #refresh(full: string, load: () => Promise<unknown>) {
     if (this.#loading.has(full) || this.#refreshing.has(full)) return
@@ -189,6 +196,11 @@ export class StatsCache {
       const owner = await this.#options.store.set(lock, '1', LOCK_MS, true).catch(() => true)
       if (!owner) return
       try {
+        const stored = await this.#read(full)
+        if (stored && this.#options.now() - stored.at < this.#options.freshMs) {
+          this.#remember(full, stored)
+          return
+        }
         await this.#compute(full, load)
       } finally {
         await this.#options.store.del(lock).catch(() => {})
