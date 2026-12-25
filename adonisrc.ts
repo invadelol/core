@@ -137,6 +137,10 @@ export default defineConfig({
       reloadServer: false,
     },
   ],
+  // @adonisjs/vite runs Vite inside the app, and `onBuildStarting` builds the assets. Without this, ace
+  // finds vite.config.ts and starts a Vite of its own too: an unused dev server beside every `ace test`
+  // and `ace serve`, and a second full client build in every `ace build`.
+  assetsBundler: false,
   hooks: {
     onBuildStarting: [() => import('@adonisjs/vite/build_hook')],
   },
