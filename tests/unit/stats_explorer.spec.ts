@@ -1,5 +1,11 @@
 import { test } from '@japa/runner'
-import { LENGTHS, lengthWin, studioRows } from '#services/stats_explorer_service'
+import {
+  LENGTHS,
+  STUDIO_GAMES,
+  lengthWin,
+  studioRows,
+  studioStep,
+} from '#services/stats_explorer_service'
 import type { RoleStat } from '#services/champion_stats'
 import { METRICS, STATS, emptyText, fmt, oldStat, statOf } from '../../inertia/lib/studio.js'
 
@@ -38,6 +44,18 @@ test.group('Stats explorer', () => {
     // Twenty games say nothing yet.
     assert.isNull(lengthWin(buckets, 35, 999))
     assert.isNull(lengthWin([], 0, 25))
+  })
+
+  test('reads every game up to its size, then a sample that stays near it', ({ assert }) => {
+    assert.equal(studioStep(0), 1)
+    assert.equal(studioStep(STUDIO_GAMES), 1)
+    assert.equal(studioStep(STUDIO_GAMES + 1), 2)
+    // A patch of 1.5 M Emerald+ games, 3 M at every rank.
+    for (const games of [1_494_456, 3_046_606]) {
+      const step = studioStep(games)
+      assert.isAtMost(games / step, STUDIO_GAMES)
+      assert.isAbove(games / step, STUDIO_GAMES * 0.75)
+    }
   })
 
   test('sums every role of a champion when no role is asked', ({ assert }) => {
