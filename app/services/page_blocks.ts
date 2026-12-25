@@ -48,6 +48,9 @@ export async function settle(blocks: Blocks, ms: number) {
   return { ready: { ...ready }, waiting: Object.keys(blocks).filter((key) => !(key in ready)) }
 }
 
+/** A request's longest wait for the stats studio: the read goes on, cached for the next visitor. */
+export const STUDIO_WAIT_MS = 30_000
+
 /** The value of `load` if it comes within `ms`, else `undefined` (it keeps loading for later). */
 export async function within<T>(load: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: NodeJS.Timeout | undefined

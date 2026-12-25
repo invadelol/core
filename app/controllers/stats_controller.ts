@@ -4,7 +4,7 @@ import statsExplorerService from '#services/stats_explorer_service'
 import { ROLE_OF, positionOf } from '#services/champion_stats'
 import { latestPatch } from '#services/ranked_games_service'
 import { BRACKET_TEXT, breadcrumbs, count, meta, notFoundPage } from '#services/page_meta'
-import { onceEach, settle } from '#services/page_blocks'
+import { STUDIO_WAIT_MS, onceEach, settle, within } from '#services/page_blocks'
 import { patchText } from '../../inertia/lib/patches.js'
 import { METRICS, STATS, oldStat, statOf, type Metrics } from '../../inertia/lib/studio.js'
 
@@ -28,7 +28,7 @@ async function studioData(query: Record<string, unknown>) {
   if (!filter) return { patch: null, position, patches, filter, rows: [], game: null, lane: null }
   const [role, game, lane, updatedAt] = await Promise.all([
     statsExplorerService.roleRows(filter, position).catch(() => null),
-    statsExplorerService.studio(filter, position).catch(() => null),
+    within(statsExplorerService.studio(filter, position), STUDIO_WAIT_MS).catch(() => null),
     statsExplorerService.lane(filter, position).catch(() => null),
     statsExplorerService.updatedAt(filter.patch).catch(() => null),
   ])
@@ -51,7 +51,7 @@ async function studioData(query: Record<string, unknown>) {
     roleGames: rows.reduce((n, r) => n + r.games, 0),
     previousPatch: role?.previousPatch ?? null,
     updatedAt,
-    game: listed(game),
+    game: listed(game ?? null),
     lane: listed(lane),
   }
 }
@@ -112,7 +112,10 @@ export default class StatsController {
     )
     const loads: Record<string, () => Promise<unknown>> = {}
     if (needs.has('game')) {
-      loads.game = async () => listed(await statsExplorerService.studio(filter, position))
+      loads.game = async () => {
+        const found = await within(statsExplorerService.studio(filter, position), STUDIO_WAIT_MS)
+        return found && listed(found)
+      }
     }
     if (needs.has('lane')) {
       loads.lane = async () => listed(await statsExplorerService.lane(filter, position))
