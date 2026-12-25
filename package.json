@@ -11,7 +11,7 @@
     "test": "node ace test",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsgo --noEmit",
     "clickhouse:migrate": "node ace clickhouse:migration:run",
     "clickhouse:migrate:status": "node ace clickhouse:migration:status",
     "clickhouse:migrate:fresh": "node ace clickhouse:migration:fresh"
@@ -50,6 +50,7 @@
     "@types/luxon": "^3.7.1",
     "@types/node": "^22.15.18",
     "@types/node-cron": "^3.0.11",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "@vitejs/plugin-vue": "^6.0.3",
     "eslint": "^9.26.0",
     "hot-hook": "^0.4.0",
