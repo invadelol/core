@@ -8,8 +8,8 @@ import type { AccountProvider } from '../../lib/account_types.js'
 
 /**
  * /signin: Continue with Discord or Google, on the scene of the League client's login. Where the
- * person was heading (`next`) goes through the provider and back. A suspended account comes back here with its
- * own state: no button, a way to reach the team.
+ * person was heading (`next`) goes through the provider and back. A suspended account comes back
+ * here with its own state: no button, a way to reach the team.
  */
 const props = defineProps<{
   next: string
@@ -68,8 +68,8 @@ const href = (provider: AccountProvider) =>
       </div>
       <p v-if="message" class="au-err" role="alert">{{ message }}</p>
       <p class="au-n">
-        We keep your name and email. Your email is never public.
-        <Link href="/privacy">Privacy</Link>
+        By continuing, you accept our <Link href="/legal#terms">Terms</Link> and
+        <Link href="/privacy">Privacy Policy</Link>.
       </p>
     </template>
   </AuthScene>
