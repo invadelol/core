@@ -67,7 +67,10 @@ const href = (provider: AccountProvider) =>
         >
       </div>
       <p v-if="message" class="au-err" role="alert">{{ message }}</p>
-      <p class="au-n">We keep your name, never your email. <Link href="/privacy">Privacy</Link></p>
+      <p class="au-n">
+        We keep your name and email. Your email is never public.
+        <Link href="/privacy">Privacy</Link>
+      </p>
     </template>
   </AuthScene>
 </template>

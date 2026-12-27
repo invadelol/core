@@ -106,12 +106,19 @@ createServer(async (req, res) => {
         sub: token.id,
         name: `${token.name} Example`,
         given_name: token.name,
+        email: `${token.id}@example.com`,
+        email_verified: true,
+        picture: 'https://lh3.googleusercontent.com/a/mock',
       })
     }
     return json(res, 200, {
       id: token.id,
       username: token.name.toLowerCase(),
       global_name: token.name,
+      email: `${token.id}@example.com`,
+      verified: true,
+      avatar: 'a1b2c3',
+      locale: 'en-US',
     })
   }
 

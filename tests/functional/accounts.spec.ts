@@ -511,7 +511,16 @@ test.group('Invade accounts', (group) => {
       if (href.includes('token')) {
         return new Response(JSON.stringify({ access_token: 'token' }), { status: 200 })
       }
-      return new Response(JSON.stringify({ id: subject, global_name: 'Briar' }), { status: 200 })
+      const me = {
+        id: subject,
+        global_name: 'Briar',
+        username: 'briar_signal',
+        avatar: 'a_1f2e',
+        locale: 'fr',
+        email: 'briar@example.com',
+        verified: false,
+      }
+      return new Response(JSON.stringify(me), { status: 200 })
     }) as typeof fetch
 
     const saved = { id: env.get('DISCORD_CLIENT_ID'), secret: env.get('DISCORD_CLIENT_SECRET') }
@@ -521,7 +530,7 @@ test.group('Invade accounts', (group) => {
       const start = await http.get('/auth/discord?next=/account').redirects(0)
       start.assertStatus(302)
       const location = new URL(start.header('location')!)
-      assert.equal(location.searchParams.get('scope'), 'identify')
+      assert.equal(location.searchParams.get('scope'), 'identify email')
       const flow = start.cookie('invade_oauth')?.value
       assert.exists(flow)
       const back = await http
@@ -535,6 +544,11 @@ test.group('Invade accounts', (group) => {
       accounts.users.push(row.user_id)
       const user = await db.from('invade_user').where('id', row.user_id).first()
       assert.match(user.handle, /^briar\d*$/)
+      // Discord has not verified that address: it is not kept.
+      assert.isNull(row.email)
+      assert.equal(row.username, 'briar_signal')
+      assert.equal(row.avatar_url, `https://cdn.discordapp.com/avatars/${subject}/a_1f2e.png`)
+      assert.equal(row.locale, 'fr')
 
       // A state that does not match is refused.
       const wrong = await http
@@ -555,7 +569,14 @@ test.group('Invade accounts', (group) => {
         seen.push(init!.body as URLSearchParams)
         return new Response(JSON.stringify({ access_token: 'token' }), { status: 200 })
       }
-      const me = { sub: subject, given_name: 'Rowan', name: 'Rowan Example' }
+      const me = {
+        sub: subject,
+        given_name: 'Rowan',
+        name: 'Rowan Example',
+        email: 'rowan@example.com',
+        email_verified: true,
+        picture: 'https://lh3.googleusercontent.com/a/rowan-picture',
+      }
       return new Response(JSON.stringify(me), { status: 200 })
     }) as typeof fetch
     return seen
@@ -582,7 +603,7 @@ test.group('Invade accounts', (group) => {
       const start = await http.get('/auth/google?next=/account').redirects(0)
       start.assertStatus(302)
       const location = new URL(start.header('location')!)
-      assert.equal(location.searchParams.get('scope'), 'openid profile')
+      assert.equal(location.searchParams.get('scope'), 'openid email profile')
       assert.equal(location.searchParams.get('code_challenge_method'), 'S256')
       const flow = start.cookie('invade_oauth')?.value
       const state = location.searchParams.get('state')
@@ -609,6 +630,23 @@ test.group('Invade accounts', (group) => {
       const user = await db.from('invade_user').where('id', row.user_id).first()
       assert.equal(user.display_name, 'Rowan')
       assert.match(user.handle, /^rowan\d*$/)
+
+      // The details are kept; only the owner's settings page says the address, nothing says the rest.
+      assert.equal(row.email, 'rowan@example.com')
+      assert.equal(row.full_name, 'Rowan Example')
+      assert.equal(row.avatar_url, 'https://lh3.googleusercontent.com/a/rowan-picture')
+      const token = await sessionService.create(row.user_id)
+      const as = (path: string) => http.get(path).withCookie('invade_session', token)
+      const settings = await as('/account/settings')
+      settings.assertTextIncludes('rowan@example.com')
+      assert.notInclude(settings.text(), 'Rowan Example')
+      for (const path of ['/api/account', '/account', `/u/${user.handle}`]) {
+        const page = await as(path)
+        page.assertStatus(200)
+        for (const secret of ['rowan@example.com', 'Rowan Example', 'rowan-picture']) {
+          assert.notInclude(page.text(), secret, path)
+        }
+      }
     } finally {
       restore()
     }

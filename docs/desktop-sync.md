@@ -1021,12 +1021,15 @@ of the site to go on to), `/account` (Favorites), `/account/settings`, `/account
 fifty a page, `cursor` for the next). A browser session is a random token in an HttpOnly,
 `SameSite=Lax` cookie (core keeps its SHA-256), valid 60 days from the last visit. Every browser
 write must carry the site's own `Origin` (`ACCOUNT_ORIGIN`). Signed-in pages are never served
-from or stored in the shared page cache. Only the provider's stable id and a display name are
-read (Discord `identify`; Google `openid profile`, the given name); no e-mail address is asked for
-or kept. `user.providers` lists the account's sign-ins, `discord` and `google`. A handle is made
-from that name at the first sign-in (lower case letters, digits and underscores, 2 to 24, a number
-added when it is taken). Deleting the account deletes its follows (both ways), saved items, builds and clips with
-their files.
+from or stored in the shared page cache. Read from the provider (Discord `identify email`; Google
+`openid email profile`): its stable id, a display name (Google's given name), the e-mail address it
+has verified, and the username, full name, picture address and language it gives. All but the
+display name stay with the sign-in: the address is shown to its owner on `/account/settings`,
+nothing of it is in an answer to the app.
+`user.providers` lists the account's sign-ins, `discord` and `google`. A handle is made from the
+display name at the first sign-in (lower case letters, digits and underscores, 2 to 24, a number
+added when it is taken). Deleting the account deletes its follows (both ways), saved items, builds
+and clips with their files.
 
 ## 11. Clips (contract v1.7, v1.8)
 

@@ -34,6 +34,8 @@ const props = defineProps<{
   account: InvadeAccountData
   /** The sign-ins set up on this server. */
   signInMethods: AccountProvider[]
+  /** The e-mail address each sign-in gave: only this page shows it, only to its owner. */
+  signInEmails: Partial<Record<AccountProvider, string>>
   /** Why adding a sign-in did not go through. */
   signInError: string | null
 }>()
@@ -255,6 +257,9 @@ async function removeAll() {
                     :size="18"
                   />{{ PROVIDER_NAMES[s.provider] }}</span
                 >
+                <span v-if="signInEmails[s.provider]" class="meta">{{
+                  signInEmails[s.provider]
+                }}</span>
               </span>
               <span v-if="s.connected" class="ac-quiet">Connected</span>
               <a

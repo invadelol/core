@@ -59,8 +59,13 @@ export default class AccountController {
   async settings(ctx: HttpContext) {
     if (!ctx.invadeUser) return signInFirst(ctx)
     const error = ctx.request.input('error')
+    const [account, signInEmails] = await Promise.all([
+      accountService.snapshot(ctx.invadeUser),
+      sessionService.emails(ctx.invadeUser.id),
+    ])
     return ctx.inertia.render('account/settings', {
-      account: await accountService.snapshot(ctx.invadeUser),
+      account,
+      signInEmails,
       signInMethods: availableProviders(),
       signInError: typeof error === 'string' && LINK_ERRORS.has(error) ? error : null,
       robots: 'noindex, nofollow',

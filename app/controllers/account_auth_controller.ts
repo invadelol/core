@@ -105,13 +105,19 @@ export default class AccountAuthController {
           flow.linkTo,
           flow.provider,
           person.subject,
-          person.name
+          person.name,
+          person.details
         )
         if (result === 'taken') return failed('taken')
         track('account_provider_added', { provider: flow.provider }, { profileId: flow.linkTo })
         return response.redirect(safeNext(flow.next))
       }
-      const userId = await sessionService.signIn(flow.provider, person.subject, person.name)
+      const userId = await sessionService.signIn(
+        flow.provider,
+        person.subject,
+        person.name,
+        person.details
+      )
       if (await moderation.suspended(userId)) return response.redirect('/signin?error=suspended')
       if (ctx.invadeUser?.id !== userId) {
         await sessionService.destroy(request.cookie(SESSION_COOKIE))

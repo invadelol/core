@@ -14,6 +14,36 @@ export interface SignedIn {
 }
 
 export const SESSION_COOKIE = 'invade_session'
+
+/**
+ * What a provider says of the person besides their id and name. Private: kept with the sign-in,
+ * in no answer of the site or the app but their e-mail on their own settings page.
+ */
+export interface IdentityDetails {
+  /** Verified by the provider. */
+  email: string | null
+  username: string | null
+  fullName: string | null
+  avatarUrl: string | null
+  locale: string | null
+}
+
+const NO_DETAILS: IdentityDetails = {
+  email: null,
+  username: null,
+  fullName: null,
+  avatarUrl: null,
+  locale: null,
+}
+
+const columnsOf = (details: IdentityDetails) => ({
+  email: details.email,
+  username: details.username,
+  full_name: details.fullName,
+  avatar_url: details.avatarUrl,
+  locale: details.locale,
+})
+
 /** How long a session lasts without a visit; each visit past half of it starts it again. */
 const SESSION_DAYS = 60
 const DAY_MS = 86_400_000
@@ -101,13 +131,18 @@ class SessionService {
 
   /**
    * The Invade account a provider identity belongs to, created with its handle on the first
-   * sign-in. Later sign-ins keep the account as it is and only note the name the provider gives
-   * now.
+   * sign-in. Later sign-ins keep the account as it is and only note the name and the details
+   * the provider gives now.
    */
-  async signIn(provider: AccountProvider, subject: string, name: string): Promise<string> {
+  async signIn(
+    provider: AccountProvider,
+    subject: string,
+    name: string,
+    details: IdentityDetails = NO_DETAILS
+  ): Promise<string> {
     const providerName = name.slice(0, 100)
     return db.transaction(async (trx) => {
-      const owner = await this.#ownerOf(trx, provider, subject, providerName)
+      const owner = await this.#ownerOf(trx, provider, subject, providerName, details)
       if (owner) return owner
       const displayName = name.replace(/\s+/g, ' ').trim().slice(0, 32) || 'Player'
       const [user] = await trx
@@ -115,9 +150,13 @@ class SessionService {
         .insert({ display_name: displayName, handle: await freeHandle(trx, displayName) })
         .returning('id')
       const userId: string = typeof user === 'object' ? user.id : user
-      await trx
-        .table('invade_identity')
-        .insert({ provider, subject, user_id: userId, display_name: providerName })
+      await trx.table('invade_identity').insert({
+        provider,
+        subject,
+        user_id: userId,
+        display_name: providerName,
+        ...columnsOf(details),
+      })
       return userId
     })
   }
@@ -131,27 +170,50 @@ class SessionService {
     userId: string,
     provider: AccountProvider,
     subject: string,
-    name: string
+    name: string,
+    details: IdentityDetails = NO_DETAILS
   ): Promise<'linked' | 'taken'> {
     const providerName = name.slice(0, 100)
     return db.transaction(async (trx) => {
-      const owner = await this.#ownerOf(trx, provider, subject, providerName)
+      const owner = await this.#ownerOf(trx, provider, subject, providerName, details)
       if (owner) return owner === userId ? 'linked' : 'taken'
-      const added = await trx.rawQuery(
-        `INSERT INTO invade_identity (provider, subject, user_id, display_name)
-         VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING subject`,
-        [provider, subject, userId, providerName]
-      )
-      return added.rows.length ? 'linked' : 'taken'
+      const added = await trx
+        .knexQuery()
+        .table('invade_identity')
+        .insert({
+          provider,
+          subject,
+          user_id: userId,
+          display_name: providerName,
+          ...columnsOf(details),
+        })
+        .onConflict()
+        .ignore()
+        .returning('subject')
+      return added.length ? 'linked' : 'taken'
     })
   }
 
-  /** Whose identity this is, its name refreshed; null when nobody signed in with it yet. */
+  /**
+   * The e-mail address each sign-in gave, for the person's own settings page only: it is in no
+   * other answer of the site or the app.
+   */
+  async emails(userId: string): Promise<Partial<Record<AccountProvider, string>>> {
+    const rows = await db
+      .from('invade_identity')
+      .where('user_id', userId)
+      .whereNotNull('email')
+      .select('provider', 'email')
+    return Object.fromEntries(rows.map((row) => [row.provider, row.email]))
+  }
+
+  /** Whose identity this is, its name and details refreshed; null when nobody used it yet. */
   async #ownerOf(
     trx: TransactionClientContract,
     provider: AccountProvider,
     subject: string,
-    providerName: string
+    providerName: string,
+    details: IdentityDetails
   ) {
     const existing = await trx
       .from('invade_identity')
@@ -162,7 +224,7 @@ class SessionService {
     await trx
       .from('invade_identity')
       .where({ provider, subject })
-      .update({ display_name: providerName })
+      .update({ display_name: providerName, ...columnsOf(details) })
     return existing.user_id as string
   }
 }

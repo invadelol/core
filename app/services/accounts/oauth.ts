@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import env from '#start/env'
-import { accountOrigin } from '#services/accounts/session_service'
+import { accountOrigin, type IdentityDetails } from '#services/accounts/session_service'
 import type { AccountProvider } from '../../../inertia/lib/account_types.js'
 
 /**
- * Sign-in with Discord and Google (OAuth 2.0 authorization code). Only the provider's stable id
- * and a display name are read: Discord's `identify` scope, Google's `openid profile`. No e-mail
- * address, no token kept: the access token is used once, for the identity, and dropped.
+ * Sign-in with Discord and Google (OAuth 2.0 authorization code). Read: the provider's stable id, a
+ * display name, the e-mail address the provider has verified, and the username, full name, picture
+ * and language it gives (Discord's `identify email`, Google's `openid email profile`). No token is
+ * kept: the access token is used once, for the identity, and dropped.
  */
 
 interface ProviderConfig {
@@ -25,7 +26,7 @@ const PROVIDERS: Record<AccountProvider, ProviderConfig> = {
     authorize: 'https://discord.com/oauth2/authorize',
     token: 'https://discord.com/api/oauth2/token',
     identity: 'https://discord.com/api/users/@me',
-    scope: 'identify',
+    scope: 'identify email',
     prompt: 'none',
     pkce: false,
   },
@@ -33,7 +34,7 @@ const PROVIDERS: Record<AccountProvider, ProviderConfig> = {
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
     token: 'https://oauth2.googleapis.com/token',
     identity: 'https://openidconnect.googleapis.com/v1/userinfo',
-    scope: 'openid profile',
+    scope: 'openid email profile',
     prompt: 'select_account',
     pkce: true,
   },
@@ -120,7 +121,7 @@ export function startFlow(provider: AccountProvider, next: string, linkTo: strin
   return { flow, url: url.href }
 }
 
-/** The person the provider vouches for: their stable id and the name they go by. */
+/** The person the provider vouches for: their stable id, the name they go by, the details. */
 export async function identify(flow: OAuthFlow, code: string) {
   const { provider } = flow
   const creds = credentials(provider)
@@ -157,7 +158,44 @@ export async function identify(flow: OAuthFlow, code: string) {
   // a public handle: the given name is enough.
   const name =
     provider === 'google' ? (data.given_name ?? data.name) : (data.global_name ?? data.username)
-  return { subject, name: typeof name === 'string' && name.trim() ? name : 'Player' }
+  return {
+    subject,
+    name: typeof name === 'string' && name.trim() ? name : 'Player',
+    details: provider === 'google' ? googleDetails(data) : discordDetails(data),
+  }
+}
+
+/** A text the provider gave, when it is one and fits its column. */
+const text = (value: unknown, max: number) =>
+  typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : null
+
+/** An address nobody proved is theirs is worth nothing: only a verified one is kept. */
+const verifiedEmail = (data: Record<string, unknown>, verified: unknown) =>
+  verified === true ? text(data.email, 320) : null
+
+function googleDetails(data: Record<string, unknown>): IdentityDetails {
+  const picture = text(data.picture, 500)
+  return {
+    email: verifiedEmail(data, data.email_verified),
+    username: null,
+    fullName: text(data.name, 200),
+    avatarUrl: picture?.startsWith('https://') ? picture : null,
+    locale: text(data.locale, 16),
+  }
+}
+
+function discordDetails(data: Record<string, unknown>): IdentityDetails {
+  const avatar = text(data.avatar, 64)
+  return {
+    email: verifiedEmail(data, data.verified),
+    username: text(data.username, 100),
+    fullName: null,
+    avatarUrl:
+      avatar && /^\w+$/.test(avatar)
+        ? `https://cdn.discordapp.com/avatars/${data.id}/${avatar}.png`
+        : null,
+    locale: text(data.locale, 16),
+  }
 }
 
 /** Only a path on this site, never another host (`//evil`, `/\evil`). */
