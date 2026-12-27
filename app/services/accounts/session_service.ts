@@ -52,7 +52,7 @@ export const digest = (token: string) => createHash('sha256').update(token).dige
 
 /**
  * The site's own origin, the only one browser account requests may come from. `ACCOUNT_ORIGIN`
- * per deployment (`https://pp.invade.lol`, `http://localhost:3333`); OAuth callbacks are built on
+ * per deployment (`https://nightly.invade.lol`, `http://localhost:3333`); OAuth callbacks are built on
  * it too, so it must match the redirect URLs registered with Discord and Google.
  */
 export function accountOrigin() {

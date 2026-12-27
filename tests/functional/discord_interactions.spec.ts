@@ -404,7 +404,7 @@ test.group('Discord interactions: the beta program', (group) => {
     const [dm] = fake.callsTo('dm')
     assert.equal(dm.args[0], APPLICANT)
     assert.include(dm.args[1].content, 'Invade-Nightly-Setup.exe')
-    assert.include(dm.args[1].content, 'pp.invade.lol')
+    assert.include(dm.args[1].content, 'nightly.invade.lol')
     assert.include(dm.args[1].content, `<#${CHANNELS.bugs}>`)
     assert.include(dm.args[1].content, `<#${CHANNELS.feedback}>`)
 
