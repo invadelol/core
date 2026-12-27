@@ -7,12 +7,15 @@ import EmptyState from '../../components/ui/EmptyState.vue'
 import Segmented from '../../components/ui/Segmented.vue'
 import Icon from '../../components/ui/Icon.vue'
 import DiscordMark from '../../components/header/DiscordMark.vue'
+import GoogleMark from '../../components/header/GoogleMark.vue'
 import { SERVER } from '../../lib/board.js'
 import { since } from '../../lib/ladders.js'
 import { rankText } from '../../lib/account_format.js'
 import { changeAccount, deleteAccount } from '../../lib/account.js'
 import {
   ACCOUNT_LIMITS,
+  PROVIDER_NAMES,
+  type AccountProvider,
   type AccountSettings,
   type ClipAudience,
   type ClipComments,
@@ -27,11 +30,25 @@ import '../../css/account.css'
  * what others may do with their name, the desktop apps connected, and deleting the account. Each
  * change is saved at once; the page shows the account as the server answered it.
  */
-const props = defineProps<{ account: InvadeAccountData }>()
+const props = defineProps<{
+  account: InvadeAccountData
+  /** The sign-ins set up on this server. */
+  signInMethods: AccountProvider[]
+  /** Why adding a sign-in did not go through. */
+  signInError: string | null
+}>()
 
 const account = shallowRef(props.account)
 const busy = ref(false)
-const notice = ref('')
+const LINK_ERRORS: Record<string, string> = {
+  taken: 'That sign-in already opens another Invade account.',
+  expired: 'The sign-in took too long or was opened twice. Try again.',
+  failed: 'The sign-in did not go through. Try again in a moment.',
+  denied: 'Sign-in was cancelled.',
+  unavailable: 'That sign-in is not available right now.',
+  busy: 'Too many sign-ins from here. Try again later.',
+}
+const notice = ref(props.signInError ? (LINK_ERRORS[props.signInError] ?? '') : '')
 
 async function apply(...ops: SiteAccountOp[]) {
   busy.value = true
@@ -60,6 +77,15 @@ function accountLine(a: InvadeAccountData['accounts'][number]) {
   const parts = [rankText(a.tier, a.division) ?? 'Unranked', SERVER[a.platform] ?? a.platform]
   return a.puuid === account.value.mainPuuid ? ['Main', ...parts].join(', ') : parts.join(', ')
 }
+
+/* ── Sign-in ──────────────────────────────────────────────────────── */
+
+/** The sign-ins the account has, then the ones it can still add here. */
+const signIns = computed(() => {
+  const has = user.value.providers
+  const more = props.signInMethods.filter((provider) => !has.includes(provider))
+  return [...has, ...more].map((provider) => ({ provider, connected: has.includes(provider) }))
+})
 
 /* ── Name ─────────────────────────────────────────────────────────── */
 
@@ -221,12 +247,23 @@ async function removeAll() {
         <section class="ac-set" aria-labelledby="ac-signin">
           <h2 id="ac-signin">Sign-in</h2>
           <ul class="card ac-list">
-            <li class="ac-row">
+            <li v-for="s in signIns" :key="s.provider" class="ac-row">
               <span class="ac-row-t">
-                <span class="h5"><DiscordMark :size="18" />Discord</span>
-                <span class="meta">{{ user.name }}</span>
+                <span class="h5"
+                  ><DiscordMark v-if="s.provider === 'discord'" :size="18" /><GoogleMark
+                    v-else
+                    :size="18"
+                  />{{ PROVIDER_NAMES[s.provider] }}</span
+                >
               </span>
-              <span class="ac-quiet">Connected</span>
+              <span v-if="s.connected" class="ac-quiet">Connected</span>
+              <a
+                v-else
+                class="btn sm"
+                :href="`/auth/${s.provider}?link=1&next=/account/settings`"
+                :aria-label="`Connect ${PROVIDER_NAMES[s.provider]}`"
+                >Connect</a
+              >
             </li>
             <li class="ac-row">
               <form

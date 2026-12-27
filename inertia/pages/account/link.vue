@@ -3,11 +3,12 @@ import { computed, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import AuthScene from '../../components/account/AuthScene.vue'
 import DiscordMark from '../../components/header/DiscordMark.vue'
+import GoogleMark from '../../components/header/GoogleMark.vue'
 import Glyph from '../../components/ui/Glyph.vue'
 import Icon from '../../components/ui/Icon.vue'
 import { profileIcon } from '../../lib/assets.js'
 import { approveLink } from '../../lib/account.js'
-import type { Viewer } from '../../lib/account_types.js'
+import { PROVIDER_NAMES, type Viewer } from '../../lib/account_types.js'
 
 /**
  * /account/link/:code: the desktop app opened this one-time link to connect itself. Nothing to
@@ -44,6 +45,10 @@ const avatar = computed(() => {
   if (!me) return null
   return me.avatarUrl ?? (me.main ? profileIcon(me.main.profileIconId) : null)
 })
+/** The account's one sign-in; null with both, as which was used is not known. */
+const via = computed(() =>
+  props.account?.providers.length === 1 ? props.account.providers[0] : null
+)
 const notMe = computed(() => `/signin?next=${encodeURIComponent(`/account/link/${props.code}`)}`)
 
 async function connect() {
@@ -85,10 +90,11 @@ async function connect() {
           <span class="au-me">
             <img v-if="avatar" :src="avatar" alt="" />
             <span v-else class="au-none"><Icon name="user" :size="36" :stroke-width="1.5" /></span>
-            <span class="au-dc"><DiscordMark :size="15" mono /></span>
+            <span v-if="via === 'discord'" class="au-dc"><DiscordMark :size="15" mono /></span>
+            <span v-else-if="via === 'google'" class="au-dc gg"><GoogleMark :size="15" /></span>
           </span>
           <b class="ell">{{ account?.name }}</b>
-          <span>Signed in with Discord</span>
+          <span>{{ via ? `Signed in with ${PROVIDER_NAMES[via]}` : `@${account?.handle}` }}</span>
         </div>
       </div>
       <template v-if="state === 'ask'">

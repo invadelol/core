@@ -450,8 +450,8 @@ router.post('/api/new-dawn/votes/:rumour', [NewDawnController, 'vote'])
  * app's link opens, and the JSON routes the pages use. Before the summoner catch-all below.
  */
 router.get('/signin', [AccountAuthController, 'page'])
-router.get('/auth/discord', [AccountAuthController, 'redirect'])
-router.get('/auth/discord/callback', [AccountAuthController, 'callback'])
+router.get('/auth/:provider', [AccountAuthController, 'redirect'])
+router.get('/auth/:provider/callback', [AccountAuthController, 'callback'])
 router.post('/signout', [AccountAuthController, 'signout'])
 router.get('/account', [AccountController, 'favorites'])
 router.get('/account/settings', [AccountController, 'settings'])

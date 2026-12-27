@@ -868,8 +868,8 @@ the text, the version and system, the screenshot and the clip. Answers
 
 ## 10. Invade accounts (contract v1.7, v1.8)
 
-A person signs in on the website with Discord: that is an **Invade account**. It is not a League
-account and not a device. It has a handle (its address on the site, `/u/<handle>`), holds the
+A person signs in on the website with Discord or Google: that is an **Invade account**. It is not
+a League account and not a device. It has a handle (its address on the site, `/u/<handle>`), holds the
 League accounts the person plays on (one of them the main, each shown on their profile or not),
 who and what they follow, the clips and matches they keep (Favorites), their builds (§14), and the
 desktop apps they connected. The app connects through the browser: no OAuth token, cookie or
@@ -1011,7 +1011,8 @@ answers these routes 404.
 - At every client sign-in, once connected, the app links the account (§2.3) and verifies it with
   `auto: true`.
 
-The website: `/signin` (Discord), `/auth/discord` and its callback, `POST /signout` (`next`: a page
+The website: `/signin` (Discord or Google), `/auth/discord`, `/auth/google` and their callbacks
+(`link=1`, signed in: the identity joins the account), `POST /signout` (`next`: a page
 of the site to go on to), `/account` (Favorites), `/account/settings`, `/account/link/:code`,
 `GET /api/account`, `POST /api/account/changes`, `POST /api/account/link`, `DELETE /api/account`,
 `PUT` and `DELETE /api/follows/:kind/:id` and `/api/saved/:kind/:id` (the site's buttons),
@@ -1020,10 +1021,11 @@ of the site to go on to), `/account` (Favorites), `/account/settings`, `/account
 fifty a page, `cursor` for the next). A browser session is a random token in an HttpOnly,
 `SameSite=Lax` cookie (core keeps its SHA-256), valid 60 days from the last visit. Every browser
 write must carry the site's own `Origin` (`ACCOUNT_ORIGIN`). Signed-in pages are never served
-from or stored in the shared page cache. Only Discord's stable id and display name are read
-(`identify`); no e-mail address is asked for or kept. A handle is made from the Discord name at
-the first sign-in (lower case letters, digits and underscores, 2 to 24, a number added when it is
-taken). Deleting the account deletes its follows (both ways), saved items, builds and clips with
+from or stored in the shared page cache. Only the provider's stable id and a display name are
+read (Discord `identify`; Google `openid profile`, the given name); no e-mail address is asked for
+or kept. `user.providers` lists the account's sign-ins, `discord` and `google`. A handle is made
+from that name at the first sign-in (lower case letters, digits and underscores, 2 to 24, a number
+added when it is taken). Deleting the account deletes its follows (both ways), saved items, builds and clips with
 their files.
 
 ## 11. Clips (contract v1.7, v1.8)

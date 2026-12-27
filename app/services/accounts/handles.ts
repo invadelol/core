@@ -2,7 +2,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
 /**
  * Handles: a person's address on the site (`/u/<handle>`), lower case letters, digits and
- * underscores, 2 to 24 characters. Made once, from the Discord name given at the first sign-in;
+ * underscores, 2 to 24 characters. Made once, from the name the provider gives at the first sign-in;
  * when that handle is taken, the first free one with a number after it (`ember2`, `ember3`…).
  */
 

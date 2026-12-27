@@ -4,7 +4,13 @@
  * the server and the pages.
  */
 
-export type AccountProvider = 'discord'
+export type AccountProvider = 'discord' | 'google'
+
+/** Each provider's name, as people read it. */
+export const PROVIDER_NAMES: Record<AccountProvider, string> = {
+  discord: 'Discord',
+  google: 'Google',
+}
 
 /** A League account as an account lists it. */
 export interface AccountProfile {
@@ -149,6 +155,8 @@ export interface Viewer {
   name: string
   handle: string
   avatarUrl: string | null
+  /** The sign-in methods attached to the account. */
+  providers: AccountProvider[]
   main: AccountProfile | null
   saved: number
   following: number

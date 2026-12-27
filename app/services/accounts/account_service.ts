@@ -189,6 +189,8 @@ class AccountService {
   async viewer(user: SignedIn): Promise<Viewer | null> {
     const counts = await db.rawQuery(
       `SELECT u.id, u.display_name, u.handle, u.main_puuid, ${SHOWN_MAIN_COLUMNS},
+         ARRAY(SELECT i.provider::text FROM invade_identity i WHERE i.user_id = u.id
+           ORDER BY i.created_at) AS providers,
          (SELECT count(*) FROM invade_saved s WHERE s.user_id = u.id)::int AS saved,
          (SELECT count(*) FROM invade_follow f WHERE f.follower_id = u.id)::int AS following,
          (SELECT count(*) FROM invade_device_user du JOIN desktop_device d ON d.id = du.device_id
@@ -212,6 +214,7 @@ class AccountService {
       name: row.display_name,
       handle: row.handle,
       avatarUrl: avatarOf(row),
+      providers: row.providers,
       main,
       saved: row.saved,
       following: row.following,

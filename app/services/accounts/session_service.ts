@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import env from '#start/env'
 import { SITE_ORIGIN } from '#services/sitemap'
+import type { AccountProvider } from '../../../inertia/lib/account_types.js'
 import { freeHandle } from '#services/accounts/handles'
 import moderation from '#services/moderation/moderation'
 
@@ -21,7 +23,7 @@ export const digest = (token: string) => createHash('sha256').update(token).dige
 /**
  * The site's own origin, the only one browser account requests may come from. `ACCOUNT_ORIGIN`
  * per deployment (`https://pp.invade.lol`, `http://localhost:3333`); OAuth callbacks are built on
- * it too, so it must match the redirect URL registered with Discord.
+ * it too, so it must match the redirect URLs registered with Discord and Google.
  */
 export function accountOrigin() {
   return (env.get('ACCOUNT_ORIGIN') || SITE_ORIGIN).replace(/\/+$/, '')
@@ -98,38 +100,70 @@ class SessionService {
   }
 
   /**
-   * The Invade account a Discord identity belongs to, created with its handle on the first
-   * sign-in. Later sign-ins keep the account as it is and only note the name Discord gives now.
+   * The Invade account a provider identity belongs to, created with its handle on the first
+   * sign-in. Later sign-ins keep the account as it is and only note the name the provider gives
+   * now.
    */
-  async signIn(subject: string, name: string): Promise<string> {
-    const discordName = name.slice(0, 100)
+  async signIn(provider: AccountProvider, subject: string, name: string): Promise<string> {
+    const providerName = name.slice(0, 100)
     return db.transaction(async (trx) => {
-      const existing = await trx
-        .from('invade_identity')
-        .where({ provider: 'discord', subject })
-        .forUpdate()
-        .first()
-      if (existing) {
-        await trx
-          .from('invade_identity')
-          .where({ provider: 'discord', subject })
-          .update({ display_name: discordName })
-        return existing.user_id as string
-      }
+      const owner = await this.#ownerOf(trx, provider, subject, providerName)
+      if (owner) return owner
       const displayName = name.replace(/\s+/g, ' ').trim().slice(0, 32) || 'Player'
       const [user] = await trx
         .table('invade_user')
         .insert({ display_name: displayName, handle: await freeHandle(trx, displayName) })
         .returning('id')
       const userId: string = typeof user === 'object' ? user.id : user
-      await trx.table('invade_identity').insert({
-        provider: 'discord',
-        subject,
-        user_id: userId,
-        display_name: discordName,
-      })
+      await trx
+        .table('invade_identity')
+        .insert({ provider, subject, user_id: userId, display_name: providerName })
       return userId
     })
+  }
+
+  /**
+   * Adds a provider identity to a signed-in account, so both sign-ins land in the same place.
+   * `taken`: the identity already opens another Invade account, or this account has another
+   * identity of the provider. Nothing moves then: accounts are never merged.
+   */
+  async link(
+    userId: string,
+    provider: AccountProvider,
+    subject: string,
+    name: string
+  ): Promise<'linked' | 'taken'> {
+    const providerName = name.slice(0, 100)
+    return db.transaction(async (trx) => {
+      const owner = await this.#ownerOf(trx, provider, subject, providerName)
+      if (owner) return owner === userId ? 'linked' : 'taken'
+      const added = await trx.rawQuery(
+        `INSERT INTO invade_identity (provider, subject, user_id, display_name)
+         VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING subject`,
+        [provider, subject, userId, providerName]
+      )
+      return added.rows.length ? 'linked' : 'taken'
+    })
+  }
+
+  /** Whose identity this is, its name refreshed; null when nobody signed in with it yet. */
+  async #ownerOf(
+    trx: TransactionClientContract,
+    provider: AccountProvider,
+    subject: string,
+    providerName: string
+  ) {
+    const existing = await trx
+      .from('invade_identity')
+      .where({ provider, subject })
+      .forUpdate()
+      .first()
+    if (!existing) return null
+    await trx
+      .from('invade_identity')
+      .where({ provider, subject })
+      .update({ display_name: providerName })
+    return existing.user_id as string
   }
 }
 

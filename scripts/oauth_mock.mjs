@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
- * A local stand-in for Discord's OAuth endpoints, to sign in on a development server without
- * Discord: set `OAUTH_MOCK_ORIGIN=http://127.0.0.1:3364` in `.env` (ignored in production) and run
+ * A local stand-in for Discord's and Google's OAuth endpoints, to sign in on a development server
+ * without them: set `OAUTH_MOCK_ORIGIN=http://127.0.0.1:3364` in `.env` (ignored in production)
+ * and run
  *
  *   node scripts/oauth_mock.mjs [port]
  *
  * The authorize page lists a few fictional people; the token and identity endpoints answer like
- * Discord's, so the site's whole flow runs: state cookie, code exchange, identity, session.
+ * the real ones, PKCE included, so the site's whole flow runs: state cookie, code exchange,
+ * identity, session.
  */
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 
 const port = Number(process.argv[2] ?? 3364)
@@ -41,7 +44,7 @@ async function form(req) {
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`)
   const [, provider, step] = url.pathname.split('/')
-  if (provider !== 'discord') return json(res, 404, { error: 'not_found' })
+  if (!['discord', 'google'].includes(provider)) return json(res, 404, { error: 'not_found' })
 
   if (step === 'authorize') {
     const q = url.searchParams
@@ -51,7 +54,10 @@ createServer(async (req, res) => {
     }
     const back = (person) => {
       const target = new URL(redirect)
-      target.searchParams.set('code', pack(person))
+      target.searchParams.set(
+        'code',
+        pack({ provider, ...person, challenge: q.get('code_challenge') })
+      )
       target.searchParams.set('state', q.get('state'))
       return target.href
     }
@@ -66,9 +72,9 @@ createServer(async (req, res) => {
     denied.searchParams.set('error', 'access_denied')
     denied.searchParams.set('state', q.get('state'))
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-    return res.end(`<!doctype html><meta charset="utf-8"><title>Mock Discord</title>
+    return res.end(`<!doctype html><meta charset="utf-8"><title>Mock ${provider}</title>
 <body style="font:15px system-ui;margin:48px auto;max-width:420px;color:#222">
-<h1 style="font-size:20px">Mock Discord sign-in</h1>
+<h1 style="font-size:20px">Mock ${provider} sign-in</h1>
 <p>Local development only. Continue as:</p>
 <ul>${PEOPLE.map((p) => `<li><a href="${escape(back(p))}">${escape(p.name)}</a></li>`).join('')}</ul>
 <p><a href="${escape(denied.href)}">Cancel</a></p></body>`)
@@ -77,9 +83,16 @@ createServer(async (req, res) => {
   if (step === 'token' && req.method === 'POST') {
     const body = await form(req)
     const code = unpack(body.get('code'))
-    if (!code?.id || !body.get('client_secret')) return json(res, 400, { error: 'invalid_grant' })
+    if (code?.provider !== provider || !body.get('client_secret')) {
+      return json(res, 400, { error: 'invalid_grant' })
+    }
+    if (code.challenge) {
+      const verifier = body.get('code_verifier') ?? ''
+      const hash = createHash('sha256').update(verifier).digest('base64url')
+      if (hash !== code.challenge) return json(res, 400, { error: 'invalid_grant' })
+    }
     return json(res, 200, {
-      access_token: pack({ id: code.id, name: code.name }),
+      access_token: pack({ provider, id: code.id, name: code.name }),
       token_type: 'Bearer',
       expires_in: 3600,
     })
@@ -87,7 +100,14 @@ createServer(async (req, res) => {
 
   if (step === 'identity') {
     const token = unpack((req.headers.authorization ?? '').replace(/^Bearer /, ''))
-    if (!token?.id) return json(res, 401, { error: 'invalid_token' })
+    if (token?.provider !== provider) return json(res, 401, { error: 'invalid_token' })
+    if (provider === 'google') {
+      return json(res, 200, {
+        sub: token.id,
+        name: `${token.name} Example`,
+        given_name: token.name,
+      })
+    }
     return json(res, 200, {
       id: token.id,
       username: token.name.toLowerCase(),
@@ -97,5 +117,5 @@ createServer(async (req, res) => {
 
   json(res, 404, { error: 'not_found' })
 }).listen(port, '127.0.0.1', () => {
-  console.log(`OAuth mock for Discord on http://127.0.0.1:${port}`)
+  console.log(`OAuth mock for Discord and Google on http://127.0.0.1:${port}`)
 })

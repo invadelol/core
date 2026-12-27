@@ -7,9 +7,10 @@ import sessionService, {
   sessionCookieOptions,
 } from '#services/accounts/session_service'
 import {
+  availableProviders,
   identify,
+  isProvider,
   safeNext,
-  signInAvailable,
   startFlow,
   type OAuthFlow,
 } from '#services/accounts/oauth'
@@ -24,7 +25,7 @@ const limiter = new FixedWindowLimiter('account:rl:')
 const flowCookieOptions = () => ({
   httpOnly: true,
   secure: secureCookies(),
-  // Lax: Discord's redirect back is a top-level GET, which carries it.
+  // Lax: the provider's redirect back is a top-level GET, which carries it.
   sameSite: 'lax' as const,
   path: '/auth',
   maxAge: 600,
@@ -33,9 +34,9 @@ const flowCookieOptions = () => ({
 const ERRORS = new Set(['expired', 'failed', 'unavailable', 'denied', 'busy', 'suspended'])
 
 /**
- * Sign-in with Discord (app/services/accounts/oauth.ts): the page, the redirect to Discord, its
- * callback, and sign-out. A session is a random token in an HttpOnly cookie; the database keeps
- * only its hash.
+ * Sign-in with Discord or Google (app/services/accounts/oauth.ts): the page, the redirect to the
+ * provider, its callback, and sign-out. A session is a random token in an HttpOnly cookie; the
+ * database keeps only its hash.
  */
 export default class AccountAuthController {
   /** The sign-in page; someone already signed in goes on to where they were heading. */
@@ -46,33 +47,45 @@ export default class AccountAuthController {
     return inertia.render('account/signin', {
       next,
       error: typeof error === 'string' && ERRORS.has(error) ? error : null,
-      available: signInAvailable(),
+      providers: availableProviders(),
       robots: 'noindex, follow',
     })
   }
 
-  async redirect({ request, response }: HttpContext) {
+  /**
+   * On to the provider. `link=1`, from the account's settings: the identity joins the account
+   * signed in here instead of opening its own.
+   */
+  async redirect({ params, request, response, invadeUser }: HttpContext) {
+    if (!isProvider(params.provider)) return response.notFound()
     const next = safeNext(request.input('next'))
+    const linkTo = request.input('link') === '1' ? (invadeUser?.id ?? null) : null
+    const failed = (error: string) =>
+      response.redirect(`${linkTo ? '/account/settings' : '/signin'}?error=${error}`)
     const allowed = await limiter.hit('signin:ip', request.ip(), 60)
-    if (!allowed.allowed) return response.redirect(`/signin?error=busy`)
-    const started = startFlow(next)
-    if (!started) return response.redirect('/signin?error=unavailable')
+    if (!allowed.allowed) return failed('busy')
+    const started = startFlow(params.provider, next, linkTo)
+    if (!started) return failed('unavailable')
     response.encryptedCookie(FLOW_COOKIE, started.flow, flowCookieOptions())
     return response.redirect(started.url)
   }
 
   async callback(ctx: HttpContext) {
-    const { request, response } = ctx
+    const { params, request, response } = ctx
+    if (!isProvider(params.provider)) return response.notFound()
     const flow = request.encryptedCookie(FLOW_COOKIE) as OAuthFlow | null
+    const failed = (error: string) =>
+      response.redirect(`${flow?.linkTo ? '/account/settings' : '/signin'}?error=${error}`)
     response.clearCookie(FLOW_COOKIE, { path: '/auth' })
     const state = request.input('state')
     const code = request.input('code')
     if (request.input('error')) {
-      // The person said no on Discord's page.
-      return response.redirect('/signin?error=denied')
+      // The person said no on the provider's page.
+      return failed('denied')
     }
     if (
       !flow ||
+      flow.provider !== params.provider ||
       flow.expires < Date.now() ||
       typeof state !== 'string' ||
       typeof code !== 'string' ||
@@ -80,23 +93,36 @@ export default class AccountAuthController {
       state.length !== flow.state.length ||
       !timingSafeEqual(Buffer.from(state), Buffer.from(flow.state))
     ) {
-      return response.redirect('/signin?error=expired')
+      return failed('expired')
     }
+    // Signed out, or in as someone else, since the settings page: the identity joins nobody.
+    if (flow.linkTo && ctx.invadeUser?.id !== flow.linkTo) return failed('expired')
 
     try {
-      const person = await identify(code)
-      const userId = await sessionService.signIn(person.subject, person.name)
+      const person = await identify(flow, code)
+      if (flow.linkTo) {
+        const result = await sessionService.link(
+          flow.linkTo,
+          flow.provider,
+          person.subject,
+          person.name
+        )
+        if (result === 'taken') return failed('taken')
+        track('account_provider_added', { provider: flow.provider }, { profileId: flow.linkTo })
+        return response.redirect(safeNext(flow.next))
+      }
+      const userId = await sessionService.signIn(flow.provider, person.subject, person.name)
       if (await moderation.suspended(userId)) return response.redirect('/signin?error=suspended')
       if (ctx.invadeUser?.id !== userId) {
         await sessionService.destroy(request.cookie(SESSION_COOKIE))
         const token = await sessionService.create(userId)
         response.cookie(SESSION_COOKIE, token, sessionCookieOptions())
       }
-      track('account_signed_in', { provider: 'discord' }, { profileId: userId })
+      track('account_signed_in', { provider: flow.provider }, { profileId: userId })
       return response.redirect(safeNext(flow.next))
     } catch (error) {
-      logger.warn({ err: error }, 'sign-in failed')
-      return response.redirect('/signin?error=failed')
+      logger.warn({ err: error, provider: flow.provider }, 'sign-in failed')
+      return failed('failed')
     }
   }
 
