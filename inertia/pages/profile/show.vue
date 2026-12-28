@@ -19,6 +19,7 @@ import CustomizePanel from '../../components/invade_profile/CustomizePanel.vue'
 import FavoritesPicker from '../../components/invade_profile/FavoritesPicker.vue'
 import CareerList from '../../components/invade_profile/CareerList.vue'
 import ProfileGames from '../../components/invade_profile/ProfileGames.vue'
+import PinnedTiers from '../../components/player_tiers/PinnedTiers.vue'
 import { useViewer } from '../../lib/account.js'
 import { browserWrite } from '../../lib/browser_write.js'
 import { profilePath } from '../../lib/format.js'
@@ -131,8 +132,8 @@ const LABELS: Record<ProfileTab, string> = {
   champions: 'Champions',
   career: 'Career',
 }
-const tabItems = computed(() =>
-  props.tabs.map((key) => {
+const tabItems = computed(() => [
+  ...props.tabs.map((key) => {
     const counts: Partial<Record<ProfileTab, number>> = {
       ...props.head.counts,
       solo: props.pro?.games.length,
@@ -145,8 +146,19 @@ const tabItems = computed(() =>
       href: `/u/${props.head.handle}${key === 'overview' ? '' : `/${key}`}`,
       count: key === 'overview' ? null : (counts[key] ?? null),
     }
-  })
-)
+  }),
+  // A page of its own: the owner makes and finds their lists there.
+  ...(props.head.owner || props.head.counts.tierLists
+    ? [
+        {
+          key: 'tier-lists',
+          label: 'Tier lists',
+          href: `/u/${props.head.handle}/tier-lists`,
+          count: props.head.counts.tierLists,
+        },
+      ]
+    : []),
+])
 
 /* ── Overview ──────────────────────────────────────────────────── */
 const showcases = computed<ShowcaseKey[]>(() =>
@@ -162,6 +174,8 @@ const has = (key: ShowcaseKey) => {
       return o.pinned !== null
     case 'favorites':
       return o.favorites.length > 0
+    case 'tierList':
+      return o.tierList !== null
     case 'signature':
       return o.signature.length > 0
     case 'clips':
@@ -174,11 +188,11 @@ const has = (key: ShowcaseKey) => {
       return o.season !== null
   }
 }
-// The clips lead beside the games: the showcases below keep the rest.
+// The tier list and the clips lead beside the games: the showcases below keep the rest.
 const columns = computed(() =>
   overviewColumns(
     showcases.value.filter(
-      (key) => has(key) && !(props.overview?.games && (key === 'pinned' || key === 'clips'))
+      (key) => has(key) && !(props.overview?.games && ['tierList', 'pinned', 'clips'].includes(key))
     )
   )
 )
@@ -242,6 +256,10 @@ const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? []
                 :owner="head.owner"
               />
               <div class="pf-col">
+                <PinnedTiers
+                  v-if="overview.tierList && showcases.includes('tierList')"
+                  :list="overview.tierList"
+                />
                 <section v-if="sideClips.length" class="pf-sec">
                   <div class="pf-hr">
                     <h2 class="pf-h">Clips</h2>
@@ -272,6 +290,10 @@ const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? []
                     <h2 class="pf-h">Favourite four</h2>
                     <FavoriteFour :skins="overview!.favorites" :big="c === 0" />
                   </section>
+                  <PinnedTiers
+                    v-else-if="key === 'tierList' && overview?.tierList"
+                    :list="overview.tierList"
+                  />
                   <section v-else-if="key === 'signature'" class="pf-sec">
                     <h2 class="pf-h">Signature champions</h2>
                     <SignatureChampions :champions="overview!.signature" :puuid-path="mainPath" />

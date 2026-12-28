@@ -1,0 +1,806 @@
+/*
+ * Player tier lists: the page, its editor, a person's lists and the list pinned on a profile. The
+ * order is said by place, size and brightness; there are no coloured blocks.
+ */
+.vb .ptl {
+  padding-top: 32px;
+  padding-bottom: 72px;
+}
+.vb .ptl-h {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+.vb .ptl-h-t {
+  flex: 1;
+  min-width: 0;
+}
+.vb .ptl-title,
+.vb .ptl-name {
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.vb .ptl-title {
+  overflow-wrap: anywhere;
+}
+.vb .ptl-by {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 10px;
+  min-height: 32px;
+}
+.vb .ptl-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.vb .ptl-author img,
+.vb .ptl-author .none {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.vb .ptl-author .none {
+  display: grid;
+  place-items: center;
+  background: var(--s3);
+  color: var(--t3);
+}
+.vb .ptl-author b {
+  font-weight: 650;
+}
+.vb .ptl-author:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vb .ptl-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--t2);
+}
+.vb .ptl-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vb .ptl .clp-dm .dm-r {
+  text-align: left;
+}
+
+/* ── Read ──────────────────────────────────────────────────────── */
+.vb .ptl-r {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 24px;
+  padding: 24px 0;
+  border-top: 1px solid var(--line);
+}
+.vb .ptl-rn {
+  padding-top: 2px;
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.vb .ptl-r[data-size='1'] .ptl-rn {
+  font-size: 17px;
+}
+.vb .ptl-r:is([data-size='2'], [data-size='3']) .ptl-rn {
+  font-size: 16px;
+  color: var(--t2);
+}
+.vb .ptl-cs {
+  --sz: 88px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 14px;
+}
+.vb .ptl-r[data-size='1'] .ptl-cs {
+  --sz: 72px;
+}
+.vb .ptl-r[data-size='2'] .ptl-cs {
+  --sz: 60px;
+}
+.vb .ptl-r[data-size='3'] .ptl-cs {
+  --sz: 52px;
+}
+.vb .ptl-c {
+  width: var(--sz);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: center;
+  color: var(--t2);
+}
+.vb .ptl-r[data-size='0'] .ptl-c {
+  font-size: 14px;
+  color: var(--t1);
+}
+.vb .ptl-c img {
+  width: var(--sz);
+  height: var(--sz);
+  margin-bottom: 6px;
+  border-radius: var(--r2);
+}
+.vb .ptl-c span {
+  display: block;
+  margin: 0 -5px;
+}
+.vb .ptl-yours {
+  margin-top: 28px;
+}
+.vb .ptl-back {
+  margin-bottom: 20px;
+}
+
+/* ── The editor ────────────────────────────────────────────────── */
+.vb .ptl-name {
+  width: 100%;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: var(--r1);
+  text-overflow: ellipsis;
+}
+.vb :is(.ptl-name, .ptl-rname):hover {
+  background: var(--s1);
+}
+.vb :is(.ptl-name, .ptl-rname):focus {
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  outline: 0;
+}
+.vb .ptl-seen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--t2);
+}
+.vb .ptl-seen:hover {
+  color: var(--t1);
+}
+.vb .ptl-word {
+  font-size: 13px;
+  color: var(--t3);
+}
+.vb .ptl-word.bad {
+  color: var(--loss);
+}
+.vb .ptl .btn:disabled,
+.vb .ptl .btn:disabled:hover {
+  opacity: 0.45;
+  cursor: default;
+}
+.vb .ptl-clash {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+  font-size: 14px;
+}
+.vb .ptl-clash p {
+  flex: 1 1 300px;
+  color: var(--t2);
+}
+.vb .ptl-clash b {
+  color: var(--t1);
+}
+.vb .ptl-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 404px;
+  gap: 48px;
+  align-items: start;
+}
+.vb .ptl-start,
+.vb .ptl-to,
+.vb .ptl-lanes {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.vb .ptl-start {
+  margin-bottom: 8px;
+}
+.vb :is(.ptl-start, .ptl-to, .ptl-lanes) button {
+  position: relative;
+  flex: none;
+  height: 40px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--t3);
+}
+.vb :is(.ptl-start, .ptl-to, .ptl-lanes) button:hover {
+  color: var(--t2);
+}
+.vb :is(.ptl-start, .ptl-to, .ptl-lanes) button.on {
+  color: var(--t1);
+}
+.vb :is(.ptl-start, .ptl-to, .ptl-lanes) button.on::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--v500);
+}
+.vb .ptl-row {
+  --sz: 68px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 172px minmax(0, 1fr) 32px;
+  gap: 16px;
+  align-items: start;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.vb .ptl-row[data-size='1'] {
+  --sz: 58px;
+}
+.vb .ptl-row[data-size='2'] {
+  --sz: 50px;
+}
+.vb .ptl-row::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 14px;
+  bottom: 14px;
+  width: 2px;
+  border-radius: 1px;
+}
+.vb .ptl-row.on::before {
+  background: var(--v500);
+}
+.vb .ptl-row.over {
+  background: linear-gradient(var(--s1), var(--s1));
+}
+.vb .ptl-rname {
+  width: 100%;
+  height: 36px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: var(--r1);
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--t2);
+  text-overflow: ellipsis;
+}
+.vb .ptl-row.on .ptl-rname {
+  color: var(--t1);
+}
+.vb .ptl-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: var(--sz);
+}
+.vb .ptl-tile {
+  position: relative;
+  width: var(--sz);
+  height: var(--sz);
+  border-radius: var(--r2);
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+  cursor: grab;
+}
+.vb .ptl-tile img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.vb .ptl-tile:hover img {
+  box-shadow: 0 0 0 2px var(--line-3);
+}
+.vb .ptl-tile.moving {
+  opacity: 0.3;
+}
+.vb .ptl-tile:is(.before, .after)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 2px;
+  background: var(--v400);
+}
+.vb .ptl-tile.after::after {
+  left: auto;
+  right: -5px;
+}
+.vb .ptl-hint {
+  font-size: 14px;
+  line-height: 36px;
+  color: var(--t3);
+}
+.vb .ptl-rmore {
+  color: var(--t3);
+}
+.vb .ptl-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 48px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--t3);
+}
+.vb .ptl-add:hover {
+  color: var(--t1);
+}
+.vb .ptl-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 90;
+  border-radius: var(--r2);
+  box-shadow: var(--drop);
+  pointer-events: none;
+}
+.vb .ptl-ghost.out {
+  opacity: 0.5;
+}
+html.tier-dragging,
+html.tier-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+/* ── The picker ────────────────────────────────────────────────── */
+.vb .ptl-pick {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  padding-left: 32px;
+  border-left: 1px solid var(--line);
+}
+.vb .ptl-to {
+  gap: 16px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.vb .ptl-to .lab {
+  flex: none;
+}
+.vb .ptl-to button {
+  max-width: 150px;
+}
+.vb .ptl-lanes {
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.vb .ptl-lanes button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+}
+.vb .ptl-all {
+  flex: 1;
+  min-height: 0;
+  margin-right: -10px;
+  padding: 14px 10px 4px 3px;
+  margin-left: -3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.vb .ptl-group + .ptl-group {
+  margin-top: 20px;
+}
+.vb .ptl-group h3 {
+  margin-bottom: 8px;
+}
+.vb .ptl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px;
+}
+.vb .ptl-grid button {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: var(--r1);
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.vb .ptl-grid img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.vb .ptl-grid button:hover img {
+  box-shadow: 0 0 0 2px var(--v500);
+}
+.vb .ptl-grid button.used img {
+  opacity: 0.24;
+  filter: grayscale(1);
+}
+.vb .ptl-none {
+  padding: 12px 0;
+  font-size: 14px;
+  color: var(--t3);
+}
+
+/* ── Menus and the share sheet ─────────────────────────────────── */
+.vb .ptl-menu {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  width: 216px;
+  max-height: calc(100vh - 16px);
+  padding: 6px;
+  overflow-y: auto;
+  border-radius: var(--r3);
+  background: var(--s2);
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    var(--drop);
+}
+.vb .ptl-menu-t {
+  padding: 6px 10px 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--t3);
+}
+.vb .ptl-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r2);
+  font-size: 14px;
+  font-weight: 550;
+  text-align: left;
+}
+.vb .ptl-menu button:is(:hover, :focus-visible) {
+  background: var(--s3);
+  outline: 0;
+}
+.vb .ptl-menu button.on {
+  color: var(--v300);
+}
+.vb .ptl-menu button.danger {
+  color: var(--loss);
+}
+.vb .ptl-menu kbd {
+  font: inherit;
+  font-size: 12px;
+  color: var(--t3);
+}
+.vb .ptl-menu hr {
+  width: calc(100% - 20px);
+  margin: 6px 10px;
+  border: 0;
+  border-top: 1px solid var(--line-2);
+}
+.vb .ptl-who {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.vb .ptl-who legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+.vb .ptl-who label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+.vb .ptl-who input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--v400);
+}
+.vb .ptl-who small {
+  display: block;
+  font-size: 13px;
+  color: var(--t3);
+}
+.vb .ptl-preview {
+  width: 100%;
+  height: auto;
+  border-radius: var(--r2);
+}
+
+/* ── A person's lists ──────────────────────────────────────────── */
+.vb .ptl-lists > li {
+  border-top: 1px solid var(--line);
+}
+.vb .ptl-lists > li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.vb .ptl-lists a {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 84px;
+  padding: 14px 0;
+}
+.vb .ptl-l-t {
+  flex: 1;
+  min-width: 0;
+}
+.vb .ptl-l-t b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 18px;
+  font-weight: 650;
+}
+.vb .ptl-lists a:hover b {
+  color: var(--v300);
+}
+.vb .ptl-l-p {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t2);
+}
+.vb .ptl-l-f {
+  display: flex;
+  gap: 6px;
+  width: 378px;
+}
+.vb .ptl-l-f img {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r1);
+}
+
+/* ── Pinned on a profile ───────────────────────────────────────── */
+.vb .ptl-pin {
+  container-type: inline-size;
+  min-width: 0;
+}
+.vb .ptl-pin-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.vb .ptl-pin-h h2 {
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.vb .ptl-pin-h h2 a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vb .ptl-pin-h .meta {
+  flex: none;
+}
+.vb .ptl-pin-h a:hover {
+  color: var(--v300);
+}
+.vb .ptl-pin h3 {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--t2);
+}
+.vb .ptl-pin ul {
+  display: flex;
+}
+.vb .ptl-pin-first h3 {
+  margin-bottom: 8px;
+  color: var(--t1);
+}
+.vb .ptl-pin-first ul {
+  gap: 10px;
+}
+.vb .ptl-pin-first li {
+  width: calc((100% - 40px) / 5);
+  max-width: 88px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.vb .ptl-pin-first img {
+  width: 100%;
+  aspect-ratio: 1;
+  margin-bottom: 5px;
+  border-radius: var(--r2);
+}
+.vb .ptl-pin-first li span {
+  display: block;
+  margin: 0 -4px;
+}
+.vb .ptl-pin-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.vb .ptl-pin-row ul {
+  gap: 6px;
+}
+.vb .ptl-pin-row img {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r1);
+}
+.vb .ptl-pin .more {
+  align-self: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--t3);
+}
+.vb .ptl-pin-first .more {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  aspect-ratio: 1;
+  font-size: 18px;
+}
+
+@media (pointer: coarse) {
+  .vb .ptl-menu button {
+    height: 44px;
+  }
+  .vb .ptl-menu kbd {
+    display: none;
+  }
+  .vb .ptl-find input {
+    font-size: 16px;
+  }
+  .vb .ptl-rmore {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (max-width: 1080px) {
+  .vb .ptl-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .vb .ptl-pick {
+    position: static;
+    max-height: none;
+    padding-left: 0;
+    border-left: 0;
+  }
+  /* The board is out of sight while choosing: the row stays named above the champions. */
+  .vb .ptl-pick-top {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0 -32px;
+    padding: 6px 32px 8px;
+    background: var(--ink-1);
+    border-top: 1px solid var(--line-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .vb .ptl-to {
+    margin-bottom: 4px;
+  }
+  .vb .ptl-all {
+    padding-top: 16px;
+    overflow: visible;
+  }
+}
+@media (max-width: 760px) {
+  .vb .ptl {
+    padding-top: 20px;
+  }
+  .vb .ptl-pick-top {
+    margin: 0 -16px;
+    padding: 6px 16px 8px;
+  }
+  .vb .ptl-h {
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .vb .ptl-h-t {
+    width: 100%;
+  }
+  .vb :is(.ptl-title, .ptl-name) {
+    font-size: 26px;
+  }
+  .vb .ptl-acts {
+    width: 100%;
+  }
+  .vb .ptl-edit .ptl-acts .btn:not(.ico) {
+    flex: 1;
+  }
+  .vb .ptl-acts .btn {
+    height: 40px;
+  }
+  .vb .ptl-acts .btn.ico {
+    width: 40px;
+  }
+  .vb .ptl-r {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 18px 0;
+  }
+  .vb .ptl-cs {
+    --sz: 72px;
+    gap: 14px 12px;
+  }
+  .vb .ptl-r[data-size='1'] .ptl-cs {
+    --sz: 60px;
+  }
+  .vb .ptl-r:is([data-size='2'], [data-size='3']) .ptl-cs {
+    --sz: 52px;
+  }
+  .vb .ptl-row {
+    --sz: 52px;
+    grid-template-columns: minmax(0, 1fr) 40px;
+    gap: 4px 8px;
+    padding: 10px 0 14px;
+  }
+  .vb .ptl-row:is([data-size='1'], [data-size='2']) {
+    --sz: 46px;
+  }
+  .vb .ptl-row::before {
+    left: -10px;
+  }
+  .vb .ptl-tiles {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .vb .ptl-rname {
+    height: 40px;
+    font-size: 16px;
+  }
+  .vb .ptl-grid {
+    grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
+  }
+  .vb .ptl-lists a {
+    flex-wrap: wrap;
+    gap: 12px 16px;
+  }
+  .vb .ptl-l-f {
+    width: 100%;
+  }
+  .vb .ptl-l-f img {
+    width: 38px;
+    height: 38px;
+  }
+}
+@media (hover: none) {
+  .vb :is(.ptl-tile, .ptl-grid button):hover img {
+    box-shadow: none;
+  }
+}

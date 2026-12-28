@@ -2,7 +2,6 @@ import riotAssets from '#services/riot/assets'
 import {
   C,
   FOOT,
-  H,
   PAD,
   W,
   drawable,
@@ -74,7 +73,7 @@ export async function playerTierCard(
   body += title([[what, C.text1]], PAD, PAD + 54, 700, { max: 84, min: 48, lines: 2 }).svg
 
   const height = drawn.reduce((n, row) => n + row.size, 0) + Math.max(0, drawn.length - 1) * 18
-  let y = Math.min(FOOT - 44 - height, H)
+  let y = FOOT - 62 - height
   drawn.forEach((row, i) => {
     const label = drawable('display', row.name) ? row.name : `Row ${i + 1}`
     const words = fit('display', label, LABEL - 22, i === 0 ? 40 : 32, 20)
@@ -93,7 +92,7 @@ export async function playerTierCard(
   // One champion alone in the first row is worth its name.
   const only = rows[0]?.champions.length === 1 ? names[rows[0].champions[0]] : ''
   if (only && drawable('display', only)) {
-    const top = FOOT - 44 - height
+    const top = FOOT - 62 - height
     const x = PAD + LABEL + SIZES[0] + 26
     body += text('display', only, C.text1, 46, x, top + SIZES[0] / 2 + 16)
   }
