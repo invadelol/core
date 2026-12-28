@@ -51,6 +51,11 @@ export class AccountError extends Exception {
     return new AccountError('Connect the app to your Invade account first.', 403, 'E_NOT_CONNECTED')
   }
 
+  /** The app speaks for another account than the one it is connected to now (§10.7). */
+  static changed() {
+    return new AccountError('This app is on another Invade account now.', 409, 'E_ACCOUNT_CHANGED')
+  }
+
   /**
    * The team suspended the Invade account: the site treats the person as signed out, and the
    * desktop app shows this instead of the account (docs/desktop-sync.md §10).

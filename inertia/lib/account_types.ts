@@ -129,6 +129,8 @@ export interface InvadeAccountData {
   counts: AccountCounts
   devices: AccountDevice[]
   settings: AccountSettings | null
+  /** Changes when any favorite of the account does: the app then reads them again (§10.7). */
+  favoritesRev: string | null
 }
 
 /** A change the app and the site both send (§10.4). */
@@ -171,6 +173,7 @@ export const emptyAccount = (): InvadeAccountData => ({
   counts: { followers: 0, following: 0, friends: 0, saved: 0 },
   devices: [],
   settings: null,
+  favoritesRev: null,
 })
 
 /** Limits, the same for the site and the app. */
