@@ -15,12 +15,16 @@ export default class ProfilesController {
     if (lower !== handle && HANDLE.test(lower)) {
       return ctx.response.redirect(`/u/${lower}${tab ? `/${tab}` : ''}`, false, 301)
     }
+    // The app's Edit profile (its links carry no query): the page with its editor open, after
+    // signing in when this browser is signed out.
+    if (tab === 'edit') {
+      const edit = `/u/${lower}?edit=1`
+      return ctx.response.redirect(
+        ctx.invadeUser ? edit : `/signin?next=${encodeURIComponent(edit)}`
+      )
+    }
     if (tab !== undefined && (tab === 'overview' || !PROFILE_TABS.has(tab as ProfileTab))) {
       return notFoundPage(ctx)
-    }
-    // The app's Edit profile opens `?edit=1`: signed out here, sign in first and come back to it.
-    if (ctx.request.input('edit') && !ctx.invadeUser) {
-      return ctx.response.redirect(`/signin?next=${encodeURIComponent(ctx.request.url(true))}`)
     }
     const page = await profileService.page(
       handle,

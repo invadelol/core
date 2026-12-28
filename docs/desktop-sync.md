@@ -1460,7 +1460,8 @@ blocked each other, nothing from a suspended account or about what was taken dow
   | `friends` | `people` [person] |
   | `season` | `season` { `points` [{ `at`, `value` }], `from`, `to` } |
 
-  The owner edits it on the website: `/u/<handle>?edit=1`. A core without this route answers 404:
+  The owner edits it on the website: the app opens `/u/<handle>/edit`, which signs them in there
+  first when needed. A core without this route answers 404:
   the app then shows the League profile alone.
 - `GET /mentionable` → people the person follows or is followed by, with `relation`.
 

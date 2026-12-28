@@ -136,8 +136,14 @@ test.group('Invade profiles', (group) => {
     const page = await profileService.page(ember.handle, 'overview', null)
     assert.deepEqual(page!.overview!.showcases, ['champion', 'games', 'match'])
     assert.isNull(page!.overview!.match)
-    // `?edit=1` (the app's Edit profile) asks a signed-out visitor to sign in first.
-    const out = await client.get(`/u/${ember.handle}?edit=1`).redirects(0)
+    // The app's Edit profile: the editor, after signing in when this browser is signed out.
+    const edit = await client
+      .get(`/u/${ember.handle}/edit`)
+      .withCookie('invade_session', ember.token)
+      .redirects(0)
+    edit.assertStatus(302)
+    edit.assertHeader('location', `/u/${ember.handle}?edit=1`)
+    const out = await client.get(`/u/${ember.handle}/edit`).redirects(0)
     out.assertStatus(302)
     out.assertHeader('location', `/signin?next=${encodeURIComponent(`/u/${ember.handle}?edit=1`)}`)
   })

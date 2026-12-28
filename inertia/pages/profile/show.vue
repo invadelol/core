@@ -139,7 +139,7 @@ const beforeUnload = (event: BeforeUnloadEvent) => {
   if (dirty.value) event.preventDefault()
 }
 onMounted(() => {
-  // `?edit=1` (the app's Edit profile, or this button on another tab) opens the editor.
+  // `?edit=1` (the app's Edit profile through `/edit`, or this button on another tab) opens the editor.
   const url = new URL(location.href)
   if (url.searchParams.has('edit')) {
     url.searchParams.delete('edit')
