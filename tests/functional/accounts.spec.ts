@@ -6,6 +6,7 @@ import rateLimiter from '#services/desktop/rate_limiter'
 import replayGuard from '#services/desktop/signing'
 import sessionService, { accountOrigin } from '#services/accounts/session_service'
 import accountService from '#services/accounts/account_service'
+import profileService from '#services/profiles/profile_service'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
 import { desktopClient } from '#tests/fixtures/desktop_http'
 import { AccountSeed, pageProps, site } from '#tests/fixtures/accounts'
@@ -478,6 +479,43 @@ test.group('Invade accounts', (group) => {
     await accountService.change(user, [{ op: 'show', puuid: player.puuid, shown: true }], 'site')
     viewer = await accountService.viewer(user)
     assert.match(viewer!.avatarUrl!, /\/cdn\/profile-icon\/4025\.png$/)
+  })
+
+  test('the header menu carries the chosen backdrop and the number of tier lists', async ({
+    assert,
+  }) => {
+    const user = await accounts.person()
+    let viewer = await accountService.viewer(user)
+    assert.isNull(viewer!.backdropUrl)
+    assert.equal(viewer!.tierLists, 0)
+    await db.table('invade_profile').insert({ user_id: user.id, backdrop_skin: 893001 })
+    await db.table('invade_player_tier_list').insert({
+      id: randomUUID().slice(0, 8),
+      user_id: user.id,
+      draft_key: randomUUID(),
+      name: 'Mid pool',
+      rows: '[]',
+    })
+    viewer = await accountService.viewer(user)
+    assert.equal(viewer!.backdropUrl, '/cdn/centered/893-1.jpg')
+    assert.equal(viewer!.tierLists, 1)
+  })
+
+  test('with no skin chosen, the menu learns the profile champion without holding a page', async ({
+    assert,
+    cleanup,
+  }) => {
+    const read = profileService.fallbackChampion
+    cleanup(() => void (profileService.fallbackChampion = read))
+    let asked = 0
+    profileService.fallbackChampion = async () => (asked++, 893)
+    const user = await accounts.person()
+    const player = await seed.player()
+    await accounts.owned(user, player.puuid)
+    assert.isNull((await accountService.viewer(user))!.backdropUrl)
+    await new Promise((done) => setTimeout(done, 50))
+    assert.equal((await accountService.viewer(user))!.backdropUrl, '/cdn/centered/893.jpg')
+    assert.equal(asked, 1)
   })
 
   test('deleting the account takes its follows both ways and its saved items', async ({

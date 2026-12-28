@@ -10,9 +10,9 @@ import type { Viewer } from '../../lib/account_types.js'
 
 /**
  * The end of the header for accounts: "Sign in" for a visitor; for a signed-in person their
- * picture, which opens their menu: who they are (their name, handle, main League account and its
- * rank), then their profile, Favorites, who they follow, the desktop app, the account's settings
- * and Sign out.
+ * picture, which opens their menu. First their profile as others see it (backdrop, picture, name,
+ * main League account and its rank), which leads to it, with Edit beside; then what they come back
+ * to (feed, Favorites, who they follow, tier lists); then the settings, the app and Sign out.
  */
 const page = usePage()
 const viewer = computed(() => (page.props as { viewer?: Viewer | null }).viewer ?? null)
@@ -33,16 +33,30 @@ const rank = computed(() => {
   if (!m?.tier) return null
   return `${tierName(m.tier)}${APEX.has(m.tier) || !m.division ? '' : ` ${m.division}`}`
 })
-const rankLine = computed(() => {
-  const m = main.value
-  if (!m) return null
-  const server = SERVER[m.platform] ?? m.platform
-  return m.tier && m.lp !== null ? `${m.lp} LP, ${server}` : server
+const server = computed(() =>
+  main.value ? (SERVER[main.value.platform] ?? main.value.platform) : ''
+)
+const lp = computed(() => (main.value?.tier ? main.value.lp : null))
+/** How far through their division, in percent. Master and above have none to climb through. */
+const progress = computed(() =>
+  lp.value === null || APEX.has(main.value!.tier!) ? null : Math.min(100, Math.max(0, lp.value))
+)
+
+const rows = computed(() => {
+  const v = viewer.value
+  if (!v) return []
+  const own = `/u/${v.handle}`
+  return [
+    { icon: 'news', label: 'Feed', href: '/feed', count: 0 },
+    { icon: 'star', label: 'Favorites', href: '/account', count: v.saved },
+    { icon: 'users', label: 'Following', href: `${own}/following`, count: v.following },
+    { icon: 'tiers', label: 'Tier lists', href: `${own}/tier-lists`, count: v.tierLists },
+  ] as const
 })
 
 function toggle() {
   open.value = !open.value
-  if (open.value) nextTick(() => root.value?.querySelector<HTMLElement>('.am-r')?.focus())
+  if (open.value) nextTick(() => root.value?.querySelector<HTMLElement>('.am-card')?.focus())
 }
 
 function close(focus = false) {
@@ -93,55 +107,66 @@ onBeforeUnmount(() => {
       aria-controls="hx-menu-account"
       @click="toggle"
     >
-      <img v-if="avatar" class="av" :src="avatar" alt="" width="30" height="30" />
-      <span v-else class="av none"><Icon name="user" :size="16" /></span>
-      <Icon name="chev" :size="13" />
+      <img v-if="avatar" class="av" :src="avatar" alt="" width="34" height="34" />
+      <span v-else class="av none"><Icon name="user" :size="18" /></span>
     </button>
 
     <div v-if="open" id="hx-menu-account" class="hx-menu dm am">
-      <div class="am-id">
-        <img v-if="avatar" :src="avatar" alt="" width="40" height="40" />
-        <span v-else class="av none"><Icon name="user" :size="18" /></span>
-        <span class="am-who">
-          <b class="ell"
-            >{{ viewer.name }}<small>@{{ viewer.handle }}</small></b
-          >
+      <div class="am-top">
+        <Link
+          class="am-card"
+          :href="`/u/${viewer.handle}`"
+          :aria-label="`${viewer.name}, your profile`"
+          @click="close()"
+        >
+          <span class="am-bd" :class="{ none: !viewer.backdropUrl }"
+            ><img v-if="viewer.backdropUrl" :src="viewer.backdropUrl" alt=""
+          /></span>
+          <img v-if="avatar" class="am-av" :src="avatar" alt="" width="72" height="72" />
+          <span v-else class="am-av none"><Icon name="user" :size="30" /></span>
+          <b class="am-name ell">{{ viewer.name }}</b>
+          <span class="am-handle ell">@{{ viewer.handle }}</span>
           <span v-if="main" class="am-rk">
-            <RankEmblem :tier="main.tier" :size="16" />
-            <span :style="tierColor(main.tier)">{{ rank ?? 'Unranked' }}</span>
-            <span class="q num">{{ rankLine }}</span>
+            <RankEmblem :tier="main.tier" :size="46" />
+            <span class="am-rk-t">
+              <span class="am-rk-l">
+                <span :style="tierColor(main.tier)">{{ rank ?? 'Unranked' }}</span>
+                <span class="q">{{ server }}</span>
+                <span v-if="lp !== null" class="lp num">{{ lp }} LP</span>
+              </span>
+              <span v-if="progress !== null" class="am-bar"
+                ><i
+                  :style="{
+                    width: `${progress}%`,
+                    background: `var(--tier-${main.tier!.toLowerCase()})`,
+                  }"
+              /></span>
+            </span>
           </span>
-        </span>
+        </Link>
+        <Link class="btn sm am-edit" :href="`/u/${viewer.handle}/edit`" @click="close()"
+          ><Icon name="pencil" :size="14" />Edit profile</Link
+        >
       </div>
       <div class="am-l">
-        <Link class="am-r" :href="`/u/${viewer.handle}`" @click="close()"
-          ><Icon name="user" :size="16" />My profile</Link
-        >
-        <Link class="am-r" href="/feed" @click="close()"
-          ><Icon name="users" :size="16" />Feed</Link
-        >
-        <Link class="am-r" href="/account" @click="close()"
-          ><Icon name="star" :size="16" />Favorites<span class="end num">{{
-            viewer.saved
-          }}</span></Link
-        >
-        <Link class="am-r" :href="`/u/${viewer.handle}/following`" @click="close()"
-          ><Icon name="following" :size="16" />Following<span class="end num">{{
-            viewer.following
-          }}</span></Link
-        >
-        <Link class="am-r" href="/account/settings#ac-apps" @click="close()"
-          ><Icon name="monitor" :size="16" />Desktop app<span class="end">{{
-            viewer.apps ? 'Connected' : 'Not connected'
-          }}</span></Link
-        >
-        <Link class="am-r" href="/account/settings" @click="close()"
-          ><Icon name="settings" :size="16" />Settings</Link
+        <Link v-for="r in rows" :key="r.label" class="am-r" :href="r.href" @click="close()"
+          ><Icon :name="r.icon" :size="20" />{{ r.label
+          }}<span v-if="r.count" class="end num">{{ r.count }}</span></Link
         >
       </div>
-      <form class="am-l am-foot" method="post" action="/signout">
-        <button type="submit" class="am-r"><Icon name="logout" :size="16" />Sign out</button>
-      </form>
+      <div class="am-foot">
+        <Link href="/account/settings" @click="close()"
+          ><Icon name="settings" :size="15" />Settings</Link
+        >
+        <Link href="/account/settings#ac-apps" @click="close()"
+          ><Icon name="monitor" :size="15" />{{
+            viewer.apps ? 'Desktop app' : 'Connect the app'
+          }}</Link
+        >
+        <form method="post" action="/signout">
+          <button type="submit"><Icon name="logout" :size="15" />Sign out</button>
+        </form>
+      </div>
     </div>
   </div>
 </template>

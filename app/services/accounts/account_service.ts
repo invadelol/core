@@ -9,6 +9,7 @@ import followService from '#services/social/follows'
 import savedService from '#services/social/saved'
 import favoritesService from '#services/social/favorites'
 import moderation from '#services/moderation/moderation'
+import { menuBackdrop } from '#services/profiles/menu_backdrop'
 import {
   PROFILE_COLUMNS,
   PUUID,
@@ -197,7 +198,8 @@ class AccountService {
          (SELECT count(*) FROM invade_saved s WHERE s.user_id = u.id)::int AS saved,
          (SELECT count(*) FROM invade_follow f WHERE f.follower_id = u.id)::int AS following,
          (SELECT count(*) FROM invade_device_user du JOIN desktop_device d ON d.id = du.device_id
-           WHERE du.user_id = u.id AND d.revoked_at IS NULL)::int AS apps
+           WHERE du.user_id = u.id AND d.revoked_at IS NULL)::int AS apps,
+         (SELECT count(*) FROM invade_player_tier_list t WHERE t.user_id = u.id)::int AS tier_lists
        FROM invade_user u ${SHOWN_MAIN_JOIN}
        WHERE u.id = ?`,
       [user.id]
@@ -222,6 +224,8 @@ class AccountService {
       saved: row.saved,
       following: row.following,
       apps: row.apps,
+      tierLists: row.tier_lists,
+      backdropUrl: menuBackdrop(row.id, row.sm_backdrop, row.sm_puuid),
     }
   }
 

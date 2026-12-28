@@ -163,6 +163,10 @@ export interface Viewer {
   saved: number
   following: number
   apps: number
+  /** Their own player tier lists, drafts included. */
+  tierLists: number
+  /** Their profile's backdrop, when it has one. */
+  backdropUrl: string | null
 }
 
 export const emptyAccount = (): InvadeAccountData => ({

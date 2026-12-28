@@ -351,6 +351,15 @@ class ProfileService {
     return new Map(catalogue.pick(owned.keys()).map((skin) => [skin.id, owned.get(skin.id)!]))
   }
 
+  /** The champion whose art stands behind a profile when its owner chose no skin. */
+  async fallbackChampion(userId: string, mainPuuid: string): Promise<number | null> {
+    const [verified, pool] = await Promise.all([
+      this.verifiedPro(userId),
+      this.seasonPool(mainPuuid),
+    ])
+    return verified?.signature ?? pool[0]?.championId ?? null
+  }
+
   /** The champions the main account played this season in ranked Solo/Duo, most played first. */
   private async seasonPool(puuid: string): Promise<SignatureChampion[]> {
     try {
