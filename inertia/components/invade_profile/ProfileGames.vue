@@ -5,13 +5,12 @@ import Frame from '../ui/Frame.vue'
 import EmptyState from '../ui/EmptyState.vue'
 import GameDetail from '../profile/GameDetail.vue'
 import { champIcon, assetUrl } from '../../lib/assets.js'
-import { profilePath } from '../../lib/format.js'
 import { afterPaint } from '../../lib/after_paint.js'
+import { clock, dayOf, gamePath, kdaOf, queueName } from '../../lib/profile_games.js'
 import type { ProfileGame, ProfileGames } from '../../lib/invade_profile.js'
 
 /**
- * An Invade profile's games, every League account it shows, newest first: the Overview's first and
- * biggest block. Its head sums up the latest games in words ("Last 20: 12W 8L, 60%, 3.40 KDA"),
+ * An Invade profile's games, every League account it shows, newest first. Its head sums up the latest games in words ("Last 20: 12W 8L, 60%, 3.40 KDA"),
  * like the app's game list; All or Ranked only. Each game opens in place under its line when its
  * match is stored, else leads to its page.
  */
@@ -22,36 +21,19 @@ const props = withDefaults(
     /** How many League accounts the profile shows (the head says "every account" from two). */
     accounts: number
     owner: boolean
+    /** Every champion of the main account, from the ones of these games. */
+    championsPath?: string | null
     /** Lines shown before "N more games". */
     limit?: number
   }>(),
-  { limit: 10 }
+  { limit: 10, championsPath: null }
 )
 
 /** Ranked Solo/Duo and Flex. */
 const RANKED = new Set([420, 440])
-const QUEUES: Record<number, string> = {
-  420: 'Ranked Solo',
-  440: 'Ranked Flex',
-  400: 'Normal Draft',
-  430: 'Normal Blind',
-  490: 'Quickplay',
-  480: 'Swiftplay',
-  450: 'ARAM',
-  2400: 'ARAM Mayhem',
-  1700: 'Arena',
-  1710: 'Arena',
-  900: 'URF',
-  1900: 'URF',
-  700: 'Clash',
-  720: 'ARAM Clash',
-}
-
 const ranked = ref(false)
 const all = ref(false)
-const list = computed(() =>
-  props.data.games.filter((g) => !ranked.value || RANKED.has(g.queueId))
-)
+const list = computed(() => props.data.games.filter((g) => !ranked.value || RANKED.has(g.queueId)))
 const shownGames = computed(() => (all.value ? list.value : list.value.slice(0, props.limit)))
 
 /** The head's words: the latest games the filter keeps, remakes left out. */
@@ -71,20 +53,13 @@ const last = computed(() => {
 })
 
 const nameOf = (id: number | null) => (id ? (props.names[id] ?? '') : '')
-const queueOf = (g: ProfileGame) => QUEUES[g.queueId] ?? 'Game'
 const when = (ms: number) => {
   const d = new Date(ms)
-  return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+  return `${dayOf(ms)}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
 }
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-const kda = (g: { kills: number; deaths: number; assists: number }) =>
-  ((g.kills + g.assists) / Math.max(1, g.deaths)).toFixed(2)
 const remake = (g: ProfileGame) => g.durationSec > 0 && g.durationSec < 300
-const gamePath = (g: ProfileGame) => {
-  const id = g.current || g.account
-  const at = id.lastIndexOf('#')
-  return at > 0 ? `${profilePath(id.slice(0, at), id.slice(at + 1))}/match/${g.matchId}` : null
-}
+/** The champions of the latest games, beside what they add up to. */
+const played = computed(() => (ranked.value ? [] : props.data.champions.slice(0, 4)))
 
 const stored = computed(() => new Map(props.data.stored.map((g) => [g.match.matchId, g])))
 const open = shallowRef<string | null>(null)
@@ -111,11 +86,31 @@ function openGame(event: MouseEvent, g: ProfileGame) {
         <button type="button" :class="{ on: ranked }" @click="ranked = true">Ranked</button>
       </span>
     </div>
-    <p v-if="last.n" class="pf-last">
-      <b>Last {{ last.n }}</b
-      >: <span class="w">{{ last.wins }}W</span> <span class="l">{{ last.losses }}L</span>,
-      <b class="num">{{ last.rate }}%</b>, <b class="num">{{ last.kda }}</b> KDA
-    </p>
+    <div v-if="last.n" class="pf-lasts">
+      <p class="pf-last">
+        <b>Last {{ last.n }}</b
+        >: <span class="w">{{ last.wins }}W</span> <span class="l">{{ last.losses }}L</span>,
+        <b class="num">{{ last.rate }}%</b>, <b class="num">{{ last.kda }}</b> KDA
+      </p>
+      <component
+        :is="championsPath ? 'a' : 'div'"
+        v-if="played.length"
+        class="pf-played"
+        :href="championsPath ?? undefined"
+        aria-label="Champions of these games"
+      >
+        <span v-for="c in played" :key="c.championId">
+          <Frame
+            :src="champIcon(c.championId)"
+            size="xs"
+            :width="22"
+            :height="22"
+            :alt="nameOf(c.championId)"
+          />
+          <span class="num">{{ c.wins }}W {{ c.games - c.wins }}L</span>
+        </span>
+      </component>
+    </div>
     <div
       v-for="g in shownGames"
       :key="g.matchId"
@@ -133,14 +128,14 @@ function openGame(event: MouseEvent, g: ProfileGame) {
         <Frame :src="champIcon(g.champion)" size="s" :alt="nameOf(g.champion)" />
         <span class="col">
           <span class="res">{{ remake(g) ? 'Remake' : g.win ? 'Win' : 'Loss' }}</span>
-          <span class="meta">{{ queueOf(g) }}</span>
+          <span class="meta">{{ queueName(g.queueId) }}</span>
         </span>
         <span class="col">
           <span class="kda"
             >{{ g.kills }}<span class="sl">/</span><span class="d">{{ g.deaths }}</span
             ><span class="sl">/</span>{{ g.assists }}</span
           >
-          <span class="meta">{{ kda(g) }} KDA</span>
+          <span class="meta">{{ kdaOf(g) }} KDA</span>
         </span>
         <span class="col" style="min-width: 0">
           <span class="h5 num"
@@ -157,7 +152,12 @@ function openGame(event: MouseEvent, g: ProfileGame) {
         <span class="pf-vs meta">
           <span v-if="g.opponent" class="pf-opp" :title="`Lane opponent: ${nameOf(g.opponent)}`"
             >vs
-            <Frame :src="champIcon(g.opponent)" size="xs" :width="20" :height="20" :alt="nameOf(g.opponent)"
+            <Frame
+              :src="champIcon(g.opponent)"
+              size="xs"
+              :width="20"
+              :height="20"
+              :alt="nameOf(g.opponent)"
           /></span>
           <!-- The account it was played on: a line of its own, never after "vs" (it read as the opponent). -->
           <span v-if="accounts > 1" class="pf-acct" :title="`Played on ${g.account}`"

@@ -197,6 +197,13 @@ export default class DesktopCommunityController {
     )
   }
 
+  /** The person's Invade profile: what they put forward, for their profile in the app. */
+  async profile(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) =>
+      communityCircle.profile(user, String(ctx.params.id))
+    )
+  }
+
   async matchLeague(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.league, (user) =>
       communityCircle.matchLeague(user, ctx.request.body())

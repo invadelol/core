@@ -1,4 +1,4 @@
-# Desktop ↔ core: onboarding and match sync (contract v1.11)
+# Desktop ↔ core: onboarding and match sync (contract v1.12)
 
 The Invade desktop app (`invadelol/app`, Tauri + Rust) reads League data from the League client's
 local API (LCU) on the player's computer. This contract lets it:
@@ -1439,6 +1439,30 @@ blocked each other, nothing from a suspended account or about what was taken dow
   side lately), "relation": "duo" | "regular" | null, "latest": { "text", "at" } | null }`. `:id`
   may also be the API PUUID of a League account its owner shows (another player's profile in the
   app); 404 when nobody shows it, or between people who blocked each other.
+- `GET /people/:id/profile` (v1.12) → the person's Invade profile, as a visitor of
+  `/u/<handle>` sees it (their own too, so it shows what others see); `:id` and 404 as the card's.
+  `{ "id", "name", "handle", "url", "avatar", "backdrop", "bio", "links": [{ "kind", "handle",
+  "url" }], "accent", "frame", "followers", "following", "accounts": [{ "puuid", "gameName",
+  "tagLine", "platform", "profileIconId", "main", "rank" }] (the ones they show), "customised"
+  (they changed what the profile puts forward), "blocks": [<block>] }`. Addresses are absolute. The
+  blocks are what the owner puts forward, in their order, the first one leading; a block with
+  nothing to show is not sent, and the app skips a `kind` it does not know:
+
+  | kind | fields |
+  | --- | --- |
+  | `games` | none: the app lists the games it reads for the League profile it has open |
+  | `pinned`, `clips` | `clips` [{ `id`, `title`, `url`, `poster`, `championId`, `durationMs`, `moment`, `views`, `gg`, `comments`, `at` }] |
+  | `favorites` | `skins` [{ `id`, `name`, `championId`, `poster`, `url` }] |
+  | `signature` | `champions` [{ `championId`, `name`, `games`, `wins` }] |
+  | `champion` | `champion` { `championId`, `name`, `games`, `wins`, `note`, `splash` } |
+  | `match` | `game` (a game of an account they show) |
+  | `builds` | `builds` [{ `id`, `name`, `championId`, `url`, `items` }] |
+  | `friends` | `people` [person] |
+  | `season` | `season` { `points` [{ `at`, `value` }], `from`, `to` } |
+
+  The owner edits it on the website: the app opens `/u/<handle>/edit`, which signs them in there
+  first when needed. A core without this route answers 404:
+  the app then shows the League profile alone.
 - `GET /mentionable` → people the person follows or is followed by, with `relation`.
 
 **League friends, matched once.** `POST /league-friends` `{ "friends": [{ "name", "tag",

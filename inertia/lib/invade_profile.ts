@@ -21,38 +21,55 @@ export const ACCENT_NAMES: Record<Accent, string> = {
 /** The one accent every account has; the others are Invade+. */
 export const FREE_ACCENT: Accent = 'violet'
 
+/** Everything a profile can put forward, in a new profile's order. */
 export const SHOWCASES = [
+  'games',
   'pinned',
   'favorites',
   'signature',
   'friends',
+  'champion',
+  'match',
   'clips',
   'builds',
   'season',
 ] as const
 export type ShowcaseKey = (typeof SHOWCASES)[number]
 export const SHOWCASE_NAMES: Record<ShowcaseKey, string> = {
-  pinned: 'Pinned clip',
+  games: 'Recent games',
+  pinned: 'Clips',
   favorites: 'Favourite four',
-  signature: 'Signature champions',
+  signature: 'Most played champions',
   friends: 'Friends',
-  clips: 'Clips',
+  champion: 'Favourite champion',
+  match: 'Best game',
+  clips: 'More clips',
   builds: 'Builds',
   season: 'This season',
 }
 /** Showcases only an Invade+ account may switch on. */
 export const PLUS_SHOWCASES: ReadonlySet<ShowcaseKey> = new Set(['clips', 'builds', 'season'])
+/** Showcases that wait for the owner to pick something: off until they do. */
+export const PICKED_SHOWCASES: ReadonlySet<ShowcaseKey> = new Set(['champion', 'match'])
 
 export interface Showcase {
   key: ShowcaseKey
   on: boolean
+  /** `champion`: the champion the owner picked, and a line of theirs about it. */
+  champion?: number
+  note?: string
+  /** `match`: the stored game the owner picked, by its match id. */
+  match?: string
 }
 
-/** A new profile: the free showcases on, in this order. */
+/** A new profile: the free showcases that need no choice, on, in this order. */
 export const DEFAULT_SHOWCASES: Showcase[] = SHOWCASES.map((key) => ({
   key,
-  on: !PLUS_SHOWCASES.has(key),
+  on: !PLUS_SHOWCASES.has(key) && !PICKED_SHOWCASES.has(key),
 }))
+
+/** A match id of Riot's shape: `EUW1_7998180573`. */
+export const MATCH_ID = /^[A-Z0-9]{2,6}_[0-9]{1,15}$/
 
 export const LINK_KINDS = ['twitch', 'x', 'youtube', 'instagram'] as const
 export type LinkKind = (typeof LINK_KINDS)[number]
@@ -82,7 +99,7 @@ export function linkUrl(kind: LinkKind, handle: string) {
   }
 }
 
-export const PROFILE_LIMITS = { bio: 160 }
+export const PROFILE_LIMITS = { bio: 160, note: 90 }
 
 export type AvatarSource = 'backdrop' | 'icon'
 
@@ -203,6 +220,11 @@ export interface SignatureChampion {
   wins: number
 }
 
+/** The champion the owner puts forward: their ranked season on it, and their words. */
+export interface FavoriteChampion extends SignatureChampion {
+  note: string
+}
+
 /** The main account's ranked season, as the This season showcase draws it. */
 export interface SeasonLine {
   points: { at: number; value: number }[]
@@ -245,9 +267,13 @@ export interface ProfileGames {
 }
 
 export interface OverviewData {
-  /** The games first (null for a verified pro, whose solo queue shows instead). */
+  /** Null for a verified pro, whose solo queue shows instead. */
   games: ProfileGames | null
+  /** What the profile puts forward, in the owner's order: the first one leads the page. */
   showcases: ShowcaseKey[]
+  champion: FavoriteChampion | null
+  /** The game the owner picked, while a League account the profile shows played it. */
+  match: ProfileGame | null
   pinned: ClipCard | null
   clips: ClipCard[]
   favorites: ProfileSkinsData['favorites']
@@ -270,6 +296,8 @@ export interface CustomizeData {
     /** Its skin lines' names ("K/DA"), for the search. */
     lines: string[]
   }[]
+  /** The champions of the main account's ranked season, most played first. */
+  champions: SignatureChampion[]
   /** The main champion's art, used when no skin is picked. */
   fallbackChampion: number | null
   iconId: number | null

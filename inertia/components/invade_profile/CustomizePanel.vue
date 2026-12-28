@@ -1,37 +1,71 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import Icon from '../ui/Icon.vue'
 import Segmented from '../ui/Segmented.vue'
+import ShowcaseList from './ShowcaseList.vue'
 import { posterUrl } from '../../lib/skins.js'
+import { fold } from '../../lib/profile_view.js'
 import {
   ACCENTS,
   ACCENT_NAMES,
   FREE_ACCENT,
   LINK_KINDS,
   LINK_NAMES,
-  PLUS_SHOWCASES,
   PROFILE_LIMITS,
-  SHOWCASE_NAMES,
   type Accent,
   type AvatarSource,
   type CustomizeData,
   type LinkKind,
+  type OverviewData,
   type ProfileSettings,
+  type ShowcaseKey,
 } from '../../lib/invade_profile.js'
 
 /**
- * Customize, beside the live profile: the backdrop (a skin the owner owns), the avatar, the
- * accent, the showcases in the owner's order, the bio and links. Choices beyond the free ones are
- * marked Invade+ and open only with it. Nothing is saved until Save.
+ * Edit profile, beside the live page (under it on a phone): what the profile puts forward and in
+ * which order, its look (backdrop, avatar, accent), and what it says (bio, links). Every change
+ * shows on the page at once; nothing is saved until Save, and the bar at the foot says whether
+ * something waits. Choices beyond the free ones are marked Invade+ and open only with it.
  */
 const props = defineProps<{
   customize: CustomizeData
+  overview: OverviewData
+  names: Record<number, string>
   premium: boolean
+  dirty: boolean
   saving: boolean
   error: string
 }>()
 const draft = defineModel<ProfileSettings>({ required: true })
-const emit = defineEmits<{ save: []; cancel: [] }>()
+const emit = defineEmits<{
+  save: []
+  cancel: []
+  /** Something of the page changed: bring it into view. */
+  show: [what: ShowcaseKey | 'head']
+  skins: []
+}>()
+
+const TABS = [
+  { key: 'front', label: 'Put forward' },
+  { key: 'look', label: 'Look' },
+  { key: 'about', label: 'About' },
+] as const
+type Tab = (typeof TABS)[number]['key']
+const tab = ref<Tab>('front')
+const tabButtons = ref<HTMLButtonElement[]>([])
+function pick(next: Tab) {
+  tab.value = next
+  if (next !== 'front') emit('show', 'head')
+}
+/** Arrow keys go from tab to tab, as in any tab list. */
+function tabKey(event: KeyboardEvent, index: number) {
+  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+  if (!step) return
+  event.preventDefault()
+  const to = (index + step + TABS.length) % TABS.length
+  pick(TABS[to].key)
+  tabButtons.value[to]?.focus()
+}
 
 const SWATCHES: Record<Accent, string> = {
   violet: 'var(--v500)',
@@ -53,6 +87,10 @@ const avatar = computed({
   get: () => draft.value.avatar,
   set: (value: AvatarSource) => set('avatar', value),
 })
+const showcases = computed({
+  get: () => draft.value.showcases,
+  set: (value) => set('showcases', value),
+})
 
 /* Links: one field per network, empty to leave it out. */
 const handleOf = (kind: LinkKind) => draft.value.links.find((l) => l.kind === kind)?.handle ?? ''
@@ -61,45 +99,10 @@ function setLink(kind: LinkKind, handle: string) {
   set('links', handle.trim() ? [...others, { kind, handle: handle.trim() }] : others)
 }
 
-/* Showcases: drag to order, or the grip and the arrow keys. */
-const dragging = ref<number | null>(null)
-const announce = ref('')
-function move(from: number, to: number) {
-  if (to < 0 || to >= draft.value.showcases.length || from === to) return
-  const list = [...draft.value.showcases]
-  const [item] = list.splice(from, 1)
-  list.splice(to, 0, item)
-  set('showcases', list)
-  announce.value = `${SHOWCASE_NAMES[item.key]}, place ${to + 1} of ${list.length}`
-}
-function drop(to: number) {
-  if (dragging.value !== null) move(dragging.value, to)
-  dragging.value = null
-}
-const grips = ref<HTMLButtonElement[]>([])
-async function key(event: KeyboardEvent, index: number) {
-  const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : null
-  if (to === null) return
-  event.preventDefault()
-  move(index, to)
-  await nextTick()
-  grips.value[Math.max(0, Math.min(to, draft.value.showcases.length - 1))]?.focus()
-}
-function toggleShowcase(index: number) {
-  const list = draft.value.showcases.map((s, i) => (i === index ? { ...s, on: !s.on } : s))
-  set('showcases', list)
-}
-
 /*
  * Backdrop search: skin, champion or skin line, accents, case and punctuation ignored ("kda" finds
  * K/DA, "nunu" finds Nunu & Willump). The picked one stays first, as the server orders them.
  */
-const fold = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '')
 const keys = computed(
   () =>
     new Map(
@@ -119,196 +122,214 @@ const shown = computed(() => {
 })
 const searching = computed(() => query.value.trim() !== '')
 
-const backdropSection = ref<HTMLElement | null>(null)
+/** The bar answers a try to leave with changes waiting. */
+const nudged = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+const saveButton = ref<HTMLButtonElement | null>(null)
+const root = ref<HTMLElement | null>(null)
+onMounted(() => root.value?.focus({ preventScroll: true }))
+onBeforeUnmount(() => clearTimeout(timer))
 defineExpose({
-  focusBackdrop() {
-    backdropSection.value?.scrollIntoView({ block: 'start' })
-    backdropSection.value?.querySelector<HTMLButtonElement>('button')?.focus()
+  async open(next: Tab) {
+    tab.value = next
+    await nextTick()
+    root.value?.querySelector<HTMLElement>('.pf-edit-b input, .pf-edit-b button')?.focus()
+  },
+  nudge() {
+    nudged.value = true
+    saveButton.value?.focus()
+    clearTimeout(timer)
+    timer = setTimeout(() => (nudged.value = false), 4000)
   },
 })
 </script>
 
 <template>
-  <aside class="pf-edit" aria-labelledby="pf-edit-title">
+  <aside ref="root" class="pf-edit" tabindex="-1" aria-labelledby="pf-edit-title">
     <div class="pf-edit-h">
-      <h2 id="pf-edit-title">Customize</h2>
-      <button type="button" class="btn sm ico" aria-label="Close" @click="emit('cancel')">
-        <Icon name="x" />
-      </button>
+      <h2 id="pf-edit-title">Edit profile</h2>
+      <div class="tabs" role="tablist" aria-label="Edit profile">
+        <button
+          v-for="(t, i) in TABS"
+          :id="`pf-et-${t.key}`"
+          :key="t.key"
+          ref="tabButtons"
+          type="button"
+          role="tab"
+          :class="{ on: tab === t.key }"
+          :aria-selected="tab === t.key"
+          aria-controls="pf-edit-b"
+          :tabindex="tab === t.key ? 0 : -1"
+          @click="pick(t.key)"
+          @keydown="tabKey($event, i)"
+        >
+          {{ t.label }}
+        </button>
+      </div>
     </div>
 
-    <section ref="backdropSection" class="pf-es" aria-labelledby="pf-bd-label">
-      <div class="pf-el">
-        <b id="pf-bd-label">Backdrop</b>
-        <span v-if="customize.backdrops.length" class="meta num" aria-live="polite">{{
-          searching
-            ? `${shown.length} of your ${customize.backdrops.length} skins`
-            : `From your ${customize.backdrops.length} skins`
-        }}</span>
-      </div>
-      <label v-if="customize.backdrops.length > 12" class="skn-search pf-bd-find">
-        <Icon name="search" />
-        <span class="skn-vh">Search your skins</span>
-        <input
-          v-model="query"
-          type="search"
-          placeholder="Search a skin or a champion"
-          maxlength="60"
-          autocomplete="off"
-          spellcheck="false"
-          @keydown.esc.stop="query = ''"
-        />
-      </label>
-      <div v-if="!searching || shown.length" class="pf-bds">
-        <button
-          v-if="customize.fallbackChampion && !searching"
-          type="button"
-          class="pf-bdo"
-          :aria-pressed="draft.backdrop === null"
-          aria-label="Your main champion"
-          @click="set('backdrop', null)"
-        >
-          <img
-            :src="posterUrl({ championId: customize.fallbackChampion, num: 0 })"
-            alt=""
-            loading="lazy"
-          />
-        </button>
-        <button
-          v-for="b in shown"
-          :key="b.id"
-          type="button"
-          class="pf-bdo"
-          :aria-pressed="draft.backdrop === b.id"
-          :aria-label="b.name"
-          @click="set('backdrop', b.id)"
-        >
-          <img :src="posterUrl(b)" alt="" loading="lazy" :title="b.name" />
-        </button>
-      </div>
-      <p v-if="searching && !shown.length" class="pf-note">
-        None of your skins matches “{{ query.trim() }}”.
-      </p>
-      <p v-if="!customize.backdrops.length" class="pf-note">
-        The skins you own come from the Invade app, once it read your League client.
-      </p>
-    </section>
+    <div id="pf-edit-b" class="pf-edit-b" role="tabpanel" :aria-labelledby="`pf-et-${tab}`">
+      <ShowcaseList
+        v-if="tab === 'front'"
+        v-model="showcases"
+        :customize="customize"
+        :overview="overview"
+        :names="names"
+        :premium="premium"
+        @show="emit('show', $event)"
+        @skins="emit('skins')"
+      />
 
-    <section class="pf-es" aria-labelledby="pf-av-label">
-      <div class="pf-el"><b id="pf-av-label">Avatar</b></div>
-      <Segmented v-model="avatar" class="pf-seg" :options="avatarOptions" label="Avatar" />
-      <div class="pf-el">
-        <span class="meta">Frame in your accent</span>
-        <span class="row" style="gap: 10px; align-items: center">
-          <span class="pf-plus">Invade+</span>
-          <button
-            type="button"
-            role="switch"
-            class="switch"
-            :class="{ on: draft.frame }"
-            :aria-checked="draft.frame"
-            aria-label="Avatar frame, Invade+"
-            :disabled="!premium"
-            @click="set('frame', !draft.frame)"
-          />
-        </span>
-      </div>
-    </section>
+      <template v-else-if="tab === 'look'">
+        <section class="pf-es" aria-labelledby="pf-bd-label">
+          <div class="pf-el">
+            <b id="pf-bd-label">Backdrop</b>
+            <span v-if="customize.backdrops.length" class="meta num" aria-live="polite">{{
+              searching
+                ? `${shown.length} of your ${customize.backdrops.length} skins`
+                : `From your ${customize.backdrops.length} skins`
+            }}</span>
+          </div>
+          <label v-if="customize.backdrops.length > 12" class="skn-search pf-bd-find">
+            <Icon name="search" />
+            <span class="skn-vh">Search your skins</span>
+            <input
+              v-model="query"
+              type="search"
+              placeholder="Search a skin or a champion"
+              maxlength="60"
+              autocomplete="off"
+              spellcheck="false"
+              @keydown.esc.stop="query = ''"
+            />
+          </label>
+          <div v-if="!searching || shown.length" class="pf-bds">
+            <button
+              v-if="customize.fallbackChampion && !searching"
+              type="button"
+              class="pf-bdo"
+              :aria-pressed="draft.backdrop === null"
+              aria-label="Your main champion"
+              @click="set('backdrop', null)"
+            >
+              <img
+                :src="posterUrl({ championId: customize.fallbackChampion, num: 0 })"
+                alt=""
+                loading="lazy"
+              />
+            </button>
+            <button
+              v-for="b in shown"
+              :key="b.id"
+              type="button"
+              class="pf-bdo"
+              :aria-pressed="draft.backdrop === b.id"
+              :aria-label="b.name"
+              @click="set('backdrop', b.id)"
+            >
+              <img :src="posterUrl(b)" alt="" loading="lazy" :title="b.name" />
+            </button>
+          </div>
+          <p v-if="searching && !shown.length" class="pf-note">
+            None of your skins matches “{{ query.trim() }}”.
+          </p>
+          <p v-if="!customize.backdrops.length" class="pf-note">
+            The skins you own come from the Invade app, once it read your League client.
+          </p>
+        </section>
 
-    <fieldset class="pf-es">
-      <div class="pf-el">
-        <legend>Accent</legend>
-        <span class="pf-plus">Invade+</span>
-      </div>
-      <div class="pf-sws" role="radiogroup" aria-label="Accent">
-        <button
-          v-for="a in ACCENTS"
-          :key="a"
-          type="button"
-          role="radio"
-          class="pf-sw"
-          :style="{ '--sw': SWATCHES[a] }"
-          :aria-checked="draft.accent === a"
-          :aria-label="`${ACCENT_NAMES[a]}${a === FREE_ACCENT ? '' : ', Invade+'}`"
-          :disabled="a !== FREE_ACCENT && !premium"
-          @click="set('accent', a)"
-        />
-      </div>
-    </fieldset>
+        <section class="pf-es" aria-labelledby="pf-av-label">
+          <div class="pf-el"><b id="pf-av-label">Avatar</b></div>
+          <Segmented v-model="avatar" class="pf-seg" :options="avatarOptions" label="Avatar" />
+          <div class="pf-el">
+            <span class="meta">Frame in your accent</span>
+            <span class="row" style="gap: 10px; align-items: center">
+              <span class="pf-plus">Invade+</span>
+              <button
+                type="button"
+                role="switch"
+                class="switch"
+                :class="{ on: draft.frame }"
+                :aria-checked="draft.frame"
+                aria-label="Avatar frame, Invade+"
+                :disabled="!premium"
+                @click="set('frame', !draft.frame)"
+              />
+            </span>
+          </div>
+        </section>
 
-    <section class="pf-es" aria-labelledby="pf-sc-label">
-      <div class="pf-el">
-        <b id="pf-sc-label">Showcases</b>
-        <span class="meta">Drag to order</span>
-      </div>
-      <ul class="pf-shows">
-        <li
-          v-for="(s, i) in draft.showcases"
-          :key="s.key"
-          class="pf-show"
-          :class="{ dragging: dragging === i }"
-          draggable="true"
-          @dragstart="dragging = i"
-          @dragend="dragging = null"
-          @dragover.prevent
-          @drop.prevent="drop(i)"
-        >
-          <button
-            ref="grips"
-            type="button"
-            class="pf-grip"
-            :aria-label="`Move ${SHOWCASE_NAMES[s.key]}: arrow up or down`"
-            @keydown="key($event, i)"
+        <fieldset class="pf-es">
+          <div class="pf-el">
+            <legend>Accent</legend>
+            <span class="pf-plus">Invade+</span>
+          </div>
+          <div class="pf-sws" role="radiogroup" aria-label="Accent">
+            <button
+              v-for="a in ACCENTS"
+              :key="a"
+              type="button"
+              role="radio"
+              class="pf-sw"
+              :style="{ '--sw': SWATCHES[a] }"
+              :aria-checked="draft.accent === a"
+              :aria-label="`${ACCENT_NAMES[a]}${a === FREE_ACCENT ? '' : ', Invade+'}`"
+              :disabled="a !== FREE_ACCENT && !premium"
+              @click="set('accent', a)"
+            />
+          </div>
+        </fieldset>
+      </template>
+
+      <template v-else>
+        <label class="pf-in">
+          <span class="pf-el"
+            ><b>Bio</b
+            ><span class="meta num">{{ draft.bio.length }} / {{ PROFILE_LIMITS.bio }}</span></span
           >
-            <Icon name="grip" :size="15" />
-          </button>
-          <span class="pf-sl">{{ SHOWCASE_NAMES[s.key] }}</span>
-          <span v-if="PLUS_SHOWCASES.has(s.key)" class="pf-plus">Invade+</span>
-          <button
-            type="button"
-            role="switch"
-            class="switch"
-            :class="{ on: s.on }"
-            :aria-checked="s.on"
-            :aria-label="`Show ${SHOWCASE_NAMES[s.key]}`"
-            :disabled="PLUS_SHOWCASES.has(s.key) && !premium && !s.on"
-            @click="toggleShowcase(i)"
-          />
-        </li>
-      </ul>
-      <p class="skn-vh" aria-live="polite">{{ announce }}</p>
-    </section>
-
-    <section class="pf-es" aria-labelledby="pf-about-label">
-      <div class="pf-el"><b id="pf-about-label">About</b></div>
-      <label class="pf-in">
-        <span class="meta">Bio</span>
-        <textarea
-          rows="3"
-          :maxlength="PROFILE_LIMITS.bio"
-          :value="draft.bio"
-          @input="set('bio', ($event.target as HTMLTextAreaElement).value)"
-        />
-      </label>
-      <div class="pf-links">
-        <label v-for="k in LINK_KINDS" :key="k" class="pf-in">
-          <span class="meta">{{ LINK_NAMES[k] }}</span>
-          <input
-            :value="handleOf(k)"
-            maxlength="40"
-            autocomplete="off"
-            spellcheck="false"
-            :placeholder="k === 'youtube' ? '@channel' : 'name'"
-            @change="setLink(k, ($event.target as HTMLInputElement).value)"
+          <textarea
+            rows="4"
+            :maxlength="PROFILE_LIMITS.bio"
+            :value="draft.bio"
+            @input="set('bio', ($event.target as HTMLTextAreaElement).value)"
           />
         </label>
-      </div>
-    </section>
+        <section class="pf-es" aria-labelledby="pf-ln-label">
+          <div class="pf-el"><b id="pf-ln-label">Links</b></div>
+          <div class="pf-links">
+            <label v-for="k in LINK_KINDS" :key="k" class="pf-in">
+              <span class="meta">{{ LINK_NAMES[k] }}</span>
+              <input
+                :value="handleOf(k)"
+                maxlength="40"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                :placeholder="k === 'youtube' ? '@channel' : 'name'"
+                @input="setLink(k, ($event.target as HTMLInputElement).value)"
+              />
+            </label>
+          </div>
+        </section>
+      </template>
+    </div>
 
     <div class="pf-edit-f">
       <span v-if="error" class="pf-err" role="alert">{{ error }}</span>
-      <button type="button" class="btn" @click="emit('cancel')">Cancel</button>
-      <button type="button" class="btn pri" :disabled="saving" @click="emit('save')">Save</button>
+      <span v-else-if="nudged" class="pf-say" role="alert">Save or cancel your changes first.</span>
+      <span v-else class="pf-say quiet">{{ dirty ? 'Not saved yet' : '' }}</span>
+      <button type="button" class="btn" @click="emit('cancel')">
+        {{ dirty ? 'Cancel' : 'Close' }}
+      </button>
+      <button
+        ref="saveButton"
+        type="button"
+        class="btn pri"
+        :disabled="saving || !dirty"
+        @click="emit('save')"
+      >
+        {{ saving ? 'Saving' : 'Save' }}
+      </button>
     </div>
   </aside>
 </template>
