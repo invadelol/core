@@ -80,9 +80,9 @@ export interface AppProfile {
   blocks: AppProfileBlock[]
 }
 
-const DEFAULT_ORDER = DEFAULT_SHOWCASES.filter((s) => s.on)
-  .map((s) => s.key)
-  .join()
+/** An order as it was before tier lists: one saved then is not a change of the owner's. */
+const orderOf = (keys: ShowcaseKey[]) => keys.filter((key) => key !== 'tierList').join()
+const DEFAULT_ORDER = orderOf(DEFAULT_SHOWCASES.filter((s) => s.on).map((s) => s.key))
 
 const routeOf = ({ items }: ProfileBuild) =>
   [...items.core, ...(items.boots ? [items.boots] : []), ...items.later].slice(0, 6)
@@ -185,7 +185,7 @@ export function appProfile(
       main: p.main,
       rank: p.rank && { tier: p.rank.tier, division: p.rank.division, lp: p.rank.lp },
     })),
-    customised: put !== null && (order.join() !== DEFAULT_ORDER || put.tierList !== null),
+    customised: put !== null && (orderOf(order) !== DEFAULT_ORDER || put.tierList !== null),
     blocks: put ? order.flatMap((key) => block(key, put) ?? []) : [],
   }
 }

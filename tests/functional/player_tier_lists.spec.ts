@@ -452,7 +452,7 @@ test.group('Player tier lists', (group) => {
     const list = await make(client, ember)
     await site(client, ember).put(`${API}/${list.id}/pin`).json({ visibility: 'everyone' })
     const props = pageProps((await client.get(`/u/${ember.handle}`)).text())
-    assert.deepEqual(props.overview.showcases, ['tierList', 'friends'])
+    assert.deepEqual(props.overview.showcases, ['games', 'tierList', 'friends'])
     assert.equal(props.overview.tierList.id, list.id)
   })
 

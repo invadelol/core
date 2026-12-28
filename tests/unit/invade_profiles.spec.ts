@@ -245,6 +245,7 @@ test.group('Invade profile page', () => {
       clips: [],
       favorites: [],
       signature: [],
+      tierList: null,
       builds: [],
       friends: [],
       season: null,
@@ -269,8 +270,15 @@ test.group('Invade profile page', () => {
   }) => {
     const on = (list: typeof DEFAULT_SHOWCASES) => list.filter((s) => s.on).map((s) => s.key)
     const moved = moveShowcase(DEFAULT_SHOWCASES, 'friends', 0)
-    assert.deepEqual(on(moved), ['friends', 'games', 'pinned', 'favorites', 'signature'])
-    assert.deepEqual(moveShowcase(moved, 'friends', 99)[4], { key: 'friends', on: true })
+    assert.deepEqual(on(moved), [
+      'friends',
+      'games',
+      'tierList',
+      'pinned',
+      'favorites',
+      'signature',
+    ])
+    assert.deepEqual(moveShowcase(moved, 'friends', 99)[5], { key: 'friends', on: true })
     assert.deepEqual(moveShowcase(moved, 'season', 0), moved)
     const added = switchShowcase(moved, 'champion', true, { champion: 81 })
     assert.equal(on(added).at(-1), 'champion')

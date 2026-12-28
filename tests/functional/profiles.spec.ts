@@ -156,7 +156,13 @@ test.group('Invade profiles', (group) => {
     const saved = await save(
       client,
       ember,
-      settings({ bio: '', links: [{ kind: 'x', handle: 'emberplays' }, { kind: 'twitch', handle: '' }] })
+      settings({
+        bio: '',
+        links: [
+          { kind: 'x', handle: 'emberplays' },
+          { kind: 'twitch', handle: '' },
+        ],
+      })
     )
     saved.assertStatus(200)
     assert.equal(saved.body().bio, '')

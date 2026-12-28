@@ -302,7 +302,7 @@ test.group('Favorites of the app', (group) => {
     const desk = await computer(http, briar)
     const wrong = await desk.app.post(PATH, { user: me.id, ops: [save('champion', '103')] })
     wrong.assertStatus(409)
-    assert.equal(wrong.body().error?.code ?? wrong.body().code, 'E_ACCOUNT_CHANGED')
+    assert.equal(wrong.body().errors[0].code, 'E_ACCOUNT_CHANGED')
     assert.deepEqual(ids(await desk.read()), [])
 
     const { app } = await accounts.connected(http, me)
