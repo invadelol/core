@@ -19,8 +19,81 @@ interface Account {
   tagLine: string
 }
 
+const COLUMNS = `match_id, puuid, platform, game_start_ms, champion_id, team_position, team_id, win,
+              kills, deaths, assists, total_cs, item0, item1, item2, item3, item4, item5, queue_id`
+
+const riotIds = (accounts: Account[]) =>
+  new Map(accounts.map((a) => [a.puuid, `${a.gameName}#${a.tagLine}`]))
+
+/** `COLUMNS` rows as a profile lists them, with each game's length and lane opponent. */
+async function listed(found: unknown[][], accounts: Account[]): Promise<ProfileGame[]> {
+  const riotIdOf = riotIds(accounts)
+  const games: (ProfileGame & { teamId: number })[] = found.map((r) => ({
+    matchId: String(r[0]),
+    account: riotIdOf.get(String(r[1])) ?? '',
+    current: riotIdOf.get(String(r[1])) ?? '',
+    platform: String(r[2]),
+    startMs: Number(r[3]),
+    champion: Number(r[4]),
+    position: String(r[5] ?? ''),
+    teamId: Number(r[6]),
+    win: Number(r[7]) === 1,
+    kills: Number(r[8]),
+    deaths: Number(r[9]),
+    assists: Number(r[10]),
+    cs: Number(r[11]),
+    items: r.slice(12, 18).map(Number),
+    queueId: Number(r[18]),
+    durationSec: 0,
+    opponent: null,
+  }))
+  if (games.length) {
+    const ids = games.map((g) => g.matchId)
+    const [lengths, sides] = await Promise.all([
+      rows(LISTED_LENGTHS_SQL, { ids }),
+      rows(LISTED_SIDES_SQL, { ids }),
+    ])
+    const lengthOf = new Map(lengths.map(([id, sec]) => [String(id), Number(sec)]))
+    for (const g of games) {
+      g.durationSec = lengthOf.get(g.matchId) || 0
+      if (!g.position) continue
+      const opp = sides.find(
+        (s) => String(s[0]) === g.matchId && s[1] === g.position && Number(s[2]) !== g.teamId
+      )
+      if (opp && Number(opp[3])) g.opponent = Number(opp[3])
+    }
+  }
+  return games.map(({ teamId: _, ...g }) => g)
+}
+
 /**
- * The newest games of the League accounts an Invade profile shows (its first, biggest block), with
+ * The game the owner puts forward (Best game), only while one of the League accounts the profile
+ * shows played it: hiding that account hides the game with it. Null when it is not stored.
+ */
+export async function pickedGame(
+  accounts: Account[],
+  matchId: string
+): Promise<ProfileGame | null> {
+  if (!accounts.length) return null
+  try {
+    const found = await rows(
+      `SELECT ${COLUMNS}
+       FROM participants
+       PREWHERE puuid IN {puuids:Array(String)}
+       WHERE match_id = {match:String}
+       LIMIT 1`,
+      { puuids: accounts.map((a) => a.puuid), match: matchId }
+    )
+    const [game] = await listed(found, accounts)
+    return game ?? null
+  } catch (error) {
+    logger.warn({ err: error }, 'profile best game unreadable')
+    return null
+  }
+}
+
+/**
+ * The newest games of the League accounts an Invade profile shows (its Recent games), with
  * the latest ones summed up ("Last 20: 12W 8L, 60%, 3.40 KDA") and the champions they were played
  * on. Stored data only: a profile never calls Riot. Each game opens in place when its match is
  * stored, like a pro's. A failed read leaves the block empty, never the page.
@@ -29,10 +102,8 @@ export async function profileGames(accounts: Account[]): Promise<ProfileGames> {
   const empty: ProfileGames = { games: [], stored: [], last: summary([]), champions: [] }
   if (!accounts.length) return empty
   try {
-    const riotIdOf = new Map(accounts.map((a) => [a.puuid, `${a.gameName}#${a.tagLine}`]))
     const found = await rows(
-      `SELECT match_id, puuid, platform, game_start_ms, champion_id, team_position, team_id, win,
-              kills, deaths, assists, total_cs, item0, item1, item2, item3, item4, item5, queue_id
+      `SELECT ${COLUMNS}
        FROM participants
        PREWHERE puuid IN {puuids:Array(String)}
        WHERE game_start_ms >= {since:UInt64}
@@ -40,53 +111,18 @@ export async function profileGames(accounts: Account[]): Promise<ProfileGames> {
        LIMIT 1 BY match_id
        LIMIT {limit:UInt32}`,
       {
-        puuids: [...riotIdOf.keys()],
+        puuids: accounts.map((a) => a.puuid),
         since: Date.now() - SINCE_DAYS * 86_400_000,
         limit: PROFILE_GAMES,
       }
     )
-    const games: (ProfileGame & { teamId: number })[] = found.map((r) => ({
-      matchId: String(r[0]),
-      account: riotIdOf.get(String(r[1])) ?? '',
-      current: riotIdOf.get(String(r[1])) ?? '',
-      platform: String(r[2]),
-      startMs: Number(r[3]),
-      champion: Number(r[4]),
-      position: String(r[5] ?? ''),
-      teamId: Number(r[6]),
-      win: Number(r[7]) === 1,
-      kills: Number(r[8]),
-      deaths: Number(r[9]),
-      assists: Number(r[10]),
-      cs: Number(r[11]),
-      items: r.slice(12, 18).map(Number),
-      queueId: Number(r[18]),
-      durationSec: 0,
-      opponent: null,
-    }))
-    if (games.length) {
-      const ids = games.map((g) => g.matchId)
-      const [lengths, sides] = await Promise.all([
-        rows(LISTED_LENGTHS_SQL, { ids }),
-        rows(LISTED_SIDES_SQL, { ids }),
-      ])
-      const lengthOf = new Map(lengths.map(([id, sec]) => [String(id), Number(sec)]))
-      for (const g of games) {
-        g.durationSec = lengthOf.get(g.matchId) || 0
-        if (!g.position) continue
-        const opp = sides.find(
-          (s) => String(s[0]) === g.matchId && s[1] === g.position && Number(s[2]) !== g.teamId
-        )
-        if (opp && Number(opp[3])) g.opponent = Number(opp[3])
-      }
-    }
-    const listed = games.map(({ teamId: _, ...g }) => g)
-    const stored = await proService.recentMatches(listed)
+    const games = await listed(found, accounts)
+    const stored = await proService.recentMatches(games)
     return {
-      games: listed,
+      games,
       stored,
-      last: summary(listed),
-      champions: championsOf(listed),
+      last: summary(games),
+      champions: championsOf(games),
     }
   } catch (error) {
     logger.warn({ err: error }, 'profile games unreadable')

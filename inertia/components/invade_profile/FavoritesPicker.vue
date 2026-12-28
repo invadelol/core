@@ -9,8 +9,17 @@ import { SKIN_LIMITS, type SkinCard } from '../../lib/skin_types.js'
  * Picks the favourite four: the four slots (a tap takes a skin out), a search over every skin,
  * a tap on a result puts it in the first free slot. Any skin, owned or not, like a film one loves.
  */
-const props = defineProps<{ current: SkinCard[]; saving: boolean; error: string }>()
-const emit = defineEmits<{ save: [ids: number[]]; close: [] }>()
+const props = withDefaults(
+  defineProps<{
+    current: SkinCard[]
+    saving: boolean
+    error: string
+    /** The button: Save on the Skins tab, Done while the profile is being edited. */
+    action?: string
+  }>(),
+  { action: 'Save' }
+)
+const emit = defineEmits<{ save: [ids: number[], skins: SkinCard[]]; close: [] }>()
 
 const picks = ref<SkinCard[]>([...props.current])
 const query = ref('')
@@ -117,11 +126,12 @@ onBeforeUnmount(() => {
             @click="
               emit(
                 'save',
-                picks.map((p) => p.id)
+                picks.map((p) => p.id),
+                picks
               )
             "
           >
-            Save
+            {{ action }}
           </button>
         </div>
       </div>

@@ -552,6 +552,8 @@ test.group('Community', (group) => {
     )
     const hidden = await briar.app.get(`${API}/people/${ember.puuid}/card`)
     hidden.assertStatus(404)
+    const closed = await briar.app.get(`${API}/people/${ember.person.id}/profile`)
+    closed.assertStatus(404)
     const theirs = await ember.app.get(`${API}/blocks`)
     assert.deepEqual(theirs.body(), [])
     await briar.app.delete(`${API}/blocks/${ember.person.id}`)
@@ -564,6 +566,16 @@ test.group('Community', (group) => {
     await db.from('invade_owned_account').where('puuid', ember.puuid).update({ shown: false })
     const notShown = await briar.app.get(`${API}/people/${ember.puuid}/card`)
     notShown.assertStatus(404)
+    // Their profile keeps the hidden account out, asked by account id or by that account.
+    const noProfile = await briar.app.get(`${API}/people/${ember.puuid}/profile`)
+    noProfile.assertStatus(404)
+    for (const reader of [briar, ember]) {
+      const profile = await reader.app.get(`${API}/people/${ember.person.id}/profile`)
+      profile.assertStatus(200)
+      assert.equal(profile.body().handle, ember.person.handle)
+      assert.deepEqual(profile.body().accounts, [])
+      assert.notInclude(JSON.stringify(profile.body()), ember.puuid)
+    }
 
     // Approving new followers: a follow is asked, then answered.
     const shy = await member(http, 'Shy', { approve: true })

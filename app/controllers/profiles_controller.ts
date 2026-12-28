@@ -18,6 +18,10 @@ export default class ProfilesController {
     if (tab !== undefined && (tab === 'overview' || !PROFILE_TABS.has(tab as ProfileTab))) {
       return notFoundPage(ctx)
     }
+    // The app's Edit profile opens `?edit=1`: signed out here, sign in first and come back to it.
+    if (ctx.request.input('edit') && !ctx.invadeUser) {
+      return ctx.response.redirect(`/signin?next=${encodeURIComponent(ctx.request.url(true))}`)
+    }
     const page = await profileService.page(
       handle,
       (tab ?? 'overview') as ProfileTab,

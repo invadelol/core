@@ -298,6 +298,7 @@ router
             router.delete('/blocks/:id', [DesktopCommunityController, 'block'])
             router.get('/people', [DesktopCommunityController, 'people'])
             router.get('/people/:id/card', [DesktopCommunityController, 'card'])
+            router.get('/people/:id/profile', [DesktopCommunityController, 'profile'])
             router.post('/league-friends', [DesktopCommunityController, 'matchLeague'])
             router.delete('/league-friends', [DesktopCommunityController, 'forgetLeague'])
             router.get('/notifications', [DesktopCommunityController, 'notifications'])

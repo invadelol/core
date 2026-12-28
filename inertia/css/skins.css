@@ -1114,6 +1114,7 @@
 .vb .skn-dialog {
   width: min(560px, calc(100vw - 32px));
   max-height: min(640px, calc(100vh - 64px));
+  margin: auto;
   padding: 0;
   border: 0;
   border-radius: var(--r3);
