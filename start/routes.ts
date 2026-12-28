@@ -234,6 +234,12 @@ router
           .post('/account/changes', [DesktopAccountController, 'change'])
           .use(middleware.desktopAuth())
         router
+          .get('/account/favorites', [DesktopAccountController, 'favorites'])
+          .use(middleware.desktopAuth())
+        router
+          .post('/account/favorites', [DesktopAccountController, 'syncFavorites'])
+          .use(middleware.desktopAuth())
+        router
           .post('/account/verify', [DesktopAccountController, 'verify'])
           .use(middleware.desktopAuth())
         router

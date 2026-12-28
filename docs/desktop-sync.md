@@ -885,6 +885,7 @@ is a 401, which would make the app register again:
 | 403 | `E_ACCOUNT_SUSPENDED` | the Invade account the device is connected to is suspended (added in v1.8, see below) |
 | 403 | `E_NOT_DETECTED` | no client link (§2.3, `source: lcu`) of this device for that raw PUUID, or its mapping is disputed |
 | 404 | `E_ACCOUNT_NOT_FOUND` | the person, player, pro, clip or match does not exist (or the clip may not be watched) |
+| 409 | `E_ACCOUNT_CHANGED` | the app speaks for another account than the one it is connected to (§10.7) |
 | 422 | `E_ACCOUNT_INVALID`, `E_ACCOUNT_LIMIT` | a bad change, or over a limit (2,000 follows, 1,000 saved items, 50 changes a request) |
 | 429 | `E_RATE_LIMITED` | per device and hour: pair 20, read 600, changes 600, verify 60, build syncs 120 |
 
@@ -926,7 +927,8 @@ for another account. A device already connected to someone else is never moved (
   "counts": { "followers": 148, "following": 61, "friends": 24, "saved": 18 },
   "devices": [{ "id": "<uuid>", "os": "windows", "app": "0.4.0", "linkedAt": "<ISO>", "lastSeenAt": "<ISO>" | null }],
   "settings": { "clipVisibility": "everyone" | "link" | "private", "clipComments": "everyone" | "game" | "off",
-                "clipsOnProfile": true, "allowTags": true, "streamerMode": true } }
+                "clipsOnProfile": true, "allowTags": true, "streamerMode": true },
+  "favoritesRev": "<opaque>" | null }
 ```
 
 Not connected: `user: null`, empty lists, zero counts, `settings: null` (200). PUUIDs are the Riot
@@ -1030,6 +1032,84 @@ nothing of it is in an answer to the app.
 display name at the first sign-in (lower case letters, digits and underscores, 2 to 24, a number
 added when it is taken). Deleting the account deletes its follows (both ways), saved items, builds
 and clips with their files.
+
+### 10.7 Favorites of the app (auth, contract v1.12)
+
+Every favorite of the app, on the account: the clips and matches the website's Favorites keep
+(§10.4), and the kinds only the app draws, the ones that open one of its pages. An app before
+v1.12 keeps sending §10.4's `save` and `unsave`, which count here too; core before v1.12 has no
+`favoritesRev` in §10.2 and answers these routes 404, and the app then does as before.
+
+`favoritesRev` (§10.2, `null` when not connected) changes when any favorite of the account does,
+from the app or the website. The app reads the list again only when it changed.
+
+| `kind` | `id` | what it is |
+| --- | --- | --- |
+| `champion` | `103` | a champion's page |
+| `build`, `runes` | `103:MID:8112` | a champion's build or rune page: champion, role (`TOP`, `JUNGLE`, `MID`, `ADC`, `SUPPORT`), rune tree (0: the popular one) |
+| `matchup` | `103:MID:157` | champion, role, opponent |
+| `match` | `EUW1_7998180573` | a game, once per account, from one player's side |
+| `clip` | `Kq7Zr2mXa9` | a clip posted on Invade (§11), one the person may watch |
+
+A recorded clip that was never posted is a file on one computer: its star stays there. No file
+path is ever sent.
+
+#### `GET /api/desktop/account/favorites`
+
+```json
+{ "user": "<account uuid>", "rev": "<opaque>",
+  "favorites": [
+    { "kind": "matchup", "id": "103:MID:157", "added": "<ISO>", "label": "Ahri vs Yasuo" },
+    { "kind": "match", "id": "EUW1_7998180573", "added": "<ISO>", "label": "Ezreal",
+      "puuid": "<api puuid>" | null, "player": "<as the app named them>" | null,
+      "game": { "championId": 81, "queueId": 420, "win": true, "remake": false, "kills": 8, "deaths": 2,
+                "assists": 11, "creation": <epoch ms>, "duration": <seconds> } | null },
+    { "kind": "clip", "id": "Kq7Zr2mXa9", "added": "<ISO>",
+      "clip": { "title": "…", "championId": 81, "durationMs": 21000, "postedAt": "<ISO>" } | null }],
+  "removedClips": ["<clip id>"] }
+```
+
+The whole list, newest first. A `label` may be empty (a match saved on the website): the app names
+the row itself. A `null` `game` or `clip` cannot be drawn now (core does not store the match, the
+clip may not be watched any more): the app shows no row for it, and does not take it for a removed
+one. `removedClips`: the clips let go of on purpose, so a computer that still has the file knows
+its star goes, unlike a clip that was only taken offline.
+
+#### `POST /api/desktop/account/favorites`
+
+`{ "user": "<account uuid>", "ops": [ … ] }`, up to 100 changes → the list as it now is, plus
+`"refused": [{ "op", "kind", "id", "code" }]`.
+
+| `op` | fields |
+| --- | --- |
+| `save` | `kind`, `id`, `ago`, `label` (one line, 80 characters); a match also `player` (whose game: an API PUUID, or the client's raw one, mapped through a verified alias, §3, never looked up) and `game` |
+| `unsave` | `kind`, `id`, `ago` |
+
+- `user` is the account the changes were made for. Another one than the device's now: 409
+  `E_ACCOUNT_CHANGED` and nothing is written, so one person's favorites never reach another's
+  account.
+- `ago`: how long ago the person did it, in milliseconds by the computer's clock. Core counts back
+  from its own, so a wrong clock changes nothing.
+- **The latest change wins**, whenever it arrives. Core remembers when a favorite was removed (the
+  last 2,000 per account): a star older than its removal is ignored, and so is a removal older
+  than the star kept. At the same moment, it is removed. A star of something already kept only
+  moves its date forward. Sending a change again is already done.
+- Each change stands alone. One that cannot be kept is in `refused` with its code
+  (`E_ACCOUNT_INVALID`, `E_ACCOUNT_NOT_FOUND`, `E_ACCOUNT_LIMIT`) and the others are applied. A
+  request of another shape is 422 and applies nothing.
+- A match sent with its `game` is kept even before core stores it. Without, core must know it.
+- Limits: 1,000 clips and matches (§10.4), and 1,000 of the other kinds; 600 requests of these two
+  routes per device and hour. Deleting the account deletes all of it.
+
+#### Desktop behaviour
+
+- Signed in, the app sends what changed a moment later, and reads the list when `favoritesRev`
+  differs from the one it holds: at its start, when its window comes back, when Favorites opens,
+  and every ten minutes while in sight.
+- The first time, it sends every favorite already on the computer with its date.
+- What it could not send waits on the computer, with its date, and goes later.
+- The list on screen belongs to the account it was synced with. It stays after signing out;
+  signing in to another account puts it aside on the computer, to come back with its own account.
 
 ## 11. Clips (contract v1.7, v1.8)
 

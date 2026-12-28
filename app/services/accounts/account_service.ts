@@ -7,6 +7,7 @@ import { isHandle } from '#services/accounts/handles'
 import { accountOrigin, digest, type SignedIn } from '#services/accounts/session_service'
 import followService from '#services/social/follows'
 import savedService from '#services/social/saved'
+import favoritesService from '#services/social/favorites'
 import moderation from '#services/moderation/moderation'
 import {
   PROFILE_COLUMNS,
@@ -88,7 +89,7 @@ const USER_SQL = `
 class AccountService {
   /** The whole account, as the account page and the app draw it (§10.2). */
   async snapshot(user: SignedIn): Promise<InvadeAccountData> {
-    const [found, identities, owned, following, counts, saved, devices, premium] =
+    const [found, identities, owned, following, counts, saved, devices, premium, favoritesRev] =
       await Promise.all([
         db.rawQuery(USER_SQL, [user.id]),
         db
@@ -114,6 +115,7 @@ class AccountService {
           .orderBy('u.linked_at')
           .select('d.id', 'd.os', 'd.app', 'd.last_seen_at', 'u.linked_at'),
         this.premium(user.id),
+        favoritesService.rev(user.id),
       ])
     const row = found.rows[0]
     if (!row) return emptyAccount()
@@ -143,6 +145,7 @@ class AccountService {
         lastSeenAt: d.last_seen_at ? iso(d.last_seen_at) : null,
       })),
       settings: settingsOf(row),
+      favoritesRev,
     }
   }
 
