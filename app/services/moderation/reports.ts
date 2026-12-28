@@ -8,6 +8,7 @@ import {
   type Clip,
   type ReportReason,
 } from '../../../inertia/lib/clip_types.js'
+import type { PlayerTierList, TierAuthor } from '../../../inertia/lib/player_tiers.js'
 
 /** Reports one person may send in an hour, attempts included: plenty for a person, not a script. */
 export const REPORTS_PER_HOUR = 20
@@ -21,12 +22,12 @@ export interface ReportInput {
 /** What is reported, and what the report keeps of it for the team. */
 export interface ReportTarget {
   /** `user`: a person (their name, picture or what they do), with no post to point at. */
-  kind: 'clip' | 'comment' | 'item' | 'user'
+  kind: 'clip' | 'comment' | 'item' | 'user' | 'tierlist'
   id: string
-  /** The clip itself, or the comment's clip; null for a feed item, its comments and a person. */
+  /** The clip itself, or the comment's clip; null for anything that is not about a clip. */
   clipId: string | null
   authorId: string
-  /** The clip's title, the comment's text or the person's name, as it was when it was reported. */
+  /** Its title or text, or the person's name, as it was when it was reported. */
   excerpt: string
 }
 
@@ -47,8 +48,8 @@ function cleanNote(value: unknown): string | null {
 const yours = (what: string) => new AccountError(`This is your own ${what}.`, 403, 'E_REPORT_OWN')
 
 /**
- * Reports: a signed-in person tells the team that a clip, a feed item or a comment they can see,
- * or a person, breaks the rules. One report per person and target, never on their own; the team
+ * Reports: a signed-in person tells the team that a clip, a feed item, a comment or a tier list
+ * they can see, or a person, breaks the rules. One report per person and target, never on their own; the team
  * reads them in its dashboard and decides there (taking content down, suspending an account).
  */
 class ReportService {
@@ -74,6 +75,18 @@ class ReportService {
       clipId: clip.id,
       authorId: comment.userId,
       excerpt: comment.body,
+    })
+  }
+
+  /** A player tier list: the report keeps every word its owner wrote, its name then its rows'. */
+  async tierList(user: SignedIn, list: PlayerTierList, author: TierAuthor, input: ReportInput) {
+    if (author.id === user.id) throw yours('tier list')
+    await this.save(user, input, {
+      kind: 'tierlist',
+      id: list.id,
+      clipId: null,
+      authorId: author.id,
+      excerpt: `${list.name}: ${list.rows.map((row) => row.name).join(', ')}`,
     })
   }
 

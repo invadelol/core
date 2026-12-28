@@ -471,6 +471,7 @@
 
 /* The report sheet: the floating layer, one reason in a list of rows, a note, send. */
 .vb .clp-sheet {
+  margin: auto;
   width: min(480px, calc(100vw - 32px));
   padding: 0;
   border: 0;

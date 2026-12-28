@@ -1,4 +1,5 @@
 import type { Person } from '#services/community/types'
+import type { PinnedTierList } from '../../../inertia/lib/player_tiers.js'
 import { posterUrl, skinPath, splashUrl } from '../../../inertia/lib/skins.js'
 import { filled, overviewClips } from '../../../inertia/lib/profile_view.js'
 import { DEFAULT_SHOWCASES } from '../../../inertia/lib/invade_profile.js'
@@ -41,6 +42,7 @@ export type AppProfileBlock =
       kind: 'favorites'
       skins: { id: number; name: string; championId: number; poster: string; url: string }[]
     }
+  | { kind: 'tierList'; list: PinnedTierList }
   | { kind: 'signature'; champions: SignatureChampion[] }
   | { kind: 'champion'; champion: SignatureChampion & { note: string; splash: string } }
   | { kind: 'match'; game: ProfileGame }
@@ -73,7 +75,7 @@ export interface AppProfile {
     main: boolean
     rank: { tier: string; division: string | null; lp: number } | null
   }[]
-  /** The owner changed what the profile puts forward or its order. */
+  /** The owner changed what the profile puts forward or its order, or pinned a tier list. */
   customised: boolean
   blocks: AppProfileBlock[]
 }
@@ -127,6 +129,8 @@ export function appProfile(
             url: full(skinPath(s.id)),
           })),
         }
+      case 'tierList':
+        return { kind: key, list: o.tierList! }
       case 'signature':
         return { kind: key, champions: o.signature }
       case 'champion': {
@@ -181,7 +185,7 @@ export function appProfile(
       main: p.main,
       rank: p.rank && { tier: p.rank.tier, division: p.rank.division, lp: p.rank.lp },
     })),
-    customised: put !== null && order.join() !== DEFAULT_ORDER,
+    customised: put !== null && (order.join() !== DEFAULT_ORDER || put.tierList !== null),
     blocks: put ? order.flatMap((key) => block(key, put) ?? []) : [],
   }
 }

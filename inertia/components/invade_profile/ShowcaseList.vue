@@ -39,6 +39,7 @@ const emit = defineEmits<{ show: [key: ShowcaseKey]; skins: [] }>()
 /** Why a showcase on the profile does not show yet, in the owner's words. */
 const EMPTY: Record<ShowcaseKey, string> = {
   games: 'Shows after your next game',
+  tierList: 'Shows once you pin a tier list',
   pinned: 'Shows once you post a clip',
   favorites: 'Pick your four skins',
   signature: 'Shows after a few ranked games',

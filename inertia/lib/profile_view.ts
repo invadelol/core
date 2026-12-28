@@ -19,6 +19,7 @@ import { linkUrl } from './invade_profile.js'
  */
 const PLACES: Record<ShowcaseKey, { wide?: number; narrow?: number }> = {
   games: { wide: 760 },
+  tierList: { wide: 260, narrow: 300 },
   pinned: { wide: 450, narrow: 480 },
   favorites: { wide: 390, narrow: 220 },
   signature: { narrow: 290 },
@@ -97,6 +98,7 @@ export function filled(key: ShowcaseKey, o: OverviewData, order: ShowcaseKey[]):
       return o[key].length > 0
     case 'champion':
     case 'match':
+    case 'tierList':
     case 'season':
       return o[key] !== null
   }

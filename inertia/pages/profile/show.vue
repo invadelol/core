@@ -180,8 +180,8 @@ const LABELS: Record<ProfileTab, string> = {
   champions: 'Champions',
   career: 'Career',
 }
-const tabItems = computed(() =>
-  props.tabs.map((key) => {
+const tabItems = computed(() => [
+  ...props.tabs.map((key) => {
     const counts: Partial<Record<ProfileTab, number>> = {
       ...props.head.counts,
       solo: props.pro?.games.length,
@@ -194,8 +194,19 @@ const tabItems = computed(() =>
       href: `/u/${props.head.handle}${key === 'overview' ? '' : `/${key}`}`,
       count: key === 'overview' ? null : (counts[key] ?? null),
     }
-  })
-)
+  }),
+  // A page of its own: the owner makes and finds their lists there.
+  ...(props.head.owner || props.head.counts.tierLists
+    ? [
+        {
+          key: 'tier-lists',
+          label: 'Tier lists',
+          href: `/u/${props.head.handle}/tier-lists`,
+          count: props.head.counts.tierLists,
+        },
+      ]
+    : []),
+])
 
 /* ── Overview ──────────────────────────────────────────────────── */
 const overview = computed<OverviewData | null>(() => {

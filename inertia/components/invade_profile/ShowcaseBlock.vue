@@ -11,6 +11,7 @@ import BestGame from './BestGame.vue'
 import BuildList from './BuildList.vue'
 import FriendRows from './FriendRows.vue'
 import SeasonLine from './SeasonLine.vue'
+import PinnedTiers from '../player_tiers/PinnedTiers.vue'
 import { overviewClips } from '../../lib/profile_view.js'
 import {
   SHOWCASE_NAMES,
@@ -62,7 +63,7 @@ const all = computed(() => {
     :class="[size, { edit: editing }]"
     :aria-label="name"
   >
-    <div v-if="showcase !== 'games' || editing" class="pf-hr">
+    <div v-if="(showcase !== 'games' && showcase !== 'tierList') || editing" class="pf-hr">
       <h2 class="pf-h">{{ name }}</h2>
       <span v-if="editing" class="pf-ctl">
         <button v-if="!first" type="button" class="btn sm" @click="emit('front')">Put first</button>
@@ -86,6 +87,10 @@ const all = computed(() => {
       :accounts="head.plates.length"
       :owner="head.owner"
       :champions-path="mainPath ? `${mainPath}/champions` : null"
+    />
+    <PinnedTiers
+      v-else-if="showcase === 'tierList' && overview.tierList"
+      :list="overview.tierList"
     />
     <ClipCards
       v-else-if="showcase === 'pinned'"

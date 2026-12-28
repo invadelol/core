@@ -29,6 +29,9 @@ export const COMMUNITY_RATES = {
   settings: { bucket: 'community:settings:device', limit: 120 },
   presence: { bucket: 'community:presence:device', limit: 240 },
   league: { bucket: 'community:league:device', limit: 10, window: 86_400 },
+  /** Player tier lists save as they are edited (§16). */
+  tiers: { bucket: 'community:tiers:device', limit: 2400 },
+  tiersNew: { bucket: 'community:tiers-new:device', limit: 60 },
 } as const
 
 type Rate = (typeof COMMUNITY_RATES)[keyof typeof COMMUNITY_RATES]
@@ -38,7 +41,7 @@ type Rate = (typeof COMMUNITY_RATES)[keyof typeof COMMUNITY_RATES]
  * the account (403 `E_NOT_CONNECTED`, `E_ACCOUNT_SUSPENDED`); account refusals keep their status
  * and code in the desktop routes' error shape. Answers are never cached.
  */
-async function run<T>(ctx: HttpContext, rate: Rate, work: (user: SignedIn) => Promise<T>) {
+export async function run<T>(ctx: HttpContext, rate: Rate, work: (user: SignedIn) => Promise<T>) {
   if (!ctx.desktopDevice) throw DesktopException.unauthorized()
   const window = 'window' in rate ? rate.window : 3600
   const allowed = await rateLimiter.hit(rate.bucket, ctx.desktopDevice.id, rate.limit, window)

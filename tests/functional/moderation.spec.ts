@@ -582,7 +582,7 @@ test.group('Moderation', (group) => {
     await team.restore('clip', restored)
     await team.remove({ kind: 'comment', id: said, clipId: recent, authorId: briar.id }, 8)
 
-    assert.deepEqual(await purgeRemoved(), { clips: 1, comments: 1 })
+    assert.deepEqual(await purgeRemoved(), { clips: 1, comments: 1, tierLists: 0 })
     const left = await db.from('invade_clip').whereIn('id', [old, recent, restored]).select('id')
     assert.sameMembers(
       left.map((r) => r.id),
@@ -595,6 +595,6 @@ test.group('Moderation', (group) => {
     const comments = await db.from('invade_clip_comment').whereIn('id', [said, answer])
     assert.lengthOf(comments, 0)
     // Nothing is left to delete.
-    assert.deepEqual(await purgeRemoved(), { clips: 0, comments: 0 })
+    assert.deepEqual(await purgeRemoved(), { clips: 0, comments: 0, tierLists: 0 })
   })
 })

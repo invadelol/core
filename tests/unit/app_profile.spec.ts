@@ -1,7 +1,11 @@
 import { test } from '@japa/runner'
 import { appProfile } from '#services/profiles/app_profile'
 import type { Person } from '#services/community/types'
-import type { OverviewData, ProfileHead } from '../../inertia/lib/invade_profile.js'
+import {
+  DEFAULT_SHOWCASES,
+  type OverviewData,
+  type ProfileHead,
+} from '../../inertia/lib/invade_profile.js'
 
 const absolute = (path: string) => `https://invade.lol${path}`
 const head = (over: Partial<ProfileHead> = {}) =>
@@ -42,6 +46,7 @@ const overview = (over: Partial<OverviewData> = {}): OverviewData => ({
   clips: [],
   favorites: [],
   signature: [],
+  tierList: null,
   builds: [],
   friends: [],
   season: null,
@@ -111,6 +116,22 @@ test.group('Invade profile in the app', () => {
     assert.deepEqual(none.blocks, [])
     assert.isNull(none.backdrop)
     assert.isNull(none.avatar)
+  })
+
+  test('a pinned tier list is a block of its own, and counts as arranged', ({ assert }) => {
+    const list = { id: 'aaaaaaaaaa', name: 'What I play', rows: [] } as unknown as NonNullable<
+      OverviewData['tierList']
+    >
+    const showcases = DEFAULT_SHOWCASES.filter((s) => s.on).map((s) => s.key)
+    const profile = appProfile(
+      { head: head(), overview: overview({ showcases, tierList: list }) },
+      [],
+      absolute
+    )
+    assert.deepEqual(profile.blocks, [{ kind: 'games' }, { kind: 'tierList', list }])
+    assert.isTrue(profile.customised)
+    const without = appProfile({ head: head(), overview: overview({ showcases }) }, [], absolute)
+    assert.isFalse(without.customised)
   })
 
   test("a verified pro puts nothing forward, and their photo's own address is kept", ({
