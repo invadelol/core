@@ -41,8 +41,7 @@ const found = computed(() => {
   return [...starts, ...holds]
 })
 /** Without the roles (the statistics did not answer), everyone shows. */
-const inLane = (c: PickerChampion) =>
-  !lane.value || !hasLanes.value || c.lanes.includes(lane.value)
+const inLane = (c: PickerChampion) => !lane.value || !hasLanes.value || c.lanes.includes(lane.value)
 const own = computed(() =>
   props.played.flatMap((id) => {
     const c = known.value.get(id)

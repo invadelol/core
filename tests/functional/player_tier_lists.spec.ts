@@ -513,7 +513,9 @@ test.group('Player tier lists', (group) => {
     const ember = await accounts.person('Ember')
     const list = await make(client, ember)
     await open(client, ember, list.id, 'everyone')
-    ;(await site(client, ember).delete('/api/account').json({ confirm: 'delete' })).assertStatus(204)
+    ;(await site(client, ember).delete('/api/account').json({ confirm: 'delete' })).assertStatus(
+      204
+    )
     assert.isNull(await db.from('invade_player_tier_list').where('id', list.id).first())
     assert.equal(await status(client, page(ember, list)), 404)
   })

@@ -182,19 +182,30 @@
   opacity: 0.45;
   cursor: default;
 }
+/* In sight wherever the page is scrolled: it is about work that is not saved. */
 .vb .ptl-clash {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 80;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 20px;
-  padding: 12px 0;
-  border-top: 1px solid var(--line-2);
-  border-bottom: 1px solid var(--line-2);
+  width: max-content;
+  max-width: min(760px, calc(100vw - 24px));
+  padding: 12px 16px;
+  border-radius: var(--r3);
+  background: var(--s2);
+  box-shadow:
+    inset 0 0 0 1px var(--line-2),
+    var(--drop);
   font-size: 14px;
+  transform: translateX(-50%);
 }
 .vb .ptl-clash p {
   flex: 1 1 300px;
+  margin-right: 12px;
   color: var(--t2);
 }
 .vb .ptl-clash b {
@@ -779,6 +790,17 @@ html.tier-dragging * {
   .vb .ptl-tiles {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+  /* An empty row is its name: the champions to pick from stay in the first screen. */
+  .vb .ptl-row:not(:has(.ptl-tile)) {
+    padding: 4px 0;
+  }
+  .vb .ptl-row:not(:has(.ptl-tile)) .ptl-tiles {
+    display: none;
+  }
+  .vb .ptl-row::before {
+    top: 8px;
+    bottom: 8px;
   }
   .vb .ptl-rname {
     height: 40px;

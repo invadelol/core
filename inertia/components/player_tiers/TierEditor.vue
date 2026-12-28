@@ -515,9 +515,8 @@ function takeTheirs() {
       <button type="button" class="btn sm" @click="takeTheirs">Use the other version</button>
       <button type="button" class="btn sm pri" @click="saver.keepMine()">Keep this one</button>
     </div>
-    <p v-else-if="problem || saver.message" class="clp-err" role="alert">
-      {{ problem || saver.message }}
-    </p>
+    <p v-else-if="saver.message" class="ptl-clash" role="alert">{{ saver.message }}</p>
+    <p v-if="problem" class="clp-err" role="alert">{{ problem }}</p>
 
     <div class="ptl-cols">
       <div class="ptl-board">

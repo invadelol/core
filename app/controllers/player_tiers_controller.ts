@@ -84,7 +84,8 @@ export default class PlayerTiersController {
   /** `/u/<handle>/tier-lists`: the lists this visitor may see. */
   async index(ctx: HttpContext) {
     const user = await profileService.findByHandle(String(ctx.params.handle).toLowerCase())
-    const person = user ? (await loadPeople([user.id])).get(user.id) : null
+    const people = await loadPeople(user ? [user.id] : [])
+    const person = user ? people.get(user.id) : null
     if (!person) return notFoundPage(ctx)
     ctx.response.header('Cache-Control', 'private, no-cache')
     const viewerId = ctx.invadeUser?.id ?? null
@@ -109,7 +110,8 @@ export default class PlayerTiersController {
   /** `/account/tier-lists/new`: an empty list, kept on the account from its first champion. */
   async fresh(ctx: HttpContext) {
     if (!ctx.invadeUser) return ctx.response.redirect('/signin?next=/account/tier-lists/new')
-    const person = (await loadPeople([ctx.invadeUser.id])).get(ctx.invadeUser.id)
+    const people = await loadPeople([ctx.invadeUser.id])
+    const person = people.get(ctx.invadeUser.id)
     if (!person) return notFoundPage(ctx)
     ctx.response.header('Cache-Control', 'private, no-cache')
     return ctx.inertia.render('player_tiers/list', {

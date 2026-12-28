@@ -337,7 +337,7 @@ const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? []
               </div>
             </div>
             <EmptyState
-              v-else-if="!overview?.games?.games.length && !sideClips.length"
+              v-else-if="!overview?.games?.games.length && !sideClips.length && !has('tierList')"
               :title="
                 head.owner
                   ? 'Your profile is ready to fill'
