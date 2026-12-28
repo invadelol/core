@@ -137,7 +137,7 @@ test.group('Invade profile settings', () => {
     assert.isFalse(free.frame)
     assert.deepEqual(
       free.showcases.filter((s) => s.on).map((s) => s.key),
-      ['games', 'tierList', 'pinned', 'favorites', 'signature', 'friends', 'champion', 'match']
+      ['games', 'pinned', 'favorites', 'signature', 'tierList', 'friends', 'champion', 'match']
     )
     assert.strictEqual(effectiveSettings(stored, true), stored)
   })
@@ -273,10 +273,10 @@ test.group('Invade profile page', () => {
     assert.deepEqual(on(moved), [
       'friends',
       'games',
-      'tierList',
       'pinned',
       'favorites',
       'signature',
+      'tierList',
     ])
     assert.deepEqual(moveShowcase(moved, 'friends', 99)[5], { key: 'friends', on: true })
     assert.deepEqual(moveShowcase(moved, 'season', 0), moved)

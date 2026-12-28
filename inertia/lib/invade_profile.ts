@@ -25,10 +25,10 @@ export const FREE_ACCENT: Accent = 'violet'
 /** Everything a profile can put forward, in a new profile's order. */
 export const SHOWCASES = [
   'games',
-  'tierList',
   'pinned',
   'favorites',
   'signature',
+  'tierList',
   'friends',
   'champion',
   'match',

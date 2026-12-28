@@ -319,15 +319,20 @@ class PlayerTierLists {
 
   /**
    * Turns the tier list showcase on where the owner saved their own order: a showcase newer than
-   * that order would stay off. Without a saved order the defaults already show it.
+   * that order would stay off. It comes after what they already show: they move it up if they
+   * want. Without a saved order the defaults already show it.
    */
   private async showcase(trx: TransactionClientContract, userId: string) {
     const row = await trx.from('invade_profile').where('user_id', userId).forUpdate().first()
     const saved: Row[] = Array.isArray(row?.showcases) ? row.showcases : []
     if (!saved.length) return
-    const next = saved.some((s) => s?.key === 'tierList')
-      ? saved.map((s) => (s?.key === 'tierList' ? { ...s, on: true } : s))
-      : [{ key: 'tierList', on: true }, ...saved]
+    if (saved.some((s) => s?.key === 'tierList' && s.on === true)) return
+    const others = saved.filter((s) => s?.key !== 'tierList')
+    const next = [
+      ...others.filter((s) => s?.on === true),
+      { key: 'tierList', on: true },
+      ...others.filter((s) => s?.on !== true),
+    ]
     await trx
       .from('invade_profile')
       .where('user_id', userId)
