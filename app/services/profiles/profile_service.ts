@@ -3,6 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import type { SignedIn } from '#services/accounts/session_service'
 import statsRepository from '#services/analytics/stats_repository'
 import championStatsService from '#services/champion_stats_service'
+import playerTierLists from '#services/player_tiers/player_tiers'
 import { profileGames } from '#services/profiles/profile_games'
 import proService, { type ProAccount } from '#services/pro_service'
 import { RANKED_SOLO } from '#services/ranked_stats'
@@ -187,6 +188,7 @@ class ProfileService {
       skinsOwned,
       verified,
       catalogue,
+      tierLists,
     ] = await Promise.all([
       this.settings(user.id),
       entitlements.of(user.id),
@@ -198,6 +200,7 @@ class ProfileService {
       this.ownedSkins(user.id),
       this.verifiedPro(user.id),
       skinCatalogue.get(),
+      playerTierLists.of(user.id, viewerId),
     ])
     const settings = effectiveSettings(stored, granted.premium)
     const plates = await platesOf(accounts)
@@ -260,6 +263,7 @@ class ProfileService {
         clips: clips.clips.length + (clips.pinned ? 1 : 0),
         skins: skinsOwned.size,
         builds: builds.length,
+        tierLists: tierLists.length,
         friends: social.friends.length,
       },
     }
@@ -268,7 +272,7 @@ class ProfileService {
     // The owner previews every showcase while customising: theirs are all loaded.
     const needs = (key: (typeof on)[number]) =>
       shownTab === 'overview' && (owner || on.includes(key))
-    const [favorites, season, skins, pro, customize, names, games] = await Promise.all([
+    const [favorites, season, skins, pro, customize, names, games, tierList] = await Promise.all([
       needs('favorites') ? favoriteSkins(user.id, settings.favorites) : [],
       needs('season') && main ? this.season(main.puuid) : null,
       shownTab === 'skins' ? profileSkins(user.id, viewerId, settings.favorites) : null,
@@ -277,6 +281,7 @@ class ProfileService {
       championNames(),
       // The games of every League account the profile shows: the Overview leads with them.
       shownTab === 'overview' && !verified ? profileGames(plates) : null,
+      needs('tierList') && !verified ? playerTierLists.pinnedIn(tierLists) : null,
     ])
 
     return {
@@ -292,6 +297,7 @@ class ProfileService {
               clips: clips.clips.slice(0, 3),
               favorites,
               signature,
+              tierList,
               builds: builds.slice(0, 3),
               friends: social.friends.slice(0, 6),
               season,

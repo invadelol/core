@@ -1,5 +1,6 @@
 import type { ClipCard, FriendCard, ProfileBuild } from './profile_types.js'
 import type { ProfileSkinsData } from './skin_types.js'
+import type { PinnedTierList } from './player_tiers.js'
 import type { StoredGame } from '../components/esports/pro/types.js'
 
 /**
@@ -24,6 +25,7 @@ export const FREE_ACCENT: Accent = 'violet'
 export const SHOWCASES = [
   'pinned',
   'favorites',
+  'tierList',
   'signature',
   'friends',
   'clips',
@@ -34,6 +36,7 @@ export type ShowcaseKey = (typeof SHOWCASES)[number]
 export const SHOWCASE_NAMES: Record<ShowcaseKey, string> = {
   pinned: 'Pinned clip',
   favorites: 'Favourite four',
+  tierList: 'Tier list',
   signature: 'Signature champions',
   friends: 'Friends',
   clips: 'Clips',
@@ -193,7 +196,7 @@ export interface ProfileHead {
   /** The owner holds Invade+ (their Customize choices beyond the free ones apply). */
   premium: boolean
   /** How many of each tab, for the tab bar. */
-  counts: { clips: number; skins: number; builds: number; friends: number }
+  counts: { clips: number; skins: number; builds: number; tierLists: number; friends: number }
 }
 
 export interface SignatureChampion {
@@ -252,6 +255,8 @@ export interface OverviewData {
   clips: ClipCard[]
   favorites: ProfileSkinsData['favorites']
   signature: SignatureChampion[]
+  /** The tier list they pinned, as they made it; null when there is none to show. */
+  tierList: PinnedTierList | null
   builds: ProfileBuild[]
   friends: FriendCard[]
   season: SeasonLine | null

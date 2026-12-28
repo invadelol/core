@@ -5,7 +5,7 @@ import { ACCOUNT_TAGS, type AccountTag } from '../../../inertia/lib/invade_profi
 /**
  * The views the admin dashboard keeps for core in its own schema (invadelol/admin,
  * migrations/005_moderation.sql): suspended Invade accounts, their Founder and Team tags, and the
- * clips and comments taken down. Core only reads them.
+ * clips, comments and tier lists taken down. Core only reads them.
  */
 const VIEWS = {
   bans: 'admin.active_ban',
@@ -68,6 +68,11 @@ export class Visibility {
     return this.removed('item', id)
   }
 
+  /** True when the player tier list `id` was not taken down. */
+  tierList(id: string) {
+    return this.removed('tierlist', id)
+  }
+
   /**
    * True when the comment `alias` (a row of `invade_clip_comment`) shows in its thread: its writer
    * is not suspended, it was not taken down, and neither was the comment it answers (nor is that
@@ -82,7 +87,7 @@ export class Visibility {
           AND ${this.person('mod_parent.user_id')} AND ${this.comment('mod_parent.id::text')})))`
   }
 
-  private removed(kind: 'clip' | 'comment' | 'item', id: string) {
+  private removed(kind: 'clip' | 'comment' | 'item' | 'tierlist', id: string) {
     return this.present.removals
       ? `NOT EXISTS (SELECT 1 FROM admin.removed_content mod_rm
           WHERE mod_rm.kind = '${kind}' AND mod_rm.target_id = ${id})`
@@ -151,13 +156,15 @@ class ModerationService {
   }
 
   /**
-   * The clips and comments taken down before `before` that are still stored: what the sweep
-   * deletes for good.
+   * The clips, comments and player tier lists taken down before `before` that are still stored:
+   * what the sweep deletes for good.
    */
-  async removedBefore(before: Date): Promise<{ clips: string[]; comments: string[] }> {
+  async removedBefore(
+    before: Date
+  ): Promise<{ clips: string[]; comments: string[]; tierLists: string[] }> {
     const present = await this.present()
-    if (!present.removals) return { clips: [], comments: [] }
-    const [clips, comments] = await Promise.all([
+    if (!present.removals) return { clips: [], comments: [], tierLists: [] }
+    const [clips, comments, tierLists] = await Promise.all([
       db.rawQuery(
         `SELECT c.id FROM admin.removed_content r JOIN invade_clip c ON c.id = r.target_id
          WHERE r.kind = 'clip' AND r.removed_at < ?`,
@@ -169,10 +176,16 @@ class ModerationService {
          WHERE r.kind = 'comment' AND r.removed_at < ?`,
         [before]
       ),
+      db.rawQuery(
+        `SELECT l.id FROM admin.removed_content r JOIN invade_player_tier_list l ON l.id = r.target_id
+         WHERE r.kind = 'tierlist' AND r.removed_at < ?`,
+        [before]
+      ),
     ])
     return {
       clips: clips.rows.map((row: { id: string }) => row.id),
       comments: comments.rows.map((row: { id: string }) => row.id),
+      tierLists: tierLists.rows.map((row: { id: string }) => row.id),
     }
   }
 }

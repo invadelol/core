@@ -1472,3 +1472,75 @@ many friends were sent; nothing about anyone else: not the list, not the misses.
   `PUT /clips/:id/audience` `{ "visibility": "everyone" | "friends" | "link" }` → 204: its owner
   only (404 for anyone else); the feed item follows.
 - `GET /me` → the person, and `unread`.
+
+## 16. Player tier lists
+
+The champions a person says they play, in rows they name and order: their opinion, made on the
+site or in the app. Nothing to do with the statistics of `/tier-list` and the app's Meta page.
+Under `/api/desktop/player-tier-lists`, signed, for the Invade account the app is connected to
+(§10: 403 `E_NOT_CONNECTED`, `E_ACCOUNT_SUSPENDED`). An app that gets a 404 on `GET /` talks to a
+server older than this section: it hides the feature.
+
+A list:
+
+```json
+{
+  "id": "k3Vh0aQz9T",
+  "name": "What I play",
+  "role": "MID",
+  "rows": [{ "name": "Main", "champions": [103, 61] }, { "name": "Learning", "champions": [] }],
+  "visibility": "private",
+  "pinned": false,
+  "revision": 1,
+  "createdAt": "2026-12-28T12:00:00.000Z",
+  "updatedAt": "2026-12-28T12:00:00.000Z",
+  "url": "https://invade.lol/u/ember/tierlist/k3Vh0aQz9T"
+}
+```
+
+`role` is `TOP`, `JUNGLE`, `MID`, `ADC`, `SUPPORT` or null (every role). `visibility` is a clip's:
+`everyone`, `friends` (they follow each other), `link` (whoever has the address; listed nowhere),
+`private`. A new list is `private`. Champion ids are Riot's; the app keeps one it does not know (a
+champion newer than its data) where it is.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /` | | `{ "lists": [<list>], "played": [<champion id>], "limits": { "lists", "rows", "name", "row" } }`: the account's lists, the pinned one first, then the newest changed; the champions the person plays, most played first (24 at most) |
+| `GET /:id` | | the account's own list |
+| `POST /` | `{ "key", "name", "role", "rows" }` | 201, the list. `key` is a UUID the app draws once per new list: the same create sent again answers the list it made |
+| `PUT /:id` | `{ "revision", "name", "role", "rows" }` | the list, `revision` one higher |
+| `PUT /:id/visibility` | `{ "visibility" }` | the list; `link` and `private` also unpin it |
+| `PUT /:id/pin` | `{ "visibility"? }` | the list, pinned in place of the one before. Only `everyone` and `friends` can be pinned; `visibility` (one of the two) opens it in the same step |
+| `DELETE /:id/pin` | | the list, off the profile |
+| `DELETE /:id` | | 204 |
+| `GET /pinned/:person` | | `{ "list": <pinned> or null }`. `:person` is an account id, or the API PUUID of a League account its owner shows (§15.5) |
+| `POST /:id/report` | `{ "reason", "note"? }` | 201; as §15.3's reports: once each, never one's own |
+
+**Limits.** 20 lists an account (422 `E_ACCOUNT_LIMIT`), 1 to 10 rows, 40 characters for a list's
+name and 24 for a row's (one line, control and direction characters dropped), each champion once
+in a list, known champions only: 422 `E_ACCOUNT_INVALID` otherwise. 503 `E_TRY_AGAIN` when the
+server cannot read the champion list. 2400 saves an hour, 60 new lists.
+
+**Two editors.** A save names the `revision` it was made from. When the list was saved somewhere
+else since, nothing is written: 409 `E_TIER_LIST_CHANGED`. The app then reads the list again and
+asks the person which one to keep; keeping theirs is a save over the revision just read. A save
+that says what the list already says is always accepted, so one whose answer was lost can be sent
+again. `visibility` and pins are not content and do not change `revision`.
+
+**A pinned list**, ready to draw: up to four rows that hold champions, ten champions a row, with
+the totals.
+
+```json
+{
+  "id": "k3Vh0aQz9T",
+  "name": "What I play",
+  "role": "MID",
+  "url": "https://invade.lol/u/ember/tierlist/k3Vh0aQz9T",
+  "updatedAt": "2026-12-28T12:00:00.000Z",
+  "total": 11,
+  "rows": [{ "name": "Main", "total": 2, "champions": [{ "id": 103, "name": "Ahri" }] }]
+}
+```
+
+Null when nothing is pinned, the list is empty, this person may not see it, either blocked the
+other, its owner is suspended or the team took it down.

@@ -64,6 +64,8 @@ const DesktopAccountController = () => import('#controllers/desktop_account_cont
 const SocialController = () => import('#controllers/social_controller')
 const SharedBuildsController = () => import('#controllers/shared_builds_controller')
 const ClipsController = () => import('#controllers/clips_controller')
+const PlayerTiersController = () => import('#controllers/player_tiers_controller')
+const DesktopPlayerTiersController = () => import('#controllers/desktop_player_tiers_controller')
 const DesktopClipsController = () => import('#controllers/desktop_clips_controller')
 const DesktopCommunityController = () => import('#controllers/desktop_community_controller')
 const ProfilesController = () => import('#controllers/profiles_controller')
@@ -320,6 +322,25 @@ router
           })
           .prefix('/community')
           .use(middleware.desktopAuth())
+        /**
+         * Player tier lists (§16): the account's own, and the one another person pinned. Not the
+         * statistics of `/tier-list`. Signed, connected accounts.
+         */
+        router
+          .group(() => {
+            router.get('/', [DesktopPlayerTiersController, 'index'])
+            router.post('/', [DesktopPlayerTiersController, 'create'])
+            router.get('/pinned/:person', [DesktopPlayerTiersController, 'pinned'])
+            router.get('/:id', [DesktopPlayerTiersController, 'show'])
+            router.put('/:id', [DesktopPlayerTiersController, 'save'])
+            router.put('/:id/visibility', [DesktopPlayerTiersController, 'visibility'])
+            router.put('/:id/pin', [DesktopPlayerTiersController, 'pin'])
+            router.delete('/:id/pin', [DesktopPlayerTiersController, 'pin'])
+            router.delete('/:id', [DesktopPlayerTiersController, 'destroy'])
+            router.post('/:id/report', [DesktopPlayerTiersController, 'report'])
+          })
+          .prefix('/player-tier-lists')
+          .use(middleware.desktopAuth())
         // Draft advice, forwarded to the draft server with its key (docs/draft-advice.md).
         router.get('/draft/health', [DesktopDraftController, 'health'])
         router
@@ -508,6 +529,28 @@ router.put('/api/clips/:id/comments/:comment/gg', [ClipsController, 'gg'])
 router.delete('/api/clips/:id/comments/:comment/gg', [ClipsController, 'gg'])
 router.post('/api/clips/:id/report', [ClipsController, 'report'])
 router.post('/api/clips/:id/comments/:comment/report', [ClipsController, 'report'])
+
+/**
+ * Player tier lists: the champions a person says they play. A list's page, a person's lists, a
+ * new one, the link preview, and the owner's writes. Not the statistics of `/tier-list`. Before
+ * the profile's tabs and the summoner catch-all below.
+ */
+router
+  .get('/u/:handle/tierlist/:id', [PlayerTiersController, 'page'])
+  .where('handle', /^[A-Za-z0-9_]{2,24}$/)
+router
+  .get('/u/:handle/tier-lists', [PlayerTiersController, 'index'])
+  .where('handle', /^[A-Za-z0-9_]{2,24}$/)
+router.get('/account/tier-lists/new', [PlayerTiersController, 'fresh'])
+router.get('/og/player-tiers/:file', [PlayerTiersController, 'preview'])
+router.post('/api/player-tier-lists', [PlayerTiersController, 'create'])
+router.get('/api/player-tier-lists/:id', [PlayerTiersController, 'show'])
+router.put('/api/player-tier-lists/:id', [PlayerTiersController, 'save'])
+router.put('/api/player-tier-lists/:id/visibility', [PlayerTiersController, 'visibility'])
+router.put('/api/player-tier-lists/:id/pin', [PlayerTiersController, 'pin'])
+router.delete('/api/player-tier-lists/:id/pin', [PlayerTiersController, 'pin'])
+router.delete('/api/player-tier-lists/:id', [PlayerTiersController, 'destroy'])
+router.post('/api/player-tier-lists/:id/report', [PlayerTiersController, 'report'])
 
 /**
  * Invade profiles (`/u/<handle>` and its tabs) and the owner's Customize saves, before the

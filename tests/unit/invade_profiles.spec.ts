@@ -86,7 +86,7 @@ test.group('Invade profile settings', () => {
     assert.isFalse(free.frame)
     assert.deepEqual(
       free.showcases.filter((s) => s.on).map((s) => s.key),
-      ['pinned', 'favorites', 'signature', 'friends']
+      ['pinned', 'favorites', 'tierList', 'signature', 'friends']
     )
     assert.strictEqual(effectiveSettings(stored, true), stored)
   })
