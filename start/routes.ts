@@ -224,6 +224,7 @@ router
         router
           .post('/draft/advice', [DesktopDraftController, 'advice'])
           .use(middleware.desktopAuth())
+        router.post('/draft/lane', [DesktopDraftController, 'lane']).use(middleware.desktopAuth())
         router
           .get('/draft/player', [DesktopDraftController, 'player'])
           .use(middleware.desktopAuth())

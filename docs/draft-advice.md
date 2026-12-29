@@ -33,6 +33,7 @@ the draft server's own, field names included; core reads none of it and logs non
 | `GET /champions`                     | `GET /api/champions`          | reads; kept `DRAFT_API_CACHE_SECONDS` |
 | `GET /settings`                      | `GET /api/reglages`           | reads; kept `DRAFT_API_CACHE_SECONDS` |
 | `POST /advice`                       | `POST /api/conseil`           | advices; body at most 256 KB          |
+| `POST /lane`                         | `POST /api/lane`              | reads; body at most 256 KB            |
 | `GET /player?riot_id=…&plateforme=…` | `GET /api/joueur`             | reads                                 |
 | `POST /player`                       | `POST /api/joueur`            | history loads                         |
 | `POST /player/refresh`               | `POST /api/joueur/rafraichir` | history loads                         |
@@ -43,7 +44,7 @@ In the desktop routes' shape, `{ "errors": [{ "message", "code" }], "retryAfter"
 
 | Status   | Code                  | When                                                                                                         |
 | -------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 400, 404 | `E_DRAFT_REFUSED`     | The draft server refused the request (a draft it cannot read, an unknown player). `message` is its own text. |
+| 400, 404 | `E_DRAFT_REFUSED`     | The draft server refused the request (a draft it cannot read, an unknown player, no lane data). `message` is its own text. |
 | 422      | `E_VALIDATION_ERROR`  | The body is not a JSON object, or a player has no Riot ID.                                                   |
 | 429      | `E_RATE_LIMITED`      | A limit above is reached; `Retry-After` says when the hour ends.                                             |
 | 502, 504 | `E_DRAFT_UNAVAILABLE` | The draft server gave no answer, a slow one, or one core cannot read.                                        |
