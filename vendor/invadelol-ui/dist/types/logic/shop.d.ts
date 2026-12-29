@@ -16,3 +16,9 @@ export interface ShopVisit {
  * visit; inside one, the same item bought (or sold) again is counted, not repeated.
  */
 export declare function shopVisits(purchases: Purchase[]): ShopVisit[];
+/**
+ * A finished inventory as the item wells show it: the six item slots packed to the front, so an
+ * empty slot never leaves a hole between two items, and whatever follows (the trinket, slot 6) kept
+ * in place.
+ */
+export declare function packItems(items: readonly number[]): number[];

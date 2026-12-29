@@ -1,63 +1,64 @@
 import { english as r, fill as t, tk as a } from "./logic/i18n.js";
-import { ago as m, compact as l, dayKey as s, dayLabel as S, kdaRatio as n, mmss as p, num as E, ordinal as f, pct as d, score100 as R, signedGold as A, signedLp as O } from "./logic/format.js";
-import { BADGES as x, POSITIONS as I, QUEUE_FILTERS as _, QUEUE_SHORT as g, TIERS as u, UNKNOWN_QUEUE as k, count as C, kda as G, positionName as N, queueName as c, queueShort as y, rankLabel as P, rankShort as U, rankValue as h, tierColor as F, tierRgb as L, topBadges as M, winRate as v } from "./logic/labels.js";
+import { ago as m, compact as l, dayKey as s, dayLabel as p, kdaRatio as S, mmss as n, num as E, ordinal as f, pct as d, score100 as R, signedGold as A, signedLp as O } from "./logic/format.js";
+import { BADGES as I, POSITIONS as x, QUEUE_FILTERS as _, QUEUE_SHORT as g, TIERS as k, UNKNOWN_QUEUE as u, count as c, kda as C, positionName as G, queueName as N, queueShort as y, rankLabel as P, rankShort as U, rankValue as h, tierColor as F, tierRgb as L, topBadges as M, winRate as v } from "./logic/labels.js";
 import { TEAM_AFK as H, TEAM_BASIS as b, TEAM_RATINGS as w, detailTeamRating as K, rowTeamRating as Q, teamRating as V, teamTip as W } from "./logic/team.js";
 import { PINGS as D, SCORE_CATEGORIES as Z, SCORE_PARTS as j, hasEvents as z, laneLead as J, lineColor as X, relation as Y, riotId as $, roleSlot as oo, side as eo, skillMatrix as ro, skillPriority as to, teamsOf as ao } from "./logic/detail.js";
-import { shopVisits as mo } from "./logic/shop.js";
-import { FIGHT_GAP as so, PHASES as So, involves as no, isEpic as po, leadFor as Eo, scoreAt as fo, storyOf as Ro, valueAt as Ao } from "./logic/story.js";
-import { lpByGame as To } from "./logic/lp.js";
-import { PAGE_SIZE as Io, endOfList as _o } from "./logic/pager.js";
-import { fromCoreMatch as uo, gameIdOf as ko, playedWithFromCore as Co, positionOf as Go, profileFromCore as No, rankFromCore as co, summaryOf as yo } from "./logic/core.js";
-import { RUNE_SLOTS as Uo, SHARD_ROWS as ho, runePageView as Fo } from "./logic/runes.js";
+import { packItems as mo, shopVisits as lo } from "./logic/shop.js";
+import { FIGHT_GAP as po, PHASES as So, involves as no, isEpic as Eo, leadFor as fo, scoreAt as Ro, storyOf as Ao, valueAt as Oo } from "./logic/story.js";
+import { lpByGame as Io } from "./logic/lp.js";
+import { PAGE_SIZE as _o, endOfList as go } from "./logic/pager.js";
+import { fromCoreMatch as uo, gameIdOf as co, playedWithFromCore as Co, positionOf as Go, profileFromCore as No, rankFromCore as yo, summaryOf as Po } from "./logic/core.js";
+import { RUNE_SLOTS as ho, SHARD_ROWS as Fo, runePageView as Lo } from "./logic/runes.js";
 export {
-  x as BADGES,
-  so as FIGHT_GAP,
-  Io as PAGE_SIZE,
+  I as BADGES,
+  po as FIGHT_GAP,
+  _o as PAGE_SIZE,
   So as PHASES,
   D as PINGS,
-  I as POSITIONS,
+  x as POSITIONS,
   _ as QUEUE_FILTERS,
   g as QUEUE_SHORT,
-  Uo as RUNE_SLOTS,
+  ho as RUNE_SLOTS,
   Z as SCORE_CATEGORIES,
   j as SCORE_PARTS,
-  ho as SHARD_ROWS,
+  Fo as SHARD_ROWS,
   H as TEAM_AFK,
   b as TEAM_BASIS,
   w as TEAM_RATINGS,
-  u as TIERS,
-  k as UNKNOWN_QUEUE,
+  k as TIERS,
+  u as UNKNOWN_QUEUE,
   m as ago,
   l as compact,
-  C as count,
+  c as count,
   s as dayKey,
-  S as dayLabel,
+  p as dayLabel,
   K as detailTeamRating,
-  _o as endOfList,
+  go as endOfList,
   r as english,
   t as fill,
   uo as fromCoreMatch,
-  ko as gameIdOf,
+  co as gameIdOf,
   z as hasEvents,
   no as involves,
-  po as isEpic,
-  G as kda,
-  n as kdaRatio,
+  Eo as isEpic,
+  C as kda,
+  S as kdaRatio,
   J as laneLead,
-  Eo as leadFor,
+  fo as leadFor,
   X as lineColor,
-  To as lpByGame,
-  p as mmss,
+  Io as lpByGame,
+  n as mmss,
   E as num,
   f as ordinal,
+  mo as packItems,
   d as pct,
   Co as playedWithFromCore,
-  N as positionName,
+  G as positionName,
   Go as positionOf,
   No as profileFromCore,
-  c as queueName,
+  N as queueName,
   y as queueShort,
-  co as rankFromCore,
+  yo as rankFromCore,
   P as rankLabel,
   U as rankShort,
   h as rankValue,
@@ -65,17 +66,17 @@ export {
   $ as riotId,
   oo as roleSlot,
   Q as rowTeamRating,
-  Fo as runePageView,
+  Lo as runePageView,
   R as score100,
-  fo as scoreAt,
-  mo as shopVisits,
+  Ro as scoreAt,
+  lo as shopVisits,
   eo as side,
   A as signedGold,
   O as signedLp,
   ro as skillMatrix,
   to as skillPriority,
-  Ro as storyOf,
-  yo as summaryOf,
+  Ao as storyOf,
+  Po as summaryOf,
   V as teamRating,
   W as teamTip,
   ao as teamsOf,
@@ -83,6 +84,6 @@ export {
   L as tierRgb,
   a as tk,
   M as topBadges,
-  Ao as valueAt,
+  Oo as valueAt,
   v as winRate
 };
