@@ -58,6 +58,20 @@ test.group('Draft advice', () => {
     assert.deepEqual(JSON.parse(calls[0].body!), body)
   })
 
+  test('a lane goes to its own route, body and answer untouched', async ({ assert }) => {
+    const lane = { lane: 'top', niveaux: [{ niveau: 1, note: 34, or: -9 }] }
+    const { calls, send } = server(() => json(200, lane))
+    const body = { role: 'top', allies: { top: 10 }, adversaires: { top: 58 } }
+
+    const reply = await new DraftService(() => CONFIG, send).forward('POST', DRAFT_ROUTES.lane, {
+      body,
+    })
+
+    assert.deepEqual(reply, { ok: true, status: 200, body: lane })
+    assert.equal(calls[0].url, 'https://draft.test/api/lane')
+    assert.deepEqual(JSON.parse(calls[0].body!), body)
+  })
+
   test('a Riot ID goes in the query, encoded', async ({ assert }) => {
     const { calls, send } = server(() => json(202, { pret: false, en_cours: true }))
     const draft = new DraftService(() => CONFIG, send)

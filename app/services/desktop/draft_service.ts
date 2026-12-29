@@ -32,6 +32,7 @@ export const DRAFT_ROUTES = {
   champions: '/api/champions',
   settings: '/api/reglages',
   advice: '/api/conseil',
+  lane: '/api/lane',
   player: '/api/joueur',
   refresh: '/api/joueur/rafraichir',
 } as const
