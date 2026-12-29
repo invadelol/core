@@ -3,6 +3,7 @@ import draftService, {
   DRAFT_ROUTES,
   draftLimits,
   type DraftReply,
+  type DraftRoute,
 } from '#services/desktop/draft_service'
 import rateLimiter from '#services/desktop/rate_limiter'
 import { DesktopException } from '#exceptions/desktop_exception'
@@ -47,6 +48,17 @@ function send({ response }: HttpContext, reply: DraftReply) {
     errors: [{ message: reply.message, code: reply.code }],
     ...(reply.retryAfter ? { retryAfter: reply.retryAfter } : {}),
   })
+}
+
+/** Forwards the JSON object the app sent to `route`, as it is. */
+async function forwardJson(ctx: HttpContext, route: DraftRoute) {
+  const body = sentJson(ctx)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return ctx.response.status(422).send({
+      errors: [{ message: 'The body must be a JSON object', code: 'E_VALIDATION_ERROR' }],
+    })
+  }
+  return send(ctx, await draftService.forward('POST', route, { body }))
 }
 
 /**
@@ -94,13 +106,20 @@ export default class DesktopDraftController {
    */
   async advice(ctx: HttpContext) {
     await limits(ctx, 'advice')
-    const body = sentJson(ctx)
-    if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return ctx.response.status(422).send({
-        errors: [{ message: 'The body must be a JSON object', code: 'E_VALIDATION_ERROR' }],
-      })
-    }
-    return send(ctx, await draftService.forward('POST', DRAFT_ROUTES.advice, { body }))
+    return forwardJson(ctx, DRAFT_ROUTES.advice)
+  }
+
+  /**
+   * One lane matchup, level by level; the body and the answer are the draft server's own
+   * @tag Desktop
+   * @requestBody {"role": "top", "allies": {"top": 10}, "adversaires": {"top": 58}}
+   * @responseBody 200 - {"lane": "top", "niveaux": [{"niveau": 1, "note": 34, "or": -9}]}
+   * @responseBody 400 - A side of the lane is unknown
+   * @responseBody 404 - The draft server has no lane data
+   */
+  async lane(ctx: HttpContext) {
+    await limits(ctx, 'read')
+    return forwardJson(ctx, DRAFT_ROUTES.lane)
   }
 
   /**
