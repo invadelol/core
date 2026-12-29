@@ -199,6 +199,11 @@
   flex-direction: column;
   gap: 10px;
 }
+/* The rune page (@invadelol/ui RunePage): its two trees wrap on a narrow screen. */
+.vb .bw-runes .iv-rp {
+  flex-wrap: wrap;
+  row-gap: 18px;
+}
 .vb .bw-keys {
   display: flex;
   align-items: center;

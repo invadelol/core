@@ -11,7 +11,7 @@ test.group('Lobby games', (group) => {
     let asked: unknown[] = []
     lobbyGamesService.games = async (players, platform, count) => {
       asked = [players, platform, count]
-      return players.map((p) => ({ ...p, known: false, games: [] }))
+      return players.map((p) => ({ ...p, known: false, games: [], invade: false }))
     }
     const response = await client
       .post('/api/lobby/games')
@@ -19,7 +19,7 @@ test.group('Lobby games', (group) => {
     response.assertStatus(200)
     assert.deepEqual(asked, [[{ gameName: 'Northwind', tagLine: 'EUW' }], 'EUW1', 40])
     assert.deepEqual(response.body().players, [
-      { gameName: 'Northwind', tagLine: 'EUW', known: false, games: [] },
+      { gameName: 'Northwind', tagLine: 'EUW', known: false, games: [], invade: false },
     ])
     assert.equal(response.header('cache-control'), 'no-store')
   })

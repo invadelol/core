@@ -3,6 +3,7 @@ import db from '@adonisjs/lucid/services/db'
 import { asString, escapeClickhouseString } from '#utils/clickhouse'
 import { VISIBLE_QUEUES_SQL } from '#constants/riot'
 import playerIdentity, { identityKey, type RiotIdentity } from '#services/player_identity'
+import invadeMark from '#services/desktop/invade_mark'
 
 /**
  * The stored games of the players of one lobby, each player's own line only, for the desktop
@@ -57,6 +58,8 @@ export interface LobbyPlayerGames {
   known: boolean
   /** Newest first. */
   games: LobbyGame[]
+  /** The player runs the desktop app and shows it (`desktop/invade_mark.ts`). */
+  invade: boolean
 }
 
 interface StoredPlayer {
@@ -156,6 +159,9 @@ export class LobbyGamesService {
   /** Every Riot key's PUUIDs of some Riot IDs (`player_identity.ts`); tests stand in for it. */
   aliases = (ids: RiotIdentity[], anchors?: ReadonlyMap<string, readonly string[]>) =>
     playerIdentity.aliases(ids, anchors)
+
+  /** The accounts among these that show they use Invade; tests stand in for it. */
+  invadeUsers = (puuids: readonly string[]) => invadeMark.users(puuids)
 
   /** The stored players named by `players`, by lowercase Riot ID. */
   async storedPlayers(players: readonly LobbyPlayerQuery[], platform: string | undefined) {
@@ -267,6 +273,8 @@ export class LobbyGamesService {
       }
       this.#trim(now)
     }
+    // Read each time, never cached with the games: a player who hides the mark is hidden at once.
+    const marked = await this.invadeUsers([...ids.values()].flatMap((id) => id.all))
     return players.map((p) => {
       const id = ids.get(riotIdKey(p.gameName, p.tagLine))
       const games = id ? (this.#cache.get(id.canonical)?.games ?? []) : []
@@ -275,6 +283,7 @@ export class LobbyGamesService {
         tagLine: p.tagLine,
         known: !!id,
         games: games.slice(0, count),
+        invade: !!id && id.all.some((puuid) => marked.has(puuid)),
       }
     })
   }

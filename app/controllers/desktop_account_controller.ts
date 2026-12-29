@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import accountService from '#services/accounts/account_service'
+import favoritesService from '#services/social/favorites'
 import buildsService from '#services/builds/builds_service'
 import { AccountError } from '#services/accounts/errors'
 import rateLimiter from '#services/desktop/rate_limiter'
@@ -15,6 +16,7 @@ const LIMITS = {
   change: { bucket: 'account:change:device', limit: 600 },
   verify: { bucket: 'account:verify:device', limit: 60 },
   builds: { bucket: 'account:builds:device', limit: 120 },
+  favorites: { bucket: 'account:favorites:device', limit: 600 },
 }
 
 function device(ctx: HttpContext): DesktopDevice {
@@ -78,6 +80,32 @@ export default class DesktopAccountController {
       const account = await accountService.change(user, ctx.request.input('ops'), 'app')
       ctx.response.header('Cache-Control', 'no-store')
       return ctx.response.ok(account)
+    })
+  }
+
+  /** The account's favorites, every kind (§10.7). */
+  async favorites(ctx: HttpContext) {
+    const current = device(ctx)
+    await limit(LIMITS.favorites, current.id)
+    return run(async () => {
+      const user = await connected(current)
+      ctx.response.header('Cache-Control', 'no-store')
+      return ctx.response.ok(await favoritesService.list(user.id))
+    })
+  }
+
+  /**
+   * The app's changes to the favorites (§10.7). `user` is the account they were made for: an app
+   * signed in to another one since never writes them there.
+   */
+  async syncFavorites(ctx: HttpContext) {
+    const current = device(ctx)
+    await limit(LIMITS.favorites, current.id)
+    return run(async () => {
+      const user = await connected(current)
+      if (ctx.request.input('user') !== user.id) throw AccountError.changed()
+      ctx.response.header('Cache-Control', 'no-store')
+      return ctx.response.ok(await favoritesService.sync(user, ctx.request.input('ops')))
     })
   }
 

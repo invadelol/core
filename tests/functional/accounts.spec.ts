@@ -1,11 +1,12 @@
 import { test } from '@japa/runner'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import rateLimiter from '#services/desktop/rate_limiter'
 import replayGuard from '#services/desktop/signing'
 import sessionService, { accountOrigin } from '#services/accounts/session_service'
 import accountService from '#services/accounts/account_service'
+import profileService from '#services/profiles/profile_service'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
 import { desktopClient } from '#tests/fixtures/desktop_http'
 import { AccountSeed, pageProps, site } from '#tests/fixtures/accounts'
@@ -22,7 +23,7 @@ async function refused(change: Promise<unknown>, message: RegExp) {
 }
 
 /**
- * Invade accounts end to end (docs/desktop-sync.md §10): Discord sign-in and handles, the browser
+ * Invade accounts end to end (docs/desktop-sync.md §10): Discord and Google sign-in, handles, the browser
  * session and its Origin check, a desktop app connected through its one-time link, the proof of a
  * League account, the accounts shown on the profile, and deleting the account.
  */
@@ -64,9 +65,9 @@ test.group('Invade accounts', (group) => {
 
   test('signing in again keeps the account and its handle', async ({ assert }) => {
     const subject = randomUUID()
-    const id = await sessionService.signIn(subject, 'Briar')
+    const id = await sessionService.signIn('discord', subject, 'Briar')
     accounts.users.push(id)
-    const again = await sessionService.signIn(subject, 'Briar Signal')
+    const again = await sessionService.signIn('discord', subject, 'Briar Signal')
     assert.equal(again, id)
     const user = await db.from('invade_user').where('id', id).first()
     assert.equal(user.display_name, 'Briar')
@@ -480,6 +481,43 @@ test.group('Invade accounts', (group) => {
     assert.match(viewer!.avatarUrl!, /\/cdn\/profile-icon\/4025\.png$/)
   })
 
+  test('the header menu carries the chosen backdrop and the number of tier lists', async ({
+    assert,
+  }) => {
+    const user = await accounts.person()
+    let viewer = await accountService.viewer(user)
+    assert.isNull(viewer!.backdropUrl)
+    assert.equal(viewer!.tierLists, 0)
+    await db.table('invade_profile').insert({ user_id: user.id, backdrop_skin: 893001 })
+    await db.table('invade_player_tier_list').insert({
+      id: randomUUID().slice(0, 8),
+      user_id: user.id,
+      draft_key: randomUUID(),
+      name: 'Mid pool',
+      rows: '[]',
+    })
+    viewer = await accountService.viewer(user)
+    assert.equal(viewer!.backdropUrl, '/cdn/centered/893-1.jpg')
+    assert.equal(viewer!.tierLists, 1)
+  })
+
+  test('with no skin chosen, the menu learns the profile champion without holding a page', async ({
+    assert,
+    cleanup,
+  }) => {
+    const read = profileService.fallbackChampion
+    cleanup(() => void (profileService.fallbackChampion = read))
+    let asked = 0
+    profileService.fallbackChampion = async () => (asked++, 893)
+    const user = await accounts.person()
+    const player = await seed.player()
+    await accounts.owned(user, player.puuid)
+    assert.isNull((await accountService.viewer(user))!.backdropUrl)
+    await new Promise((done) => setTimeout(done, 50))
+    assert.equal((await accountService.viewer(user))!.backdropUrl, '/cdn/centered/893.jpg')
+    assert.equal(asked, 1)
+  })
+
   test('deleting the account takes its follows both ways and its saved items', async ({
     client: http,
     assert,
@@ -511,7 +549,16 @@ test.group('Invade accounts', (group) => {
       if (href.includes('token')) {
         return new Response(JSON.stringify({ access_token: 'token' }), { status: 200 })
       }
-      return new Response(JSON.stringify({ id: subject, global_name: 'Briar' }), { status: 200 })
+      const me = {
+        id: subject,
+        global_name: 'Briar',
+        username: 'briar_signal',
+        avatar: 'a_1f2e',
+        locale: 'fr',
+        email: 'briar@example.com',
+        verified: false,
+      }
+      return new Response(JSON.stringify(me), { status: 200 })
     }) as typeof fetch
 
     const saved = { id: env.get('DISCORD_CLIENT_ID'), secret: env.get('DISCORD_CLIENT_SECRET') }
@@ -521,7 +568,7 @@ test.group('Invade accounts', (group) => {
       const start = await http.get('/auth/discord?next=/account').redirects(0)
       start.assertStatus(302)
       const location = new URL(start.header('location')!)
-      assert.equal(location.searchParams.get('scope'), 'identify')
+      assert.equal(location.searchParams.get('scope'), 'identify email')
       const flow = start.cookie('invade_oauth')?.value
       assert.exists(flow)
       const back = await http
@@ -535,6 +582,11 @@ test.group('Invade accounts', (group) => {
       accounts.users.push(row.user_id)
       const user = await db.from('invade_user').where('id', row.user_id).first()
       assert.match(user.handle, /^briar\d*$/)
+      // Discord has not verified that address: it is not kept.
+      assert.isNull(row.email)
+      assert.equal(row.username, 'briar_signal')
+      assert.equal(row.avatar_url, `https://cdn.discordapp.com/avatars/${subject}/a_1f2e.png`)
+      assert.equal(row.locale, 'fr')
 
       // A state that does not match is refused.
       const wrong = await http
@@ -548,8 +600,145 @@ test.group('Invade accounts', (group) => {
     }
   })
 
-  test('Google is gone: its routes are not sign-in routes', async ({ client: http }) => {
-    const google = await http.get('/auth/google').redirects(0)
-    google.assertStatus(404)
+  /** Google answering for `subject`, through its real endpoints' shapes. */
+  function googleIs(subject: string, seen: URLSearchParams[] = []) {
+    globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url).includes('token')) {
+        seen.push(init!.body as URLSearchParams)
+        return new Response(JSON.stringify({ access_token: 'token' }), { status: 200 })
+      }
+      const me = {
+        sub: subject,
+        given_name: 'Rowan',
+        name: 'Rowan Example',
+        email: 'rowan@example.com',
+        email_verified: true,
+        picture: 'https://lh3.googleusercontent.com/a/rowan-picture',
+      }
+      return new Response(JSON.stringify(me), { status: 200 })
+    }) as typeof fetch
+    return seen
+  }
+
+  function googleConfigured() {
+    const saved = { id: env.get('GOOGLE_CLIENT_ID'), secret: env.get('GOOGLE_CLIENT_SECRET') }
+    env.set('GOOGLE_CLIENT_ID', 'test-client')
+    env.set('GOOGLE_CLIENT_SECRET', 'test-secret')
+    return () => {
+      env.set('GOOGLE_CLIENT_ID', saved.id ?? '')
+      env.set('GOOGLE_CLIENT_SECRET', saved.secret ?? '')
+    }
+  }
+
+  test('signing in with Google keeps its id and first name, with PKCE', async ({
+    client: http,
+    assert,
+  }) => {
+    const subject = `test-${randomUUID()}`
+    const seen = googleIs(subject)
+    const restore = googleConfigured()
+    try {
+      const start = await http.get('/auth/google?next=/account').redirects(0)
+      start.assertStatus(302)
+      const location = new URL(start.header('location')!)
+      assert.equal(location.searchParams.get('scope'), 'openid email profile')
+      assert.equal(location.searchParams.get('code_challenge_method'), 'S256')
+      const flow = start.cookie('invade_oauth')?.value
+      const state = location.searchParams.get('state')
+
+      // The flow of one provider never ends on the other's callback.
+      const crossed = await http
+        .get(`/auth/discord/callback?code=abc&state=${state}`)
+        .withEncryptedCookie('invade_oauth', flow)
+        .redirects(0)
+      assert.include(crossed.header('location'), 'error=expired')
+
+      const back = await http
+        .get(`/auth/google/callback?code=abc&state=${state}`)
+        .withEncryptedCookie('invade_oauth', flow)
+        .redirects(0)
+      assert.equal(back.header('location'), '/account')
+      assert.exists(back.cookie('invade_session')?.value)
+      assert.equal(
+        createHash('sha256').update(seen[0].get('code_verifier')!).digest('base64url'),
+        location.searchParams.get('code_challenge')
+      )
+      const row = await db.from('invade_identity').where({ provider: 'google', subject }).first()
+      accounts.users.push(row.user_id)
+      const user = await db.from('invade_user').where('id', row.user_id).first()
+      assert.equal(user.display_name, 'Rowan')
+      assert.match(user.handle, /^rowan\d*$/)
+
+      // The details are kept; only the owner's settings page says the address, nothing says the rest.
+      assert.equal(row.email, 'rowan@example.com')
+      assert.equal(row.full_name, 'Rowan Example')
+      assert.equal(row.avatar_url, 'https://lh3.googleusercontent.com/a/rowan-picture')
+      const token = await sessionService.create(row.user_id)
+      const as = (path: string) => http.get(path).withCookie('invade_session', token)
+      const settings = await as('/account/settings')
+      settings.assertTextIncludes('rowan@example.com')
+      assert.notInclude(settings.text(), 'Rowan Example')
+      for (const path of ['/api/account', '/account', `/u/${user.handle}`]) {
+        const page = await as(path)
+        page.assertStatus(200)
+        for (const secret of ['rowan@example.com', 'Rowan Example', 'rowan-picture']) {
+          assert.notInclude(page.text(), secret, path)
+        }
+      }
+    } finally {
+      restore()
+    }
+  })
+
+  test('Google joins the signed-in account, and never takes one from someone else', async ({
+    client: http,
+    assert,
+  }) => {
+    const restore = googleConfigured()
+    const connect = async (as: { token: string }, back = as) => {
+      const start = await http
+        .get('/auth/google?link=1&next=/account/settings')
+        .withCookie('invade_session', as.token)
+        .redirects(0)
+      const state = new URL(start.header('location')!).searchParams.get('state')
+      const end = await http
+        .get(`/auth/google/callback?code=abc&state=${state}`)
+        .withEncryptedCookie('invade_oauth', start.cookie('invade_oauth')?.value)
+        .withCookie('invade_session', back.token)
+        .redirects(0)
+      return end.header('location')
+    }
+    try {
+      const me = await accounts.person()
+      const other = await accounts.person()
+      const subject = `test-${randomUUID()}`
+      googleIs(subject)
+
+      // Signed in as someone else by the time Google answers: nobody gets the identity.
+      assert.equal(await connect(me, other), '/account/settings?error=expired')
+      assert.isNull(await db.from('invade_identity').where({ subject }).first())
+
+      assert.equal(await connect(me), '/account/settings')
+      assert.equal(await connect(me), '/account/settings')
+      assert.equal(await sessionService.signIn('google', subject, 'Rowan'), me.id)
+      assert.equal(await connect(other), '/account/settings?error=taken')
+
+      // One Google per account: a second one is refused, the first stays.
+      googleIs(`test-${randomUUID()}`)
+      assert.equal(await connect(me), '/account/settings?error=taken')
+      const mine = await db.from('invade_identity').where('user_id', me.id).orderBy('provider')
+      assert.deepEqual(
+        mine.map((i) => i.provider),
+        ['discord', 'google']
+      )
+      assert.equal(mine[1].subject, subject)
+    } finally {
+      restore()
+    }
+  })
+
+  test('an unknown provider has no sign-in route', async ({ client: http }) => {
+    const unknown = await http.get('/auth/github').redirects(0)
+    unknown.assertStatus(404)
   })
 })

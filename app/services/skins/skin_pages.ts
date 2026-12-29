@@ -327,22 +327,34 @@ export async function profileSkins(
   favorites: number[]
 ): Promise<ProfileSkinsData> {
   const catalogue = await skinCatalogue.get()
-  const [fav, diary, ownReviews, reviewsTotal, collection, ratings, wishRows, listRows] =
-    await Promise.all([
-      favoriteSkins(userId, favorites),
-      collectionService.diary(userId, catalogue, 8),
-      reviews(catalogue, viewerId, { authors: [userId], order: 'recent', limit: 3 }),
-      countReviews({ userId }),
-      collectionService.summary(userId, catalogue),
-      personRatings(userId),
-      db.from('invade_skin_wish').where('user_id', userId).orderBy('created_at', 'desc'),
-      lists(viewerId, { ownerId: userId, order: 'recent', limit: 4 }),
-    ])
+  const [
+    fav,
+    diary,
+    classicDiary,
+    ownReviews,
+    reviewsTotal,
+    collection,
+    ratings,
+    wishRows,
+    listRows,
+  ] = await Promise.all([
+    favoriteSkins(userId, favorites),
+    collectionService.diary(userId, catalogue, 8),
+    collectionService.diary(userId, catalogue, 8, true),
+    reviews(catalogue, viewerId, { authors: [userId], order: 'recent', limit: 3 }),
+    countReviews({ userId }),
+    collectionService.summary(userId, catalogue),
+    personRatings(userId),
+    db.from('invade_skin_wish').where('user_id', userId).orderBy('created_at', 'desc'),
+    lists(viewerId, { ownerId: userId, order: 'recent', limit: 4 }),
+  ])
   const wished = catalogue.pick(wishRows.map((w) => w.skin_id as number))
   return {
     favorites: fav,
     diary: diary.entries,
     diaryTotal: diary.total,
+    classicDiary: classicDiary.entries,
+    classicDiaryTotal: classicDiary.total,
     reviews: ownReviews,
     reviewsTotal,
     collection,

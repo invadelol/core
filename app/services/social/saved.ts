@@ -3,13 +3,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import matchRepository from '#services/analytics/match_repository'
 import { AccountError } from '#services/accounts/errors'
 import moderation, { type Visibility } from '#services/moderation/moderation'
-import {
-  PUUID,
-  SHOWN_MAIN_COLUMNS,
-  SHOWN_MAIN_JOIN,
-  avatarOf,
-  iso,
-} from '#services/social/cards'
+import { PUUID, SHOWN_MAIN_COLUMNS, SHOWN_MAIN_JOIN, avatarOf, iso } from '#services/social/cards'
 import { ACCOUNT_LIMITS, SAVED_KINDS, type SavedKind } from '../../../inertia/lib/account_types.js'
 import type { ClipCard, ClipCardVisibility } from '../../../inertia/lib/profile_types.js'
 import type {
@@ -20,7 +14,7 @@ import type {
 } from '../../../inertia/lib/saved_types.js'
 import type { Match } from '../../../inertia/lib/types.js'
 
-const CLIP_ID = /^[A-Za-z0-9]{6,16}$/
+export const CLIP_ID = /^[A-Za-z0-9]{6,16}$/
 export const MATCH_ID = /^[A-Z0-9]{2,6}_\d{1,15}$/
 /** The newest saved items of each kind a page lists; the counts say how many there are. */
 const PAGE = 60
@@ -40,6 +34,39 @@ const visibleClip = (visible: Visibility) =>
    AND ${visible.clip('c.id')} AND ${visible.person('c.user_id')}`
 
 type Row = Record<string, unknown>
+
+/**
+ * When a favorite was let go of (docs/desktop-sync.md §10.7): an older star that arrives later,
+ * from an app that was offline, does not bring it back.
+ */
+export async function rememberRemoval(
+  trx: QueryClientContract,
+  userId: string,
+  kind: string,
+  id: string,
+  at: Date = new Date()
+) {
+  await trx
+    .knexQuery()
+    .table('invade_favorite_removed')
+    .insert({ user_id: userId, kind, target_id: id, removed_at: at })
+    .onConflict(['user_id', 'kind', 'target_id'])
+    .merge({
+      removed_at: trx.knexRawQuery(
+        'greatest(invade_favorite_removed.removed_at, excluded.removed_at)'
+      ),
+    })
+}
+
+/** A favorite starred again: its earlier removal no longer counts. */
+export async function forgetRemoval(
+  trx: QueryClientContract,
+  userId: string,
+  kind: string,
+  id: string
+) {
+  await trx.from('invade_favorite_removed').where({ user_id: userId, kind, target_id: id }).delete()
+}
 
 function clipCard(row: Row): ClipCard {
   const id = String(row.id)
@@ -81,13 +108,15 @@ class SavedService {
     const side = typeof puuid === 'string' && PUUID.test(puuid) ? puuid : null
     if (kind === 'clip') await this.checkClip(trx, userId, id)
     else await this.checkMatch(id)
+    await forgetRemoval(trx, userId, kind, id)
     const existing = await trx
       .from('invade_saved')
       .where({ user_id: userId, kind, target_id: id })
       .first()
     if (existing) {
       if (side && existing.puuid !== side) {
-        await trx.from('invade_saved').where('id', existing.id).update({ puuid: side })
+        // The row the app draws was the other player's: made again at its next read (§10.7).
+        await trx.from('invade_saved').where('id', existing.id).update({ puuid: side, data: null })
       }
       return
     }
@@ -108,10 +137,16 @@ class SavedService {
   /** Lets an item go; one that is not kept is already gone. */
   async unsave(trx: QueryClientContract, userId: string, kind: unknown, id: unknown) {
     if (!isSavedKind(kind) || typeof id !== 'string') throw AccountError.invalid('Unknown item.')
-    await trx.from('invade_saved').where({ user_id: userId, kind, target_id: id }).delete()
+    const [gone] = await trx
+      .from('invade_saved')
+      .where({ user_id: userId, kind, target_id: id })
+      .delete()
+      .returning('id')
+    if (gone) await rememberRemoval(trx, userId, kind, id)
   }
 
-  private async checkClip(trx: QueryClientContract, userId: string, id: string) {
+  /** Throws unless the person may keep this clip. */
+  async checkClip(trx: QueryClientContract, userId: string, id: string) {
     const clip = CLIP_ID.test(id)
       ? await trx
           .from('invade_clip as c')
@@ -122,7 +157,8 @@ class SavedService {
     if (!clip) throw AccountError.notFound('This clip is not available.')
   }
 
-  private async checkMatch(id: string) {
+  /** Throws unless core stores this match. */
+  async checkMatch(id: string) {
     const known = MATCH_ID.test(id) ? await matchRepository.getExistingIds([id]) : new Set()
     if (!known.has(id)) throw AccountError.notFound('This match is not on Invade.')
   }
@@ -169,7 +205,8 @@ class SavedService {
     return { clips, matches, counts: { clips: total('clip'), matches: total('match') } }
   }
 
-  private async clips(userId: string): Promise<SavedClip[]> {
+  /** The clips a person keeps and may watch, newest first. */
+  async clips(userId: string, limit = PAGE): Promise<SavedClip[]> {
     const visible = await moderation.visibility()
     const rows = await db.rawQuery(
       `SELECT c.*, s.created_at AS saved_at, u.display_name, u.handle, ${SHOWN_MAIN_COLUMNS},
@@ -183,8 +220,8 @@ class SavedService {
        ${SHOWN_MAIN_JOIN}
        WHERE s.user_id = ? AND s.kind = 'clip' AND ${visibleClip(visible)}
        ORDER BY s.created_at DESC
-       LIMIT ${PAGE}`,
-      [userId, userId]
+       LIMIT ?`,
+      [userId, userId, limit]
     )
     return rows.rows.map((row: Row) => ({
       clip: clipCard(row),

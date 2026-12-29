@@ -30,6 +30,9 @@ export const COMMUNITY_RATES = {
   settings: { bucket: 'community:settings:device', limit: 120 },
   presence: { bucket: 'community:presence:device', limit: 240 },
   league: { bucket: 'community:league:device', limit: 10, window: 86_400 },
+  /** Player tier lists save as they are edited (§16). */
+  tiers: { bucket: 'community:tiers:device', limit: 2400 },
+  tiersNew: { bucket: 'community:tiers-new:device', limit: 60 },
   /** Group changes; adding a member may ask Riot for their Riot ID. */
   group: { bucket: 'community:group:device', limit: 120 },
   // Each one posts a message to Discord.
@@ -43,7 +46,7 @@ type Rate = (typeof COMMUNITY_RATES)[keyof typeof COMMUNITY_RATES]
  * the account (403 `E_NOT_CONNECTED`, `E_ACCOUNT_SUSPENDED`); account refusals keep their status
  * and code in the desktop routes' error shape. Answers are never cached.
  */
-async function run<T>(ctx: HttpContext, rate: Rate, work: (user: SignedIn) => Promise<T>) {
+export async function run<T>(ctx: HttpContext, rate: Rate, work: (user: SignedIn) => Promise<T>) {
   if (!ctx.desktopDevice) throw DesktopException.unauthorized()
   const window = 'window' in rate ? rate.window : 3600
   const allowed = await rateLimiter.hit(rate.bucket, ctx.desktopDevice.id, rate.limit, window)
@@ -207,6 +210,13 @@ export default class DesktopCommunityController {
     )
   }
 
+  /** The person's Invade profile: what they put forward, for their profile in the app. */
+  async profile(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) =>
+      communityCircle.profile(user, String(ctx.params.id))
+    )
+  }
+
   async matchLeague(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.league, (user) =>
       communityCircle.matchLeague(user, ctx.request.body())
@@ -233,6 +243,13 @@ export default class DesktopCommunityController {
   async markRead(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.settings, async (user) => {
       await notify.markRead(user.id)
+      return ctx.response.noContent()
+    })
+  }
+
+  async markOneRead(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.settings, async (user) => {
+      await notify.markOne(user.id, ctx.params.id)
       return ctx.response.noContent()
     })
   }

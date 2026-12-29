@@ -443,6 +443,9 @@
   background: #5865f2;
   box-shadow: 0 0 0 3px var(--ink-0);
 }
+.vb .au-dc.gg {
+  background: #fff;
+}
 .vb .au-tie {
   position: relative;
   flex: 1;

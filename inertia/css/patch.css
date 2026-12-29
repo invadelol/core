@@ -1173,7 +1173,10 @@
     .vb .lnc {
       padding: 14px 14px 16px;
     }
+    /* Four portraits a row; on the narrowest phones they shrink to fit the lane card (its
+       content width, 100cqi, less three 10px gaps) instead of running past its edge. */
     .vb .ln-g {
+      --pt: min(64px, calc((100cqi - 30px) / 4));
       grid-template-columns: repeat(4, var(--pt));
       justify-content: space-between;
     }

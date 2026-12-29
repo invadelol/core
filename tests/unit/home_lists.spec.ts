@@ -269,6 +269,7 @@ test.group('Home | S+ palette and patch notes', () => {
           rank: 12,
           prevTier: 3,
           prevRank: 30,
+          prevWin: 0.5,
         },
       }
     )

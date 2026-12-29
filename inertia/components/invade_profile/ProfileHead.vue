@@ -32,7 +32,10 @@ const emit = defineEmits<{ edit: []; backdrop: [] }>()
 
 const h = computed(() => props.head)
 /** The visitor's follow, kept here so the count moves with the button. */
-const follow = ref<FollowState>({ following: props.head.viewerFollows, followers: props.head.followers })
+const follow = ref<FollowState>({
+  following: props.head.viewerFollows,
+  followers: props.head.followers,
+})
 watch(
   () => props.head,
   (head) => (follow.value = { following: head.viewerFollows, followers: head.followers })
@@ -73,7 +76,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
-  <section class="pf-top" :aria-label="`${h.name}'s profile`">
+  <section id="pf-head" class="pf-top" :aria-label="`${h.name}'s profile`">
     <div class="pf-bd" :class="{ empty: !h.backdrop }">
       <img v-if="h.backdrop" :src="h.backdrop.url" alt="" fetchpriority="high" />
       <button v-if="editing" type="button" class="btn sm pf-bd-edit" @click="emit('backdrop')">

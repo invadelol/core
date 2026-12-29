@@ -415,6 +415,17 @@ test.group('Community', (group) => {
 
     const unread = await ember.app.get(`${API}/notifications/unread`)
     assert.equal(unread.body().count, 4)
+    // One line read on its own: the others stay unread, and nobody reads someone else's.
+    const line = forEmber.body().items[0]
+    const notMine = await briar.app.post(`${API}/notifications/${line.id}/read`, {})
+    notMine.assertStatus(204)
+    assert.equal((await ember.app.get(`${API}/notifications/unread`)).body().count, 4)
+    const one = await ember.app.post(`${API}/notifications/${line.id}/read`, {})
+    one.assertStatus(204)
+    const partly = await ember.app.get(`${API}/notifications`)
+    assert.isTrue(partly.body().items.find((n: any) => n.id === line.id).read)
+    assert.isTrue(partly.body().items.some((n: any) => !n.read))
+    assert.isBelow(partly.body().unread, 4)
     const read = await ember.app.post(`${API}/notifications/read`, {})
     read.assertStatus(204)
     const after = await ember.app.get(`${API}/notifications`)
@@ -541,6 +552,8 @@ test.group('Community', (group) => {
     )
     const hidden = await briar.app.get(`${API}/people/${ember.puuid}/card`)
     hidden.assertStatus(404)
+    const closed = await briar.app.get(`${API}/people/${ember.person.id}/profile`)
+    closed.assertStatus(404)
     const theirs = await ember.app.get(`${API}/blocks`)
     assert.deepEqual(theirs.body(), [])
     await briar.app.delete(`${API}/blocks/${ember.person.id}`)
@@ -553,6 +566,16 @@ test.group('Community', (group) => {
     await db.from('invade_owned_account').where('puuid', ember.puuid).update({ shown: false })
     const notShown = await briar.app.get(`${API}/people/${ember.puuid}/card`)
     notShown.assertStatus(404)
+    // Their profile keeps the hidden account out, asked by account id or by that account.
+    const noProfile = await briar.app.get(`${API}/people/${ember.puuid}/profile`)
+    noProfile.assertStatus(404)
+    for (const reader of [briar, ember]) {
+      const profile = await reader.app.get(`${API}/people/${ember.person.id}/profile`)
+      profile.assertStatus(200)
+      assert.equal(profile.body().handle, ember.person.handle)
+      assert.deepEqual(profile.body().accounts, [])
+      assert.notInclude(JSON.stringify(profile.body()), ember.puuid)
+    }
 
     // Approving new followers: a follow is asked, then answered.
     const shy = await member(http, 'Shy', { approve: true })

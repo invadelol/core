@@ -5,13 +5,18 @@ import { REPORT_WORDS, clipApi } from '../../lib/clips.js'
 import { REPORT_NOTE_MAX, REPORT_REASONS, type ReportReason } from '../../lib/clip_types.js'
 
 /**
- * Reports a clip, or one of its comments, to the team: why (one reason) and a few words if the
- * person wants. Sent once; the sheet then says it arrived.
+ * Reports a clip, one of its comments, or something else a person made (`other`), to the team:
+ * why (one reason) and a few words if the person wants. Sent once; the sheet then says it arrived.
  */
 const props = defineProps<{
-  clipId: string
+  clipId?: string
   /** The comment reported, with its writer's name; none for the clip itself. */
-  comment: { id: string; author: string } | null
+  comment?: { id: string; author: string } | null
+  /** What is reported when it is not a clip: the sheet's title, and how it is sent. */
+  other?: {
+    title: string
+    send: (body: { reason: ReportReason; note: string }) => Promise<unknown>
+  }
 }>()
 const emit = defineEmits<{ close: [] }>()
 
@@ -23,8 +28,10 @@ const busy = ref(false)
 const problem = ref('')
 const sent = ref(false)
 
-const title = computed(() =>
-  props.comment ? `Report ${props.comment.author}’s comment` : 'Report this clip'
+const title = computed(
+  () =>
+    props.other?.title ??
+    (props.comment ? `Report ${props.comment.author}’s comment` : 'Report this clip')
 )
 
 async function send() {
@@ -32,11 +39,9 @@ async function send() {
   busy.value = true
   problem.value = ''
   try {
-    await clipApi.report(
-      props.clipId,
-      { reason: reason.value, note: note.value.trim() },
-      props.comment?.id
-    )
+    const body = { reason: reason.value, note: note.value.trim() }
+    if (props.other) await props.other.send(body)
+    else await clipApi.report(props.clipId!, body, props.comment?.id)
     sent.value = true
   } catch (error) {
     problem.value = error instanceof Error ? error.message : 'That did not go through.'

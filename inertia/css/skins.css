@@ -427,6 +427,10 @@
   font-weight: 500;
   color: var(--t3);
 }
+.vb .skn-games {
+  align-self: flex-start;
+  margin-bottom: 4px;
+}
 .vb .skn-sh .meta {
   font-size: 13px;
   color: var(--t3);
@@ -1110,6 +1114,7 @@
 .vb .skn-dialog {
   width: min(560px, calc(100vw - 32px));
   max-height: min(640px, calc(100vh - 64px));
+  margin: auto;
   padding: 0;
   border: 0;
   border-radius: var(--r3);

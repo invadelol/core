@@ -96,6 +96,33 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   /*
   |----------------------------------------------------------
+  | Draft advice (docs/draft-advice.md)
+  |----------------------------------------------------------
+  | The desktop app's draft advice is asked here and forwarded to the draft
+  | server, whose key never leaves this environment. Without DRAFT_API_URL the
+  | routes answer 503.
+  */
+  /** The draft server's address, e.g. https://draft.example.com. Unset: draft advice is off. */
+  DRAFT_API_URL: Env.schema.string.optional(),
+  /** The draft server's key, sent as `Authorization: Bearer …`. */
+  DRAFT_API_TOKEN: Env.schema.string.optional(),
+  /** `false` switches draft advice off without removing the address and the key (default true). */
+  DRAFT_API_ENABLED: Env.schema.boolean.optional(),
+  /** How long one call to the draft server may take, in ms (default 15000). */
+  DRAFT_API_TIMEOUT_MS: Env.schema.number.optional(),
+  /** How long its champion list and settings are kept, in seconds (default 600). */
+  DRAFT_API_CACHE_SECONDS: Env.schema.number.optional(),
+  /** Advices a device may ask per hour (default 1500: a champ select asks a few dozen). */
+  DRAFT_API_ADVICE_LIMIT: Env.schema.number.optional(),
+  /** History loads and refreshes a device may ask per hour (default 30). */
+  DRAFT_API_PLAYER_LIMIT: Env.schema.number.optional(),
+  /** Other draft reads a device may make per hour (default 1200). */
+  DRAFT_API_READ_LIMIT: Env.schema.number.optional(),
+  /** Draft calls of every kind an address may make per hour (default 6000). */
+  DRAFT_API_IP_LIMIT: Env.schema.number.optional(),
+
+  /*
+  |----------------------------------------------------------
   | The publisher on /privacy and /legal
   |----------------------------------------------------------
   | Kept out of the public repository. Every one is optional:
@@ -116,14 +143,16 @@ export default await Env.create(new URL('../', import.meta.url), {
   | Invade accounts (app/services/accounts)
   |----------------------------------------------------------
   | The site's own origin: browser account requests must come from it, and the
-  | Discord redirect URL is built on it (`<origin>/auth/discord/callback`).
-  | Unset: https://invade.lol. Without the Discord id and secret nobody can
-  | sign in.
+  | OAuth redirect URLs are built on it (`<origin>/auth/discord/callback`,
+  | `<origin>/auth/google/callback`). Unset: https://invade.lol. A provider
+  | without its id and secret is not offered; without any, nobody can sign in.
   */
   ACCOUNT_ORIGIN: Env.schema.string.optional(),
   DISCORD_CLIENT_ID: Env.schema.string.optional(),
   DISCORD_CLIENT_SECRET: Env.schema.string.optional(),
-  /** Local only: Discord answered by scripts/oauth_mock.mjs at this origin. Ignored in production. */
+  GOOGLE_CLIENT_ID: Env.schema.string.optional(),
+  GOOGLE_CLIENT_SECRET: Env.schema.string.optional(),
+  /** Local only: both providers answered by scripts/oauth_mock.mjs at this origin. Ignored in production. */
   OAUTH_MOCK_ORIGIN: Env.schema.string.optional(),
 
   /*
@@ -138,6 +167,16 @@ export default await Env.create(new URL('../', import.meta.url), {
   CLIPS_DIR: Env.schema.string.optional(),
   CLIPS_BUCKET: Env.schema.string.optional(),
   CLIPS_MAX_MB: Env.schema.number.optional(),
+  /*
+  | Posted clips encoded again smaller with ffmpeg (app/services/clips/compression.ts), one at a
+  | time at the lowest priority. On one server is enough: the claim is in the database.
+  */
+  CLIPS_ENCODE: Env.schema.boolean.optional(),
+  /*
+  | Days a game's timeline and events are kept in ClickHouse: the same number as the TTL of
+  | `match_timeline` and `match_events` (app/services/timeline_retention.ts). Unset, for ever.
+  */
+  TIMELINE_KEEP_DAYS: Env.schema.number.optional(),
   /**
    * IndexNow (app/services/indexnow.ts): the key served at `/<key>.txt`, 8 to 128 letters, digits
    * or dashes. Set on the production site only; unset, nothing is submitted.

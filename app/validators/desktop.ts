@@ -27,8 +27,16 @@ const appAndOs = () =>
 
 export const registerDeviceValidator = vine.compile(appAndOs())
 
-/** The daily ping (§2.7): the version and system only, nothing else. */
-export const seenValidator = vine.compile(appAndOs())
+/**
+ * The daily ping (§2.7): the version and system, and `mark` when the app has the "Show that I use
+ * Invade" setting (true: on, false: off; absent in a version from before it).
+ */
+export const seenValidator = vine.compile(
+  vine.object({
+    ...appAndOs().getProperties(),
+    mark: strictBoolean().optional(),
+  })
+)
 
 export const linkValidator = vine.compile(
   vine.object({
@@ -295,4 +303,17 @@ export const bugReportValidator = vine.compile(
       .regex(/^[0-9]{5,25}$/)
       .optional(),
   })
+)
+
+/**
+ * A player of the draft routes (docs/draft-advice.md), in the draft server's own words: a Riot ID
+ * (`Name#TAG`) and a platform. Whatever else the body carries (a known rank) goes through.
+ */
+export const draftPlayerValidator = vine.compile(
+  vine
+    .object({
+      riot_id: vine.string().trim().minLength(3).maxLength(64),
+      plateforme: vine.string().trim().minLength(2).maxLength(8).optional(),
+    })
+    .allowUnknownProperties()
 )

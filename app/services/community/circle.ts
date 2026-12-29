@@ -6,7 +6,9 @@ import type { SignedIn } from '#services/accounts/session_service'
 import matchRepository from '#services/analytics/match_repository'
 import followService from '#services/social/follows'
 import moderation from '#services/moderation/moderation'
-import { UUID } from '#services/social/cards'
+import { UUID, absolute } from '#services/social/cards'
+import profileService from '#services/profiles/profile_service'
+import { appProfile, type AppProfile } from '#services/profiles/app_profile'
 import communityPeople, {
   PERSON_COLUMNS,
   PERSON_JOIN,
@@ -265,6 +267,28 @@ class CommunityCircle {
       relation: together >= 10 ? ('duo' as const) : together >= 3 ? ('regular' as const) : null,
       latest: latest ? { text: String(latest.text), at: latest.at } : null,
     }
+  }
+
+  /**
+   * The Invade profile of a person as the app draws it: its head and what the owner puts forward.
+   * `asked` as in `card`. Their own profile reads as a visitor's, so it shows what others see.
+   */
+  async profile(viewer: SignedIn, asked: string): Promise<AppProfile> {
+    const id = await communityPeople.resolve(asked)
+    const person = id ? await communityPeople.one(id, viewer.id) : null
+    const page = person?.handle
+      ? await profileService.page(person.handle, 'overview', id === viewer.id ? null : viewer, {
+          games: false,
+        })
+      : null
+    if (!page) throw AccountError.notFound('This person is not on Invade.')
+    const ids = page.overview?.friends.map((f) => f.id) ?? []
+    const friends = await communityPeople.byIds(ids, viewer.id)
+    return appProfile(
+      page,
+      ids.flatMap((friend) => friends.get(friend) ?? []),
+      absolute
+    )
   }
 
   /** Games the viewer played on the same side as the person lately (their shown account). */

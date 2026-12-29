@@ -70,7 +70,18 @@ const path = computed(() => page.url.split('?')[0].replace(/\/+$/, '') || '/')
 /** The newest patch the statistics show (a shared prop: the game version), as players name it. */
 const version = computed(() => (page.props as { patch?: string | null }).patch ?? null)
 const patch = computed(() => (version.value ? patchName(version.value) : null))
-const patchHref = computed(() => (version.value ? patchPath(version.value) : null))
+/**
+ * The pill's patch: the newest one with notes, since the pill opens them (the statistics name a
+ * new patch only once they hold enough games of it), or the statistics' own when it is ahead.
+ */
+const pillPatch = computed(() => {
+  const notes = (page.props as { notesPatch?: string | null }).notesPatch ?? null
+  if (!notes || !patch.value) return notes ?? patch.value
+  const [am, an] = notes.split('.').map(Number)
+  const [bm, bn] = patch.value.split('.').map(Number)
+  return (am - bm || an - bn) >= 0 ? notes : patch.value
+})
+const patchHref = computed(() => (pillPatch.value ? patchPath(pillPatch.value) : null))
 const onPatch = computed(() => props.patchOn || path.value.startsWith('/patch'))
 
 const ctx = computed<NavContext>(() => ({ nav: siteNav.value, patch: patch.value }))
@@ -392,7 +403,7 @@ function skip(event: MouseEvent) {
               {{ s.label }}<Icon name="chev" :size="13" />
             </Link>
             <Link
-              v-if="patch && patchHref"
+              v-if="pillPatch && patchHref"
               ref="patchPill"
               class="ppill num"
               :class="{ on: onPatch, open: open === 'patch' }"
@@ -406,7 +417,7 @@ function skip(event: MouseEvent) {
               @pointerenter="onPatchEnter"
               @pointerleave="onLeave"
               @keydown="onPatchKey"
-              ><Icon name="arrow" :size="14" />Patch {{ patch }}</Link
+              ><Icon name="arrow" :size="14" />Patch {{ pillPatch }}</Link
             >
           </nav>
 
@@ -426,7 +437,7 @@ function skip(event: MouseEvent) {
             v-if="open === 'patch'"
             id="hx-menu-patch"
             :notes="siteNav?.patchNotes ?? null"
-            :patch="patch"
+            :patch="pillPatch"
             :path="path"
             :style="{ left: `${menuLeft}px` }"
             @pointerenter="onMenuEnter"
@@ -517,6 +528,7 @@ function skip(event: MouseEvent) {
         :ctx="ctx"
         :path="path"
         :patch-href="patchHref"
+        :pill-patch="pillPatch"
         :style="{ top: `${sheetTop}px` }"
         @close="closeMobile"
       />

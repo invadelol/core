@@ -36,6 +36,7 @@ const AppPageController = () => import('#controllers/app_page_controller')
 const DesktopController = () => import('#controllers/desktop_controller')
 const DesktopBetaController = () => import('#controllers/desktop_beta_controller')
 const DesktopReportsController = () => import('#controllers/desktop_reports_controller')
+const DesktopDraftController = () => import('#controllers/desktop_draft_controller')
 const HomeController = () => import('#controllers/home_controller')
 const LensController = () => import('#controllers/lens_controller')
 const RuneStatsController = () => import('#controllers/rune_stats_controller')
@@ -63,6 +64,8 @@ const DesktopAccountController = () => import('#controllers/desktop_account_cont
 const SocialController = () => import('#controllers/social_controller')
 const SharedBuildsController = () => import('#controllers/shared_builds_controller')
 const ClipsController = () => import('#controllers/clips_controller')
+const PlayerTiersController = () => import('#controllers/player_tiers_controller')
+const DesktopPlayerTiersController = () => import('#controllers/desktop_player_tiers_controller')
 const DesktopClipsController = () => import('#controllers/desktop_clips_controller')
 const DesktopCommunityController = () => import('#controllers/desktop_community_controller')
 const ProfilesController = () => import('#controllers/profiles_controller')
@@ -173,6 +176,13 @@ router
     /** The tier list from our own ranked games, for any stored patch, bracket and region. */
     router.get('/tier-list', [TierListStatsController, 'show'])
 
+    /** The stats studio's figures and a patch's notes, for the desktop app's Meta page. */
+    router.get('/stats', [StatsController, 'feed']).use(middleware.httpCache())
+    router
+      .get('/patch-notes/:version?', [PatchNotesController, 'feed'])
+      .where('version', /^\d{2}\.\d{1,2}$/)
+      .use(middleware.httpCache())
+
     /** Everything counted for a champion in a role, for the desktop app's statistics page. */
     router.get('/statistics/:champion/:role', [ChampionStatisticsController, 'show'])
 
@@ -224,6 +234,12 @@ router
         router.get('/account', [DesktopAccountController, 'show']).use(middleware.desktopAuth())
         router
           .post('/account/changes', [DesktopAccountController, 'change'])
+          .use(middleware.desktopAuth())
+        router
+          .get('/account/favorites', [DesktopAccountController, 'favorites'])
+          .use(middleware.desktopAuth())
+        router
+          .post('/account/favorites', [DesktopAccountController, 'syncFavorites'])
           .use(middleware.desktopAuth())
         router
           .post('/account/verify', [DesktopAccountController, 'verify'])
@@ -290,11 +306,13 @@ router
             router.delete('/blocks/:id', [DesktopCommunityController, 'block'])
             router.get('/people', [DesktopCommunityController, 'people'])
             router.get('/people/:id/card', [DesktopCommunityController, 'card'])
+            router.get('/people/:id/profile', [DesktopCommunityController, 'profile'])
             router.post('/league-friends', [DesktopCommunityController, 'matchLeague'])
             router.delete('/league-friends', [DesktopCommunityController, 'forgetLeague'])
             router.get('/notifications', [DesktopCommunityController, 'notifications'])
             router.get('/notifications/unread', [DesktopCommunityController, 'unread'])
             router.post('/notifications/read', [DesktopCommunityController, 'markRead'])
+            router.post('/notifications/:id/read', [DesktopCommunityController, 'markOneRead'])
             router.get('/search', [DesktopCommunityController, 'search'])
             router.get('/rail', [DesktopCommunityController, 'rail'])
             router.get('/privacy', [DesktopCommunityController, 'privacy'])
@@ -330,6 +348,44 @@ router
             router.post('/groups/:id/webhook/recap', [DesktopCommunityController, 'sendGroupRecap'])
           })
           .prefix('/community')
+          .use(middleware.desktopAuth())
+        /**
+         * Player tier lists (§16): the account's own, and the one another person pinned. Not the
+         * statistics of `/tier-list`. Signed, connected accounts.
+         */
+        router
+          .group(() => {
+            router.get('/', [DesktopPlayerTiersController, 'index'])
+            router.post('/', [DesktopPlayerTiersController, 'create'])
+            router.get('/pinned/:person', [DesktopPlayerTiersController, 'pinned'])
+            router.get('/:id', [DesktopPlayerTiersController, 'show'])
+            router.put('/:id', [DesktopPlayerTiersController, 'save'])
+            router.put('/:id/visibility', [DesktopPlayerTiersController, 'visibility'])
+            router.put('/:id/pin', [DesktopPlayerTiersController, 'pin'])
+            router.delete('/:id/pin', [DesktopPlayerTiersController, 'pin'])
+            router.delete('/:id', [DesktopPlayerTiersController, 'destroy'])
+            router.post('/:id/report', [DesktopPlayerTiersController, 'report'])
+          })
+          .prefix('/player-tier-lists')
+          .use(middleware.desktopAuth())
+        // Draft advice, forwarded to the draft server with its key (docs/draft-advice.md).
+        router.get('/draft/health', [DesktopDraftController, 'health'])
+        router
+          .get('/draft/champions', [DesktopDraftController, 'champions'])
+          .use(middleware.desktopAuth())
+        router
+          .get('/draft/settings', [DesktopDraftController, 'settings'])
+          .use(middleware.desktopAuth())
+        router
+          .post('/draft/advice', [DesktopDraftController, 'advice'])
+          .use(middleware.desktopAuth())
+        router.post('/draft/lane', [DesktopDraftController, 'lane']).use(middleware.desktopAuth())
+        router
+          .get('/draft/player', [DesktopDraftController, 'player'])
+          .use(middleware.desktopAuth())
+        router.post('/draft/player', [DesktopDraftController, 'load']).use(middleware.desktopAuth())
+        router
+          .post('/draft/player/refresh', [DesktopDraftController, 'refresh'])
           .use(middleware.desktopAuth())
         // Discord's interactions for the community server's bot: machine to machine like the
         // routes above, signed by Discord (Ed25519) instead of by a device.
@@ -443,8 +499,8 @@ router.post('/api/new-dawn/votes/:rumour', [NewDawnController, 'vote'])
  * app's link opens, and the JSON routes the pages use. Before the summoner catch-all below.
  */
 router.get('/signin', [AccountAuthController, 'page'])
-router.get('/auth/discord', [AccountAuthController, 'redirect'])
-router.get('/auth/discord/callback', [AccountAuthController, 'callback'])
+router.get('/auth/:provider', [AccountAuthController, 'redirect'])
+router.get('/auth/:provider/callback', [AccountAuthController, 'callback'])
 router.post('/signout', [AccountAuthController, 'signout'])
 router.get('/account', [AccountController, 'favorites'])
 router.get('/account/settings', [AccountController, 'settings'])
@@ -501,6 +557,28 @@ router.put('/api/clips/:id/comments/:comment/gg', [ClipsController, 'gg'])
 router.delete('/api/clips/:id/comments/:comment/gg', [ClipsController, 'gg'])
 router.post('/api/clips/:id/report', [ClipsController, 'report'])
 router.post('/api/clips/:id/comments/:comment/report', [ClipsController, 'report'])
+
+/**
+ * Player tier lists: the champions a person says they play. A list's page, a person's lists, a
+ * new one, the link preview, and the owner's writes. Not the statistics of `/tier-list`. Before
+ * the profile's tabs and the summoner catch-all below.
+ */
+router
+  .get('/u/:handle/tierlist/:id', [PlayerTiersController, 'page'])
+  .where('handle', /^[A-Za-z0-9_]{2,24}$/)
+router
+  .get('/u/:handle/tier-lists', [PlayerTiersController, 'index'])
+  .where('handle', /^[A-Za-z0-9_]{2,24}$/)
+router.get('/account/tier-lists/new', [PlayerTiersController, 'fresh'])
+router.get('/og/player-tiers/:file', [PlayerTiersController, 'preview'])
+router.post('/api/player-tier-lists', [PlayerTiersController, 'create'])
+router.get('/api/player-tier-lists/:id', [PlayerTiersController, 'show'])
+router.put('/api/player-tier-lists/:id', [PlayerTiersController, 'save'])
+router.put('/api/player-tier-lists/:id/visibility', [PlayerTiersController, 'visibility'])
+router.put('/api/player-tier-lists/:id/pin', [PlayerTiersController, 'pin'])
+router.delete('/api/player-tier-lists/:id/pin', [PlayerTiersController, 'pin'])
+router.delete('/api/player-tier-lists/:id', [PlayerTiersController, 'destroy'])
+router.post('/api/player-tier-lists/:id/report', [PlayerTiersController, 'report'])
 
 /**
  * Invade profiles (`/u/<handle>` and its tabs) and the owner's Customize saves, before the

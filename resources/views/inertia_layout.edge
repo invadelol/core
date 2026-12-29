@@ -30,6 +30,7 @@
     <script>
       (function () {
         try {
+          if (localStorage.getItem('invade-app-line')) document.documentElement.classList.add('no-app-line')
           var t = localStorage.getItem('invade-theme')
           if (t === 'light' || t === 'dark' || t === 'system') {
             var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches

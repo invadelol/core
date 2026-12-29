@@ -786,3 +786,38 @@
     }
   }
 }
+
+/* Tablets: beside the rank, the LP and the win rate, the player's column fell to nothing (every
+   name gone on the solo and flex ladders, a few letters on the one-tricks'). The role and the
+   score step aside; a one-trick's build goes under the name, as on a phone. */
+@layer components {
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .vb .lb-so {
+      grid-template-columns: 34px minmax(0, 1fr) 150px 92px 140px;
+    }
+    .vb .lb-so > :nth-child(3),
+    .vb .lb-so > :nth-child(7) {
+      display: none;
+    }
+    .vb .lb-fx {
+      grid-template-columns: 34px minmax(0, 1fr) 160px 150px 110px;
+    }
+    .vb .lb-fx > :nth-child(3) {
+      display: none;
+    }
+    .vb .lb-o1.nm {
+      grid-template-columns: 28px minmax(0, 1fr) 124px 116px 100px;
+      row-gap: 8px;
+    }
+    .vb .lb-r.lb-o1.nm {
+      padding-top: 10px;
+      padding-bottom: 10px;
+    }
+    .vb .lb-r.lb-o1.nm > :nth-child(6) {
+      grid-column: 2 / -1;
+    }
+    .vb .lb-h.lb-o1.nm > :nth-child(6) {
+      display: none;
+    }
+  }
+}

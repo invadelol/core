@@ -119,6 +119,8 @@ export interface PatchChampionStat {
   /** The same on the patch before, in the same role; null when it was not ranked there. */
   prevTier: number | null
   prevRank: number | null
+  /** Its win rate on the patch before, in the same role; null when it was not ranked there. */
+  prevWin: number | null
 }
 
 /** Win rate each day of the last two weeks (UTC), one line per changed champion, in its main role. */

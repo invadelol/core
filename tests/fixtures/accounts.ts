@@ -23,7 +23,7 @@ export class AccountSeed {
   constructor(private desktop: DesktopSeed) {}
 
   async person(name = 'Ember'): Promise<Person> {
-    const id = await sessionService.signIn(randomUUID(), name)
+    const id = await sessionService.signIn('discord', randomUUID(), name)
     this.users.push(id)
     const token = await sessionService.create(id)
     const row = await db.from('invade_user').where('id', id).first()

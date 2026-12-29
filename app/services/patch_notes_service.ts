@@ -131,7 +131,7 @@ class PatchNotesService {
       ])
       if (!summary.games) return null
       const wanted = new Set(champions)
-      const was = new Map<string, { tier: number | null; rank: number | null }>()
+      const was = new Map<string, { tier: number | null; rank: number | null; win: number }>()
       for (const r of before?.roles ?? [])
         if (wanted.has(r.champion)) was.set(`${r.champion}:${r.position}`, r)
       const byChampion: Record<number, PatchChampionStat> = {}
@@ -149,6 +149,7 @@ class PatchNotesService {
             rank: r.rank,
             prevTier: prev?.tier ?? null,
             prevRank: prev?.rank ?? null,
+            prevWin: prev?.win ?? null,
           }
         }
       }

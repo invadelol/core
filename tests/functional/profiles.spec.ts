@@ -111,6 +111,43 @@ test.group('Invade profiles', (group) => {
     assert.notInclude(JSON.stringify(none), main.puuid)
   })
 
+  test('what the profile puts forward saves with its choices, in order', async ({
+    client,
+    assert,
+  }) => {
+    const ember = await people.person()
+    const saved = await save(client, ember, {
+      ...settings(),
+      showcases: [
+        { key: 'champion', on: true, champion: 81, note: ' Since  season 3 ' },
+        { key: 'games', on: true },
+        { key: 'match', on: true, match: 'EUW1_7998180573' },
+        { key: 'from-a-newer-page', on: true },
+      ],
+    })
+    saved.assertStatus(200)
+    const stored = await profileService.settings(ember.id)
+    assert.deepEqual(stored.showcases.slice(0, 3), [
+      { key: 'champion', on: true, champion: 81, note: 'Since season 3' },
+      { key: 'games', on: true },
+      { key: 'match', on: true, match: 'EUW1_7998180573' },
+    ])
+    // No shown League account played that game: it is on nobody's page.
+    const page = await profileService.page(ember.handle, 'overview', null)
+    assert.deepEqual(page!.overview!.showcases, ['champion', 'games', 'match'])
+    assert.isNull(page!.overview!.match)
+    // The app's Edit profile: the editor, after signing in when this browser is signed out.
+    const edit = await client
+      .get(`/u/${ember.handle}/edit`)
+      .withCookie('invade_session', ember.token)
+      .redirects(0)
+    edit.assertStatus(302)
+    edit.assertHeader('location', `/u/${ember.handle}?edit=1`)
+    const out = await client.get(`/u/${ember.handle}/edit`).redirects(0)
+    out.assertStatus(302)
+    out.assertHeader('location', `/signin?next=${encodeURIComponent(`/u/${ember.handle}?edit=1`)}`)
+  })
+
   test('an empty bio or link handle saves as none (the body parser sends them as null)', async ({
     client,
     assert,
@@ -119,7 +156,13 @@ test.group('Invade profiles', (group) => {
     const saved = await save(
       client,
       ember,
-      settings({ bio: '', links: [{ kind: 'x', handle: 'emberplays' }, { kind: 'twitch', handle: '' }] })
+      settings({
+        bio: '',
+        links: [
+          { kind: 'x', handle: 'emberplays' },
+          { kind: 'twitch', handle: '' },
+        ],
+      })
     )
     saved.assertStatus(200)
     assert.equal(saved.body().bio, '')

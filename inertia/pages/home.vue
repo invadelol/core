@@ -6,12 +6,11 @@ import SiteLayout from '../components/SiteLayout.vue'
 import SearchBar from '../components/SearchBar.vue'
 import HomeRecent from '../components/home/HomeRecent.vue'
 import NewDawnLine from '../components/home/NewDawnLine.vue'
+import HomeDesktop from '../components/home/HomeDesktop.vue'
 import BestPicks from '../components/home/BestPicks.vue'
-import DownloadApp from '../components/DownloadApp.vue'
 import ProPic from '../components/pros/ProPic.vue'
 import Logo from '../components/pros/Logo.vue'
 import MatchTime from '../components/pros/MatchTime.vue'
-import Glyph from '../components/ui/Glyph.vue'
 import Icon from '../components/ui/Icon.vue'
 import DiscordMark from '../components/header/DiscordMark.vue'
 import SectionHead from '../components/ui/SectionHead.vue'
@@ -37,9 +36,9 @@ import '../css/home-desk.css'
 
 /**
  * `/`: a title and one normal-size search at the centre, one quiet line of this browser's recent
- * lookups under it, then three live cards (the pro game, the patch's buffs and nerfs, a lane
- * figure), then what invade.lol reads from its own games (the best pick of each role, the pros'
- * ladder, the patch's bans), the desktop app, Discord and X. A block is left out when its data
+ * lookups under it, the desktop app in one card, then three live cards (the pro game, the patch's
+ * buffs and nerfs, a lane figure), then what invade.lol reads from its own games (the best pick
+ * of each role, the pros' ladder, the patch's bans), New Dawn, Discord and X. A block is left out when its data
  * could not be read; the search always stands.
  */
 const props = defineProps<HomePage>()
@@ -141,7 +140,7 @@ const topBully = (rows: { value: number }[]) => rows[0]?.value || 1
           short-placeholder="Riot ID, champion or pro"
         />
         <HomeRecent />
-        <NewDawnLine />
+        <HomeDesktop />
 
         <div v-if="cards.length" class="hc3" :class="`n${cards.length}`">
           <template v-for="card in cards" :key="card.key">
@@ -354,32 +353,8 @@ const topBully = (rows: { value: number }[]) => rows[0]?.value || 1
         </div>
       </section>
 
-      <!-- The desktop app: a line a player says, two things the app does, the window at its size -->
-      <section class="sec" aria-labelledby="hm-app">
-        <div class="promo dk">
-          <div class="hm-promo">
-            <Glyph :h="36" />
-            <h2 id="hm-app" class="dk-h">Stop copying runes from a website.</h2>
-            <p class="dk-p">
-              Invade opens with League. It sets <b>your runes and build in champion select</b>, and
-              after each game it gives you <b>a score out of 100</b>.
-            </p>
-            <DownloadApp track="home" />
-            <p class="meta hm-free">Free on Windows and macOS, no account needed.</p>
-          </div>
-          <span class="fr l shot dk-shot"
-            ><img
-              :src="'/app-page/home-1280.webp'"
-              :srcset="'/app-page/home-1280.webp 1280w, /app-page/home-2560.webp 2560w'"
-              sizes="(max-width: 767px) 150vw, 1000px"
-              width="1280"
-              height="800"
-              alt="The Invade desktop app's Home: rank and LP, the match history scored out of 100, clips and champions"
-              loading="lazy"
-              decoding="async"
-          /></span>
-        </div>
-      </section>
+      <!-- New Dawn, across the page -->
+      <div class="sec hm-nd"><NewDawnLine /></div>
 
       <section class="sec cm hm-last" aria-label="Invade on Discord and X">
         <a

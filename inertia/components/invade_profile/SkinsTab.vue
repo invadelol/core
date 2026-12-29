@@ -17,10 +17,25 @@ import type { DiaryEntry, ProfileSkinsData, SkinRarity } from '../../lib/skin_ty
 
 /**
  * The profile's Skins tab: the favourite four, the diary of purchases (read by the app), reviews;
- * beside them the collection by Riot's rarity, the ratings, the wishlist and the lists.
+ * beside them the collection by Riot's rarity, the ratings, the wishlist and the lists. League
+ * Classic's skins stay apart: League's show, and a toggle with the two games' logos (when the
+ * person owns Classic skins) switches the collection and the diary to Classic's.
  */
 const props = defineProps<{ skins: ProfileSkinsData; owner: boolean; signedIn: boolean }>()
 const emit = defineEmits<{ change: [] }>()
+
+type Edition = 'league' | 'classic'
+const EDITIONS: { id: Edition; label: string; logo: string }[] = [
+  { id: 'league', label: 'League of Legends', logo: '/game-objects/league-logo.webp' },
+  { id: 'classic', label: 'League Classic', logo: '/game-objects/league-classic-logo.webp' },
+]
+const edition = ref<Edition>('league')
+const classic = computed(() => edition.value === 'classic' && !!props.skins.collection?.classic)
+const diary = computed(() => (classic.value ? props.skins.classicDiary : props.skins.diary))
+const diaryTotal = computed(() =>
+  classic.value ? props.skins.classicDiaryTotal : props.skins.diaryTotal
+)
+const counts = computed(() => (classic.value ? props.skins.collection?.classic : props.skins.collection))
 
 const mounted = ref(false)
 onMounted(() => (mounted.value = true))
@@ -28,7 +43,7 @@ onMounted(() => (mounted.value = true))
 /** The diary by month, newest first ("November 2026"). */
 const months = computed(() => {
   const out: { label: string; entries: DiaryEntry[] }[] = []
-  for (const entry of props.skins.diary) {
+  for (const entry of diary.value) {
     const label = new Date(entry.purchasedAt).toLocaleDateString('en-GB', {
       month: 'long',
       year: 'numeric',
@@ -43,7 +58,7 @@ const months = computed(() => {
 const day = (iso: string) => new Date(iso).getUTCDate()
 const GEMS: SkinRarity[] = ['transcendent', 'exalted', 'ultimate', 'mythic', 'legendary', 'epic']
 const gems = computed(() => {
-  const by = props.skins.collection?.byRarity ?? {}
+  const by = counts.value?.byRarity ?? {}
   const shown = GEMS.filter((r) => by[r])
   const other = (by.standard ?? 0) + (by.rare ?? 0)
   return { shown: shown.map((r) => ({ rarity: r, n: by[r]! })), other }
@@ -87,17 +102,21 @@ const nothing = computed(
         </p>
       </section>
 
-      <section v-if="skins.diary.length" class="skn-sec" aria-labelledby="pf-diary">
+      <section v-if="diary.length" class="skn-sec" aria-labelledby="pf-diary">
         <div class="skn-sh">
           <h2 id="pf-diary">Diary</h2>
-          <span class="meta">Bought, from the app</span>
-          <span class="meta num more">{{ skins.diaryTotal }} in all</span>
+          <span class="meta">{{ classic ? 'League Classic, from the app' : 'Bought, from the app' }}</span>
+          <span class="meta num more">{{ diaryTotal }} in all</span>
         </div>
         <ul class="skn-diary">
           <template v-for="m in months" :key="m.label">
             <li class="skn-dm">{{ m.label }}</li>
             <li v-for="e in m.entries" :key="e.skin.id">
-              <Link :href="skinPath(e.skin.id)" class="skn-dr">
+              <component
+                :is="e.skin.page === null ? 'span' : Link"
+                :href="e.skin.page === null ? undefined : skinPath(e.skin.page)"
+                class="skn-dr"
+              >
                 <span class="skn-day num">{{ day(e.purchasedAt) }}</span>
                 <SkinPoster :skin="e.skin" size="xs" />
                 <span class="skn-dt">
@@ -117,7 +136,7 @@ const nothing = computed(
                     e.reviewed ? 'Reviewed' : ''
                   }}</span>
                 </span>
-              </Link>
+              </component>
             </li>
           </template>
         </ul>
@@ -147,10 +166,23 @@ const nothing = computed(
           <h2 id="pf-collection">Collection</h2>
           <span class="meta more">{{ readAgo }}</span>
         </div>
-        <div v-if="skins.collection" class="skn-coll">
+        <div v-if="skins.collection?.classic" class="seg skn-games" role="group" aria-label="Game">
+          <button
+            v-for="g in EDITIONS"
+            :key="g.id"
+            type="button"
+            :class="{ on: edition === g.id }"
+            :aria-pressed="edition === g.id"
+            @click="edition = g.id"
+          >
+            <img :src="g.logo" alt="" width="16" height="16" />{{ g.label }}
+          </button>
+        </div>
+        <div v-if="skins.collection && counts" class="skn-coll">
           <div class="skn-cfig">
-            <b class="num">{{ skins.collection.owned.toLocaleString('en-US') }}</b>
-            <span class="num">of {{ skins.collection.total.toLocaleString('en-US') }} skins</span>
+            <b class="num">{{ counts.owned.toLocaleString('en-US') }}</b>
+            <span v-if="classic" class="num">League Classic skins</span>
+            <span v-else class="num">of {{ skins.collection.total.toLocaleString('en-US') }} skins</span>
           </div>
           <div class="skn-gems">
             <span v-for="g in gems.shown" :key="g.rarity"

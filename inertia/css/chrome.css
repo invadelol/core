@@ -310,40 +310,35 @@
   bottom: calc(100% + 6px);
 }
 
-/* The account (header/AccountMenu.vue): the main League account's icon, its menu at the right. */
+/* The account (header/AccountMenu.vue): the person's picture, their menu at the right. */
 .vb .hx-me {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 34px;
-  padding: 0 2px;
-  border-radius: var(--r2);
-  color: var(--t3);
-  cursor: pointer;
-  transition: color var(--m) var(--ease);
-}
-.vb .hx-me:hover,
-.vb .hx-me.open {
-  color: var(--t1);
-}
-.vb .hx-me .av,
-.vb .am-id .av {
+  position: relative;
   display: block;
   flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  object-fit: cover;
+  width: 34px;
+  height: 34px;
+  margin-left: 4px;
+  border-radius: var(--r2);
+  cursor: pointer;
   box-shadow: 0 0 0 1px var(--line-2);
   transition: box-shadow var(--m) var(--ease);
 }
-.vb .hx-me:hover .av {
+.vb .hx-me:hover {
   box-shadow: 0 0 0 1px var(--line-3);
 }
-.vb .hx-me.open .av {
-  box-shadow: 0 0 0 1px var(--v300);
+.vb .hx-me.open {
+  box-shadow:
+    0 0 0 2px var(--ink-0),
+    0 0 0 3.5px var(--v400);
 }
-.vb :is(.hx-me, .am-id) .av.none {
+.vb .hx-me .av {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+.vb :is(.hx-me .av, .am-av).none {
   display: grid;
   place-items: center;
   background: var(--s2);
@@ -352,94 +347,205 @@
 .vb .hx-menu.am {
   left: auto;
   right: 32px;
-  width: 300px;
+  width: 340px;
   animation: hx-in 140ms var(--ease);
 }
-.vb .am-id {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 16px 14px;
-  border-bottom: 1px solid var(--line);
+/* Its hairline runs over the backdrop too. */
+.vb .hx-menu.am::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  pointer-events: none;
 }
-.vb .am-id > img,
-.vb .am-id .av {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r2);
+.vb .am-top {
+  position: relative;
 }
-.vb .am-who {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+.vb .am-card {
+  display: block;
+  padding-bottom: 18px;
 }
-.vb .am-who b {
-  font-size: 15px;
+.vb .am-card:focus-visible {
+  outline-offset: -2px;
+  border-radius: var(--r3) var(--r3) 0 0;
+}
+.vb .am-bd {
+  display: block;
+  height: 112px;
+  overflow: hidden;
+  background: var(--s2);
+}
+.vb .am-bd.none {
+  height: 64px;
+}
+.vb .am-bd img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+.vb .am-av {
+  position: relative;
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 16px;
+  border-radius: 17px;
+  object-fit: cover;
+  box-shadow: 0 0 0 4px var(--s1);
+}
+.vb .am-name {
+  display: block;
+  padding: 12px 16px 0;
+  font-size: 20px;
+  line-height: 24px;
   font-weight: 650;
+  letter-spacing: -0.012em;
   color: var(--t1);
 }
-.vb .am-who b small {
-  margin-left: 4px;
+.vb .am-handle {
+  display: block;
+  padding: 1px 16px 0;
   font-size: 13px;
+  line-height: 18px;
   font-weight: 500;
   color: var(--t3);
+}
+/* Beside the picture, under the backdrop, whatever the backdrop's height. */
+.vb .am-edit {
+  position: absolute;
+  top: 122px;
+  right: 16px;
+}
+.vb .am-top:has(.am-bd.none) .am-edit {
+  top: 74px;
 }
 .vb .am-rk {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
+  gap: 12px;
+  padding: 14px 16px 0;
+}
+.vb .am-rk > .rk-emb {
+  flex: none;
+}
+.vb .am-rk-t {
+  flex: 1;
+  min-width: 0;
+}
+.vb .am-rk-l {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 650;
   white-space: nowrap;
 }
-.vb .am-rk .q {
-  color: var(--t3);
+.vb .am-rk-l .q {
+  font-size: 13px;
   font-weight: 500;
+  color: var(--t3);
+}
+.vb .am-rk-l .lp {
+  margin-left: auto;
+  color: var(--t1);
+}
+.vb .am-bar {
+  display: block;
+  height: 4px;
+  margin-top: 7px;
+  border-radius: 2px;
+  background: var(--s3);
+  overflow: hidden;
+}
+.vb .am-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
 }
 .vb .am-l {
   display: flex;
   flex-direction: column;
-  padding: 6px;
-}
-.vb .am-foot {
+  padding: 4px;
   border-top: 1px solid var(--line);
 }
 .vb .am-r {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  height: 40px;
+  gap: 13px;
+  height: 44px;
   padding: 0 12px;
   border-radius: var(--r2);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--t2);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 160ms var(--ease),
-    color 160ms var(--ease);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.003em;
+  color: var(--t1);
+  transition: background 160ms var(--ease);
 }
 .vb .am-r .i {
-  width: 16px;
-  height: 16px;
-  color: var(--t3);
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--v300);
+}
+/* A light fill inside the lines, so the four read as solid pictures. */
+.vb .am-r .i :is(:first-child, circle, rect) {
+  fill: currentColor;
+  fill-opacity: 0.2;
 }
 .vb .am-r:hover {
   background: rgb(var(--v-rgb) / 0.08);
-  color: var(--t1);
 }
 .vb .am-r:focus-visible {
   outline-offset: -2px;
 }
 .vb .am-r .end {
   margin-left: auto;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
+  letter-spacing: 0;
   color: var(--t3);
+}
+.vb .am-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 48px;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--t3);
+}
+.vb .am-foot form {
+  margin-left: auto;
+}
+.vb .am-foot :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  font: inherit;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 160ms var(--ease);
+}
+.vb .am-foot :is(a, button):hover {
+  color: var(--t1);
+}
+.vb .am-foot .i {
+  width: 15px;
+  height: 15px;
+}
+
+/* The narrowest phones: the foot's three words, without their icons. */
+@media (max-width: 359px) {
+  .vb .am-foot .i {
+    display: none;
+  }
 }
 
 /* The section's row: plain words, the current one on violet. */
@@ -1034,14 +1140,28 @@
   }
   .vb .hx-menu.am {
     right: 16px;
-    max-width: calc(100vw - 32px);
+    width: calc(100vw - 32px);
   }
   .vb .hx-me {
-    height: 40px;
-    padding: 0 6px;
+    margin: 0 4px;
   }
-  .vb .hx-me > .i {
-    display: none;
+  /* The picture keeps its size; a finger gets 42 px of it. */
+  .vb .hx-me::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+  .vb .am-bd {
+    height: 120px;
+  }
+  .vb .am-edit {
+    top: 130px;
+  }
+  .vb .am-r {
+    height: 46px;
+  }
+  .vb .am-foot {
+    height: 52px;
   }
   /* On a phone, Sign in sits in the menu's sheet: the bar keeps its buttons. */
   .vb .hx-signin {

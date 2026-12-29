@@ -3,7 +3,8 @@ import logger from '@adonisjs/core/services/logger'
 import type { SignedIn } from '#services/accounts/session_service'
 import statsRepository from '#services/analytics/stats_repository'
 import championStatsService from '#services/champion_stats_service'
-import { profileGames } from '#services/profiles/profile_games'
+import playerTierLists from '#services/player_tiers/player_tiers'
+import { pickedGame, profileGames } from '#services/profiles/profile_games'
 import proService, { type ProAccount } from '#services/pro_service'
 import { RANKED_SOLO } from '#services/ranked_stats'
 import { loadProfileSocial } from '#services/social/profile_social'
@@ -28,12 +29,14 @@ import {
   linkUrl,
   type AccountTag,
   type CustomizeData,
+  type FavoriteChampion,
   type OverviewData,
   type ProfileBadge,
   type ProfileHead,
   type ProfileSettings,
   type ProfileTab,
   type SeasonLine,
+  type Showcase,
   type SignatureChampion,
   type VerifiedPro,
 } from '../../../inertia/lib/invade_profile.js'
@@ -92,6 +95,24 @@ const splashOf = (championId: number, num = 0) =>
 /** The words of the team's tags on a profile. */
 const TAG_BADGES: Record<AccountTag, string> = { founder: 'Founder', team: 'Invade team' }
 
+/** The champion the owner picked, with their season on it (no games yet: zeros). */
+function favoriteChampion(
+  picked: Showcase | undefined,
+  pool: SignatureChampion[],
+  names: Record<number, [string, string]>
+): FavoriteChampion | null {
+  const id = picked?.champion
+  if (!id || !names[id]) return null
+  const played = pool.find((c) => c.championId === id)
+  return {
+    championId: id,
+    name: names[id][0],
+    games: played?.games ?? 0,
+    wins: played?.wins ?? 0,
+    note: picked.note ?? '',
+  }
+}
+
 class ProfileService {
   /** The person with this handle; a suspended account has no profile. */
   async findByHandle(handle: string): Promise<ProfileUser | null> {
@@ -141,7 +162,8 @@ class ProfileService {
     ])
     const settings = await parseSettings(input, {
       premium: granted.premium,
-      owned: new Set(owned.keys()),
+      // The backdrop may be a skin owned, one of its later stages or its champion's own art.
+      owned: new Set(catalogue.backdrops(owned.keys()).map(({ skin }) => skin.id)),
       known: (id) => catalogue.get(id) !== null,
     })
     const row = {
@@ -165,35 +187,53 @@ class ProfileService {
     return settings
   }
 
-  /** `/u/<handle>`: null when nobody has that handle. */
+  /** `/u/<handle>`: null when nobody has that handle. `games: false` leaves the games unread. */
   async page(
     handle: string,
     tab: ProfileTab,
-    viewer: SignedIn | null
+    viewer: SignedIn | null,
+    { games: withGames = true } = {}
   ): Promise<ProfilePage | null> {
     const user = await this.findByHandle(handle)
     if (!user) return null
     const viewerId = viewer?.id ?? null
     const owner = viewerId === user.id
-    const [stored, granted, tags, accounts, social, clips, builds, skinsOwned, verified] =
-      await Promise.all([
-        this.settings(user.id),
-        entitlements.of(user.id),
-        moderation.tags(user.id),
-        shownAccounts(user.id),
-        loadProfileSocial(viewerId, user.id),
-        loadProfileClips(user.id, viewerId),
-        loadProfileBuilds(user.id, viewerId),
-        this.ownedSkins(user.id),
-        this.verifiedPro(user.id),
-      ])
+    const [
+      stored,
+      granted,
+      tags,
+      accounts,
+      social,
+      clips,
+      builds,
+      skinsOwned,
+      verified,
+      catalogue,
+      tierLists,
+    ] = await Promise.all([
+      this.settings(user.id),
+      entitlements.of(user.id),
+      moderation.tags(user.id),
+      shownAccounts(user.id),
+      loadProfileSocial(viewerId, user.id),
+      loadProfileClips(user.id, viewerId),
+      loadProfileBuilds(user.id, viewerId),
+      this.ownedSkins(user.id),
+      this.verifiedPro(user.id),
+      skinCatalogue.get(),
+      playerTierLists.of(user.id, viewerId),
+    ])
     const settings = effectiveSettings(stored, granted.premium)
     const plates = await platesOf(accounts)
     const main = plates.find((p) => p.main) ?? null
-    const signature = main ? await this.signature(main.puuid) : []
+    const pool = main ? await this.seasonPool(main.puuid) : []
+    const signature = pool.slice(0, 3)
 
     const backdropSkin =
-      settings.backdrop !== null && skinsOwned.has(settings.backdrop) ? settings.backdrop : null
+      settings.backdrop !== null &&
+      catalogue.backdrops(skinsOwned.keys()).some(({ skin }) => skin.id === settings.backdrop)
+        ? settings.backdrop
+        : null
     const backdropChampion = verified?.signature ?? signature[0]?.championId ?? null
     const backdrop = backdropSkin
       ? { url: splashOf(Math.floor(backdropSkin / 1000), backdropSkin % 1000), skin: backdropSkin }
@@ -245,6 +285,7 @@ class ProfileService {
         clips: clips.clips.length + (clips.pinned ? 1 : 0),
         skins: skinsOwned.size,
         builds: builds.length,
+        tierLists: tierLists.length,
         friends: social.friends.length,
       },
     }
@@ -253,16 +294,22 @@ class ProfileService {
     // The owner previews every showcase while customising: theirs are all loaded.
     const needs = (key: (typeof on)[number]) =>
       shownTab === 'overview' && (owner || on.includes(key))
-    const [favorites, season, skins, pro, customize, names, games] = await Promise.all([
-      needs('favorites') ? favoriteSkins(user.id, settings.favorites) : [],
-      needs('season') && main ? this.season(main.puuid) : null,
-      shownTab === 'skins' ? profileSkins(user.id, viewerId, settings.favorites) : null,
-      verified && PRO_TABS.includes(shownTab) ? this.proTabs(verified.data) : null,
-      owner ? this.customize(user.id, stored, backdropChampion, icon) : null,
-      championNames(),
-      // The games of every League account the profile shows: the Overview leads with them.
-      shownTab === 'overview' && !verified ? profileGames(plates) : null,
-    ])
+    const picks = settings.showcases
+    const champion = needs('champion') ? picks.find((s) => s.key === 'champion') : undefined
+    const best = needs('match') ? picks.find((s) => s.key === 'match')?.match : undefined
+    const [favorites, season, skins, pro, customize, names, games, match, tierList] =
+      await Promise.all([
+        needs('favorites') ? favoriteSkins(user.id, settings.favorites) : [],
+        needs('season') && main ? this.season(main.puuid) : null,
+        shownTab === 'skins' ? profileSkins(user.id, viewerId, settings.favorites) : null,
+        verified && PRO_TABS.includes(shownTab) ? this.proTabs(verified.data) : null,
+        owner ? this.customize(user.id, stored, backdropChampion, icon, pool) : null,
+        championNames(),
+        // The games of every League account the profile shows.
+        withGames && needs('games') && !verified ? profileGames(plates) : null,
+        best && !verified ? pickedGame(plates, best) : null,
+        needs('tierList') && !verified ? playerTierLists.pinnedIn(tierLists) : null,
+      ])
 
     return {
       head,
@@ -273,10 +320,13 @@ class ProfileService {
           ? {
               games,
               showcases: on,
+              champion: favoriteChampion(champion, pool, names),
+              match,
               pinned: clips.pinned,
-              clips: clips.clips.slice(0, 3),
+              clips: clips.clips.slice(0, 9),
               favorites,
               signature,
+              tierList,
               builds: builds.slice(0, 3),
               friends: social.friends.slice(0, 6),
               season,
@@ -301,8 +351,17 @@ class ProfileService {
     return new Map(catalogue.pick(owned.keys()).map((skin) => [skin.id, owned.get(skin.id)!]))
   }
 
-  /** The three champions the main account played most this season, in ranked Solo/Duo. */
-  private async signature(puuid: string): Promise<SignatureChampion[]> {
+  /** The champion whose art stands behind a profile when its owner chose no skin. */
+  async fallbackChampion(userId: string, mainPuuid: string): Promise<number | null> {
+    const [verified, pool] = await Promise.all([
+      this.verifiedPro(userId),
+      this.seasonPool(mainPuuid),
+    ])
+    return verified?.signature ?? pool[0]?.championId ?? null
+  }
+
+  /** The champions the main account played this season in ranked Solo/Duo, most played first. */
+  private async seasonPool(puuid: string): Promise<SignatureChampion[]> {
     try {
       const [pool, names] = await Promise.all([
         statsRepository.getSeasonPool(puuid, {
@@ -311,14 +370,14 @@ class ProfileService {
         }),
         championNames(),
       ])
-      return pool.champions.slice(0, 3).map((c) => ({
+      return pool.champions.map((c) => ({
         championId: c.championId,
         name: names[c.championId]?.[0] ?? '',
         games: c.games,
         wins: c.wins,
       }))
     } catch (error) {
-      logger.warn({ err: error }, 'profile signature unreadable')
+      logger.warn({ err: error }, 'profile season pool unreadable')
       return []
     }
   }
@@ -419,23 +478,34 @@ class ProfileService {
     userId: string,
     settings: ProfileSettings,
     fallbackChampion: number | null,
-    iconId: number | null
+    iconId: number | null,
+    champions: SignatureChampion[]
   ): Promise<CustomizeData> {
     const [catalogue, owned] = await Promise.all([
       skinCatalogue.get(),
       collectionService.owned(userId),
     ])
-    // The current backdrop first, then the newest bought.
+    // The current backdrop first, then the newest bought; a stage or a base art beside its skin.
+    const bought = (of: number) => owned.get(of)?.getTime() ?? 0
     const backdrops = catalogue
-      .pick(owned.keys())
+      .backdrops(owned.keys())
       .sort(
         (a, b) =>
-          Number(b.id === settings.backdrop) - Number(a.id === settings.backdrop) ||
-          (owned.get(b.id)?.getTime() ?? 0) - (owned.get(a.id)?.getTime() ?? 0) ||
-          b.id - a.id
+          Number(b.skin.id === settings.backdrop) - Number(a.skin.id === settings.backdrop) ||
+          bought(b.of) - bought(a.of) ||
+          b.of - a.of ||
+          a.skin.id - b.skin.id
       )
-      .map((skin) => ({ id: skin.id, championId: skin.championId, num: skin.num, name: skin.name }))
-    return { settings, backdrops, fallbackChampion, iconId }
+      // The champion and skin lines ride along so the panel's search finds "Ahri" or "K/DA" too.
+      .map(({ skin }) => ({
+        id: skin.id,
+        championId: skin.championId,
+        num: skin.num,
+        name: skin.name,
+        championName: skin.championName,
+        lines: skin.lines.map((line) => line.name),
+      }))
+    return { settings, backdrops, champions, fallbackChampion, iconId }
   }
 }
 

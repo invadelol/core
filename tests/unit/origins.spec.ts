@@ -11,6 +11,7 @@ test.group('Allowed origins', () => {
     for (const origin of [
       'https://invade.lol',
       'https://www.invade.lol',
+      'https://nightly.invade.lol',
       'https://pp.invade.lol',
       'tauri://localhost',
       'http://tauri.localhost',

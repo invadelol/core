@@ -380,6 +380,52 @@ export function timelineFrames(
 }
 
 /** One positional result set: a single `JSON.parse`, no per-row key strings. */
+/** One player's kit in a stored game (see `getKits`). */
+export interface MatchKit {
+  /** Offense, flex, defense; absent when not stored. */
+  shards?: [number, number, number]
+  /** Skill slots (1 Q … 4 R) in the order they were levelled. */
+  skills: number[]
+  /** Seconds into the game. */
+  purchases: { t: number; item: number; sold: boolean }[]
+}
+
+/**
+ * Kits by PUUID from participant rows (`puuid` then `TIMELINE_PLAYER_COLUMNS`) and shop events
+ * (`t_ms`, `kind`, `sub` = item, `killer` = participant id).
+ */
+export function kitsOf(
+  rows: readonly (readonly unknown[])[],
+  events: readonly (readonly unknown[])[]
+) {
+  const at = (column: string) => 1 + TIMELINE_PLAYER_COLUMNS.indexOf(column as never)
+  const byId = new Map<number, MatchKit>()
+  const out: Record<string, MatchKit> = {}
+  for (const row of rows) {
+    const puuid = String(row[0] ?? '')
+    const id = Number(row[at('participant_id')]) || 0
+    if (!puuid || !id) continue
+    const shards = [row[at('stat_offense')], row[at('stat_flex')], row[at('stat_defense')]].map(
+      Number
+    )
+    const order = row[at('skill_order')]
+    const kit: MatchKit = {
+      ...(shards.every((x) => x > 0) ? { shards: shards as [number, number, number] } : {}),
+      skills: Array.isArray(order) ? order.map(Number).filter((x) => x >= 1 && x <= 4) : [],
+      purchases: [],
+    }
+    byId.set(id, kit)
+    out[puuid] = kit
+  }
+  for (const [tMs, kind, sub, killer] of events) {
+    const item = Number(sub) || 0
+    const kit = byId.get(Number(killer) || 0)
+    if (!kit || !item || (kind !== 'buy' && kind !== 'sell')) continue
+    kit.purchases.push({ t: Math.round(Number(tMs) / 1000), item, sold: kind === 'sell' })
+  }
+  return out
+}
+
 async function rawRows(query: string): Promise<unknown[][]> {
   const result = await clickhouse.query({ query, format: 'JSONCompactEachRow' })
   return (await result.json<unknown[]>()) ?? []
@@ -798,6 +844,33 @@ export class MatchRepository {
       .filter(isShop)
       .map((e) => ({ t: e.t, player: e.killer, item: Number(e.sub), sold: e.kind === 'sell' }))
     return { ...base, participants, timeline, events: events.filter((e) => !isShop(e)), shop }
+  }
+
+  /**
+   * Each player's kit in one stored game, by PUUID: stat shards, skill order and shop actions
+   * (bought and sold items, undos already taken back), for a client whose own copy of the game
+   * lacks them (the League client keeps neither). Two flat reads by match id; stored data only.
+   * Null for an unknown match or an excluded queue.
+   */
+  async getKits(matchId: string): Promise<Record<string, MatchKit> | null> {
+    const escapedMatchId = escapeClickhouseString(matchId)
+    const [matches, rows, events] = await Promise.all([
+      rawRows(`SELECT queue_id FROM matches PREWHERE match_id = '${escapedMatchId}' LIMIT 1`),
+      rawRows(
+        `SELECT puuid, ${TIMELINE_PLAYER_COLUMNS.join(', ')}
+         FROM participants
+         PREWHERE match_id = '${escapedMatchId}'`
+      ),
+      rawRows(
+        `SELECT DISTINCT t_ms, kind, sub, killer
+         FROM match_events
+         PREWHERE match_id = '${escapedMatchId}'
+         WHERE kind IN ('buy', 'sell')
+         ORDER BY t_ms ASC`
+      ).catch(() => [] as unknown[][]),
+    ])
+    if (!matches.length || isExcludedQueue(Number(matches[0][0]))) return null
+    return kitsOf(rows, events)
   }
 
   /**

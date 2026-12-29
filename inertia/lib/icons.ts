@@ -252,6 +252,15 @@ export const ICONS = {
       { d: 'M7.5 11.5h.01M12.5 11.5h.01M8 14c1.2.7 2.8.7 4 0' },
     ],
   },
+  /** A tier list: its tiers, each shorter than the one above. */
+  tiers: {
+    paths: [
+      {
+        d: 'M3.5 2.5h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1ZM3.5 8h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM3.5 13.5h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z',
+      },
+      { d: 'M10 4.5h7.5M10 10h5.5M10 15.5h3.5' },
+    ],
+  },
   /** Half right: a disc, its right half filled (the first path takes the fill). */
   half: { paths: [{ d: 'M10 3a7 7 0 1 1 0 14Z' }, { d: 'M10 3a7 7 0 1 0 0 14' }] },
 } satisfies Record<string, IconDef>

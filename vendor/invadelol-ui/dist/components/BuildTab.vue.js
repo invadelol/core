@@ -1,46 +1,56 @@
 import '../styles/base.css';
 import '../styles/primitives.css';
 import '../styles/detail.css';
-import { defineComponent as Q, computed as B, ref as X, watch as A, openBlock as l, createElementBlock as s, createVNode as H, createElementVNode as r, toDisplayString as u, unref as t, Fragment as k, renderList as b, normalizeClass as h, createCommentVNode as _, createTextVNode as f } from "vue";
-import { useInvadeUi as J, useFormat as Y, useNames as Z } from "../context.js";
-import { hideBroken as c } from "../dom.js";
-import { shopVisits as x } from "../logic/shop.js";
+import { defineComponent as X, computed as f, ref as J, watch as Y, openBlock as s, createElementBlock as o, createVNode as Z, createElementVNode as r, toDisplayString as i, unref as e, Fragment as p, renderList as b, normalizeClass as h, createCommentVNode as _, createTextVNode as S } from "vue";
+import { useInvadeUi as x, useFormat as ee, useNames as te } from "../context.js";
+import { hideBroken as v } from "../dom.js";
+import { SHARD_ROWS as le, RUNE_SLOTS as P } from "../logic/runes.js";
+import { shopVisits as se, itemOrder as oe, junglePet as ne, SMITE as ae } from "../logic/shop.js";
 import { tk as E } from "../logic/i18n.js";
-import ee from "./PlayerPicker.vue.js";
+import re from "./PlayerPicker.vue.js";
 /* empty css                 */
 /* empty css                       */
 /* empty css                   */
-import { RUNE_SLOTS as j } from "../logic/runes.js";
-const te = { class: "iv-bd" }, le = {
+const ue = { class: "iv-bd" }, ie = {
   key: 0,
+  class: "iv-bd-order"
+}, ce = { class: "iv-label" }, de = ["aria-label", "onClick", "onMouseenter", "onMouseleave", "onBlur"], ve = ["src"], me = { class: "iv-bd-n tabular" }, ke = {
+  key: 0,
+  class: "iv-bd-tip",
+  role: "tooltip"
+}, pe = {
+  key: 0,
+  class: "tabular"
+}, _e = { class: "tabular" }, be = {
+  key: 1,
   class: "iv-bd-path"
-}, se = { class: "iv-label" }, oe = { class: "iv-bd-visit" }, ne = ["aria-label", "onClick", "onMouseenter", "onMouseleave", "onBlur"], ae = ["src"], re = {
+}, ye = { class: "iv-label" }, he = { class: "iv-bd-visit" }, ge = ["aria-label", "onClick", "onMouseenter", "onMouseleave", "onBlur"], fe = ["src"], $e = {
   key: 0,
   class: "iv-bd-count tabular"
-}, ie = {
+}, Se = {
   key: 1,
   class: "iv-bd-tip",
   role: "tooltip"
-}, ue = { class: "tabular" }, ce = {
+}, Be = { class: "tabular" }, Me = {
   key: 0,
   class: "iv-bd-sold"
-}, de = ["aria-label", "onClick", "onMouseenter", "onMouseleave", "onBlur"], ve = ["src"], me = {
+}, we = ["aria-label", "onClick", "onMouseenter", "onMouseleave", "onBlur"], Ee = ["src"], Ie = {
   key: 0,
   class: "iv-bd-count tabular"
-}, pe = {
+}, Ce = {
   key: 1,
   class: "iv-bd-tip",
   role: "tooltip"
-}, ke = { class: "tabular" }, be = { class: "tabular" }, _e = { class: "iv-bd-grid" }, ye = {
+}, Ne = { class: "tabular" }, Te = { class: "tabular" }, De = { class: "iv-bd-grid" }, Le = {
   key: 0,
   class: "iv-bd-runes"
-}, he = { class: "iv-label" }, ge = { class: "iv-bd-tree-name" }, fe = ["src"], $e = ["src", "alt", "title"], Se = {
+}, Re = { class: "iv-label" }, Ve = { class: "iv-bd-tree-name" }, je = ["src"], Oe = ["src", "alt", "title"], Pe = {
   key: 1,
   class: "iv-bd-slot"
-}, Be = ["src", "alt", "title"], we = {
+}, Ue = ["src", "alt", "title"], We = {
   key: 0,
-  class: "iv-bd-tree second"
-}, Me = { class: "iv-bd-slot iv-bd-shards" }, Ee = ["src", "alt", "title"], Ie = { class: "iv-bd-kit" }, Ne = { class: "iv-label" }, Ce = { class: "iv-bd-items" }, Te = ["src", "alt", "title"], Le = ["src", "alt", "title"], De = { class: "iv-label" }, Ve = { class: "iv-bd-spells" }, je = ["src"], Pe = { class: "iv-bd-facts" }, Re = { class: "iv-label" }, Ae = /* @__PURE__ */ Q({
+  class: "iv-bd-tree second iv-bd-shards"
+}, Fe = { class: "iv-bd-tree-name" }, qe = ["src", "alt", "title"], ze = { class: "iv-bd-kit" }, Ae = { class: "iv-label" }, Ge = { class: "iv-bd-items" }, He = ["src", "alt", "title"], Ke = ["src", "alt", "title"], Qe = { class: "iv-label" }, Xe = { class: "iv-bd-spells" }, Je = ["src"], Ye = { key: 0 }, Ze = { class: "iv-bd-facts" }, xe = { class: "iv-label" }, ct = /* @__PURE__ */ X({
   __name: "BuildTab",
   props: {
     detail: {},
@@ -48,209 +58,246 @@ const te = { class: "iv-bd" }, le = {
     me: {}
   },
   emits: ["select"],
-  setup(w, { emit: P }) {
-    const I = w, R = P, { t: i } = J(), { compact: C, signedGold: T, mmss: $ } = Y(), { itemIcon: M, itemName: y, runeIcon: N, runeName: g, spellIcon: U, spellName: F, styleIcon: O, styleName: W } = Z(), v = B(() => I.detail.players[I.selected]), L = B(
-      () => (v.value.purchases?.length ? x(v.value.purchases) : []).map((n, a) => ({
-        ...n,
-        items: n.items.map((o, p) => ({ ...o, key: `${a}:${p}` }))
+  setup(w, { emit: U }) {
+    const I = w, W = U, { t: u } = x(), { compact: D, signedGold: L, mmss: g } = ee(), { itemIcon: B, itemName: y, runeIcon: C, runeName: $, spellIcon: F, spellName: q, styleIcon: z, styleName: A } = te(), d = f(() => I.detail.players[I.selected]), R = f(
+      () => (d.value.purchases?.length ? se(d.value.purchases) : []).map((a, n) => ({
+        ...a,
+        items: a.items.map((l, k) => ({ ...l, key: `${n}:${k}` }))
       }))
-    ), d = X("");
-    A(() => I.selected, () => d.value = "");
-    const D = (n) => d.value = d.value === n ? "" : n, q = B(() => new Set(v.value.perks)), V = B(() => {
-      const [n, a] = v.value.styles;
+    ), c = J("");
+    Y(() => I.selected, () => c.value = "");
+    const N = (a) => c.value = c.value === a ? "" : a, V = f(() => oe(d.value.purchases, d.value.items, d.value.roleItem).map((a, n) => ({ ...a, key: `o:${n}` }))), T = f(() => ne(d.value.purchases)), j = f(() => d.value.shards ? le.map((a, n) => a.map((l) => ({ id: l, on: d.value.shards[n] === l }))) : []), G = f(() => new Set(d.value.perks)), O = f(() => {
+      const [a, n] = d.value.styles;
       return [
-        { id: n, rows: j[n] ?? null, fallback: v.value.perks.slice(0, 4) },
-        { id: a, rows: j[a]?.slice(1) ?? null, fallback: v.value.perks.slice(4, 6) }
-      ].filter((o) => o.id > 0);
-    }), z = ["", "", E("Double kill"), E("Triple kill"), E("Quadra kill"), E("Penta kill")], G = B(() => {
-      const n = v.value, a = [
-        { label: i("Wards"), value: i("{placed} placed · {killed} destroyed · {control} control", { placed: n.wardsPlaced, killed: n.wardsKilled, control: n.controlWards }) }
+        { id: a, rows: P[a] ?? null, fallback: d.value.perks.slice(0, 4) },
+        { id: n, rows: P[n]?.slice(1) ?? null, fallback: d.value.perks.slice(4, 6) }
+      ].filter((l) => l.id > 0);
+    }), H = ["", "", E("Double kill"), E("Triple kill"), E("Quadra kill"), E("Penta kill")], K = f(() => {
+      const a = d.value, n = [
+        { label: u("Wards"), value: u("{placed} placed · {killed} destroyed · {control} control", { placed: a.wardsPlaced, killed: a.wardsKilled, control: a.controlWards }) }
       ];
-      if (n.ccTime !== null && a.push({ label: i("Crowd control"), value: i("{n} s", { n: n.ccTime }) }), a.push({ label: i("Objective damage"), value: i("{n} · {towers} to towers", { n: C(n.objectiveDamage), towers: C(n.turretDamage) }) }), n.largestSpree !== null && a.push({ label: i("Largest killing spree"), value: String(n.largestSpree) }), n.largestMulti !== null && n.largestMulti > 1 && a.push({ label: i("Largest multikill"), value: i(z[Math.min(5, n.largestMulti)]) }), n.gold15 !== null || n.xp15 !== null || n.cs15 !== null) {
-        const o = [
-          n.gold15 !== null ? i("{n} gold", { n: T(n.gold15) }) : "",
-          n.xp15 !== null ? i("{n} XP", { n: T(n.xp15) }) : "",
-          n.cs15 !== null ? i("{n} CS", { n: `${n.cs15 > 0 ? "+" : ""}${n.cs15}` }) : ""
+      if (a.ccTime !== null && n.push({ label: u("Crowd control"), value: u("{n} s", { n: a.ccTime }) }), n.push({ label: u("Objective damage"), value: u("{n} · {towers} to towers", { n: D(a.objectiveDamage), towers: D(a.turretDamage) }) }), a.largestSpree !== null && n.push({ label: u("Largest killing spree"), value: String(a.largestSpree) }), a.largestMulti !== null && a.largestMulti > 1 && n.push({ label: u("Largest multikill"), value: u(H[Math.min(5, a.largestMulti)]) }), a.gold15 !== null || a.xp15 !== null || a.cs15 !== null) {
+        const l = [
+          a.gold15 !== null ? u("{n} gold", { n: L(a.gold15) }) : "",
+          a.xp15 !== null ? u("{n} XP", { n: L(a.xp15) }) : "",
+          a.cs15 !== null ? u("{n} CS", { n: `${a.cs15 > 0 ? "+" : ""}${a.cs15}` }) : ""
         ].filter(Boolean);
-        a.push({ label: i("Lead at 15 min"), value: o.join(" · ") });
+        n.push({ label: u("Lead at 15 min"), value: l.join(" · ") });
       }
-      return a;
+      return n;
     });
-    return (n, a) => (l(), s("div", te, [
-      H(ee, {
+    return (a, n) => (s(), o("div", ue, [
+      Z(re, {
         detail: w.detail,
         selected: w.selected,
         me: w.me,
-        onSelect: a[0] || (a[0] = (o) => R("select", o))
+        onSelect: n[0] || (n[0] = (l) => W("select", l))
       }, null, 8, ["detail", "selected", "me"]),
-      L.value.length ? (l(), s("section", le, [
-        r("h4", se, u(t(i)("Build path")), 1),
+      V.value.length ? (s(), o("section", ie, [
+        r("h4", ce, i(e(u)("Item order")), 1),
         r("ol", null, [
-          (l(!0), s(k, null, b(L.value, (o, p) => (l(), s("li", { key: p }, [
-            r("div", oe, [
-              (l(!0), s(k, null, b(o.items.filter((e) => !e.sold), (e) => (l(), s("button", {
-                key: e.key,
-                type: "button",
-                class: h(["iv-bd-buy", { sold: e.sold, open: d.value === e.key }]),
-                "aria-label": `${t(y)(e.item)}, ${t(i)(e.sold ? "Sold at {t}" : "Bought at {t}", { t: t($)(e.t) })}`,
-                onClick: (m) => D(e.key),
-                onMouseenter: (m) => d.value = e.key,
-                onMouseleave: (m) => d.value === e.key && (d.value = ""),
-                onBlur: (m) => d.value === e.key && (d.value = "")
-              }, [
-                r("img", {
-                  src: t(M)(e.item),
-                  alt: "",
-                  onError: a[1] || (a[1] = //@ts-ignore
-                  (...m) => t(c) && t(c)(...m))
-                }, null, 40, ae),
-                e.count > 1 ? (l(), s("span", re, u(e.count), 1)) : _("", !0),
-                d.value === e.key ? (l(), s("span", ie, [
-                  r("strong", null, u(t(y)(e.item)), 1),
-                  r("span", ue, [
-                    f(u(t(i)(e.sold ? "Sold at {t}" : "Bought at {t}", { t: t($)(e.t) })), 1),
-                    e.count > 1 ? (l(), s(k, { key: 0 }, [
-                      f(" · ×" + u(e.count), 1)
-                    ], 64)) : _("", !0)
-                  ])
-                ])) : _("", !0)
-              ], 42, ne))), 128)),
-              o.items.some((e) => e.sold) ? (l(), s("div", ce, [
-                r("span", null, u(t(i)("Sold")), 1),
-                (l(!0), s(k, null, b(o.items.filter((e) => e.sold), (e) => (l(), s("button", {
-                  key: e.key,
-                  type: "button",
-                  class: h(["iv-bd-buy", { sold: e.sold, open: d.value === e.key }]),
-                  "aria-label": `${t(y)(e.item)}, ${t(i)(e.sold ? "Sold at {t}" : "Bought at {t}", { t: t($)(e.t) })}`,
-                  onClick: (m) => D(e.key),
-                  onMouseenter: (m) => d.value = e.key,
-                  onMouseleave: (m) => d.value === e.key && (d.value = ""),
-                  onBlur: (m) => d.value === e.key && (d.value = "")
-                }, [
-                  r("img", {
-                    src: t(M)(e.item),
-                    alt: "",
-                    onError: a[2] || (a[2] = //@ts-ignore
-                    (...m) => t(c) && t(c)(...m))
-                  }, null, 40, ve),
-                  e.count > 1 ? (l(), s("span", me, u(e.count), 1)) : _("", !0),
-                  d.value === e.key ? (l(), s("span", pe, [
-                    r("strong", null, u(t(y)(e.item)), 1),
-                    r("span", ke, [
-                      f(u(t(i)(e.sold ? "Sold at {t}" : "Bought at {t}", { t: t($)(e.t) })), 1),
-                      e.count > 1 ? (l(), s(k, { key: 0 }, [
-                        f(" · ×" + u(e.count), 1)
-                      ], 64)) : _("", !0)
-                    ])
-                  ])) : _("", !0)
-                ], 42, de))), 128))
+          (s(!0), o(p, null, b(V.value, (l, k) => (s(), o("li", {
+            key: l.key
+          }, [
+            r("button", {
+              type: "button",
+              class: h(["iv-bd-buy", { open: c.value === l.key }]),
+              "aria-label": l.t === null ? e(y)(l.item) : `${e(y)(l.item)}, ${e(u)("Bought at {t}", { t: e(g)(l.t) })}`,
+              onClick: (t) => N(l.key),
+              onMouseenter: (t) => c.value = l.key,
+              onMouseleave: (t) => c.value === l.key && (c.value = ""),
+              onBlur: (t) => c.value === l.key && (c.value = "")
+            }, [
+              r("img", {
+                src: e(B)(l.item),
+                alt: "",
+                onError: n[1] || (n[1] = //@ts-ignore
+                (...t) => e(v) && e(v)(...t))
+              }, null, 40, ve),
+              r("span", me, i(k + 1), 1),
+              c.value === l.key ? (s(), o("span", ke, [
+                r("strong", null, i(e(y)(l.item)), 1),
+                l.t !== null ? (s(), o("span", pe, i(e(u)("Bought at {t}", { t: e(g)(l.t) })), 1)) : _("", !0)
               ])) : _("", !0)
-            ]),
-            r("time", be, u(t($)(o.t)), 1)
+            ], 42, de),
+            r("time", _e, i(l.t === null ? "" : e(g)(l.t)), 1)
           ]))), 128))
         ])
       ])) : _("", !0),
-      r("div", _e, [
-        V.value.length && v.value.perks[0] ? (l(), s("section", ye, [
-          r("h4", he, u(t(i)("Runes")), 1),
-          (l(!0), s(k, null, b(V.value, (o, p) => (l(), s("div", {
-            key: o.id,
-            class: h(["iv-bd-tree", { second: p }])
-          }, [
-            r("p", ge, [
-              r("img", {
-                src: t(O)(o.id),
-                alt: "",
-                onError: a[3] || (a[3] = //@ts-ignore
-                (...e) => t(c) && t(c)(...e))
-              }, null, 40, fe),
-              f(u(t(W)(o.id)), 1)
+      R.value.length ? (s(), o("section", be, [
+        r("h4", ye, i(e(u)("Build path")), 1),
+        r("ol", null, [
+          (s(!0), o(p, null, b(R.value, (l, k) => (s(), o("li", { key: k }, [
+            r("div", he, [
+              (s(!0), o(p, null, b(l.items.filter((t) => !t.sold), (t) => (s(), o("button", {
+                key: t.key,
+                type: "button",
+                class: h(["iv-bd-buy", { sold: t.sold, open: c.value === t.key }]),
+                "aria-label": `${e(y)(t.item)}, ${e(u)(t.sold ? "Sold at {t}" : "Bought at {t}", { t: e(g)(t.t) })}`,
+                onClick: (m) => N(t.key),
+                onMouseenter: (m) => c.value = t.key,
+                onMouseleave: (m) => c.value === t.key && (c.value = ""),
+                onBlur: (m) => c.value === t.key && (c.value = "")
+              }, [
+                r("img", {
+                  src: e(B)(t.item),
+                  alt: "",
+                  onError: n[2] || (n[2] = //@ts-ignore
+                  (...m) => e(v) && e(v)(...m))
+                }, null, 40, fe),
+                t.count > 1 ? (s(), o("span", $e, i(t.count), 1)) : _("", !0),
+                c.value === t.key ? (s(), o("span", Se, [
+                  r("strong", null, i(e(y)(t.item)), 1),
+                  r("span", Be, [
+                    S(i(e(u)(t.sold ? "Sold at {t}" : "Bought at {t}", { t: e(g)(t.t) })), 1),
+                    t.count > 1 ? (s(), o(p, { key: 0 }, [
+                      S(" · ×" + i(t.count), 1)
+                    ], 64)) : _("", !0)
+                  ])
+                ])) : _("", !0)
+              ], 42, ge))), 128)),
+              l.items.some((t) => t.sold) ? (s(), o("div", Me, [
+                r("span", null, i(e(u)("Sold")), 1),
+                (s(!0), o(p, null, b(l.items.filter((t) => t.sold), (t) => (s(), o("button", {
+                  key: t.key,
+                  type: "button",
+                  class: h(["iv-bd-buy", { sold: t.sold, open: c.value === t.key }]),
+                  "aria-label": `${e(y)(t.item)}, ${e(u)(t.sold ? "Sold at {t}" : "Bought at {t}", { t: e(g)(t.t) })}`,
+                  onClick: (m) => N(t.key),
+                  onMouseenter: (m) => c.value = t.key,
+                  onMouseleave: (m) => c.value === t.key && (c.value = ""),
+                  onBlur: (m) => c.value === t.key && (c.value = "")
+                }, [
+                  r("img", {
+                    src: e(B)(t.item),
+                    alt: "",
+                    onError: n[3] || (n[3] = //@ts-ignore
+                    (...m) => e(v) && e(v)(...m))
+                  }, null, 40, Ee),
+                  t.count > 1 ? (s(), o("span", Ie, i(t.count), 1)) : _("", !0),
+                  c.value === t.key ? (s(), o("span", Ce, [
+                    r("strong", null, i(e(y)(t.item)), 1),
+                    r("span", Ne, [
+                      S(i(e(u)(t.sold ? "Sold at {t}" : "Bought at {t}", { t: e(g)(t.t) })), 1),
+                      t.count > 1 ? (s(), o(p, { key: 0 }, [
+                        S(" · ×" + i(t.count), 1)
+                      ], 64)) : _("", !0)
+                    ])
+                  ])) : _("", !0)
+                ], 42, we))), 128))
+              ])) : _("", !0)
             ]),
-            o.rows ? (l(!0), s(k, { key: 0 }, b(o.rows, (e, m) => (l(), s("div", {
+            r("time", Te, i(e(g)(l.t)), 1)
+          ]))), 128))
+        ])
+      ])) : _("", !0),
+      r("div", De, [
+        O.value.length && d.value.perks[0] ? (s(), o("section", Le, [
+          r("h4", Re, i(e(u)("Runes")), 1),
+          (s(!0), o(p, null, b(O.value, (l, k) => (s(), o("div", {
+            key: l.id,
+            class: h(["iv-bd-tree", { second: k }])
+          }, [
+            r("p", Ve, [
+              r("img", {
+                src: e(z)(l.id),
+                alt: "",
+                onError: n[4] || (n[4] = //@ts-ignore
+                (...t) => e(v) && e(v)(...t))
+              }, null, 40, je),
+              S(i(e(A)(l.id)), 1)
+            ]),
+            l.rows ? (s(!0), o(p, { key: 0 }, b(l.rows, (t, m) => (s(), o("div", {
               key: m,
-              class: h(["iv-bd-slot", { keys: !p && !m }])
+              class: h(["iv-bd-slot", { keys: !k && !m }])
             }, [
-              (l(!0), s(k, null, b(e, (S) => (l(), s("img", {
-                key: S,
-                src: t(N)(S),
-                alt: t(g)(S),
-                title: t(g)(S),
-                class: h({ off: !q.value.has(S) }),
-                onError: a[4] || (a[4] = //@ts-ignore
-                (...K) => t(c) && t(c)(...K))
-              }, null, 42, $e))), 128))
-            ], 2))), 128)) : (l(), s("div", Se, [
-              (l(!0), s(k, null, b(o.fallback, (e) => (l(), s("img", {
-                key: e,
-                src: t(N)(e),
-                alt: t(g)(e),
-                title: t(g)(e),
-                onError: a[5] || (a[5] = //@ts-ignore
-                (...m) => t(c) && t(c)(...m))
-              }, null, 40, Be))), 128))
+              (s(!0), o(p, null, b(t, (M) => (s(), o("img", {
+                key: M,
+                src: e(C)(M),
+                alt: e($)(M),
+                title: e($)(M),
+                class: h({ off: !G.value.has(M) }),
+                onError: n[5] || (n[5] = //@ts-ignore
+                (...Q) => e(v) && e(v)(...Q))
+              }, null, 42, Oe))), 128))
+            ], 2))), 128)) : (s(), o("div", Pe, [
+              (s(!0), o(p, null, b(l.fallback, (t) => (s(), o("img", {
+                key: t,
+                src: e(C)(t),
+                alt: e($)(t),
+                title: e($)(t),
+                onError: n[6] || (n[6] = //@ts-ignore
+                (...m) => e(v) && e(v)(...m))
+              }, null, 40, Ue))), 128))
             ]))
           ], 2))), 128)),
-          v.value.shards ? (l(), s("div", we, [
-            r("div", Me, [
-              (l(!0), s(k, null, b(v.value.shards, (o, p) => (l(), s("img", {
-                key: p,
-                src: t(N)(o),
-                alt: t(g)(o),
-                title: t(g)(o),
-                onError: a[6] || (a[6] = //@ts-ignore
-                (...e) => t(c) && t(c)(...e))
-              }, null, 40, Ee))), 128))
-            ])
+          j.value.length ? (s(), o("div", We, [
+            r("p", Fe, i(e(u)("Stat shards")), 1),
+            (s(!0), o(p, null, b(j.value, (l, k) => (s(), o("div", {
+              key: k,
+              class: "iv-bd-slot"
+            }, [
+              (s(!0), o(p, null, b(l, (t) => (s(), o("img", {
+                key: t.id,
+                src: e(C)(t.id),
+                alt: e($)(t.id),
+                title: e($)(t.id),
+                class: h({ off: !t.on }),
+                onError: n[7] || (n[7] = //@ts-ignore
+                (...m) => e(v) && e(v)(...m))
+              }, null, 42, qe))), 128))
+            ]))), 128))
           ])) : _("", !0)
         ])) : _("", !0),
-        r("section", Ie, [
-          r("h4", Ne, u(t(i)("Items")), 1),
-          r("div", Ce, [
-            (l(!0), s(k, null, b(v.value.items, (o, p) => (l(), s(k, { key: p }, [
-              p === 6 && v.value.roleItem ? (l(), s("img", {
+        r("section", ze, [
+          r("h4", Ae, i(e(u)("Items")), 1),
+          r("div", Ge, [
+            (s(!0), o(p, null, b(d.value.items, (l, k) => (s(), o(p, { key: k }, [
+              k === 6 && d.value.roleItem ? (s(), o("img", {
                 key: 0,
                 class: "role",
-                src: t(M)(v.value.roleItem),
-                alt: t(y)(v.value.roleItem),
-                title: `${t(y)(v.value.roleItem)} · ${t(i)("Role quest reward")}`,
-                onError: a[7] || (a[7] = //@ts-ignore
-                (...e) => t(c) && t(c)(...e))
-              }, null, 40, Te)) : _("", !0),
-              o ? (l(), s("img", {
+                src: e(B)(d.value.roleItem),
+                alt: e(y)(d.value.roleItem),
+                title: `${e(y)(d.value.roleItem)} · ${e(u)("Role quest reward")}`,
+                onError: n[8] || (n[8] = //@ts-ignore
+                (...t) => e(v) && e(v)(...t))
+              }, null, 40, He)) : _("", !0),
+              l ? (s(), o("img", {
                 key: 1,
-                src: t(M)(o),
-                alt: t(y)(o),
-                title: t(y)(o),
-                class: h({ trinket: p === 6 }),
-                onError: a[8] || (a[8] = //@ts-ignore
-                (...e) => t(c) && t(c)(...e))
-              }, null, 42, Le)) : (l(), s("i", {
+                src: e(B)(l),
+                alt: e(y)(l),
+                title: e(y)(l),
+                class: h({ trinket: k === 6 }),
+                onError: n[9] || (n[9] = //@ts-ignore
+                (...t) => e(v) && e(v)(...t))
+              }, null, 42, Ke)) : (s(), o("i", {
                 key: 2,
-                class: h({ trinket: p === 6 })
+                class: h({ trinket: k === 6 })
               }, null, 2))
             ], 64))), 128))
           ]),
-          r("h4", De, u(t(i)("Summoner spells")), 1),
-          r("div", Ve, [
-            (l(!0), s(k, null, b(v.value.spells, (o, p) => (l(), s("span", { key: p }, [
+          r("h4", Qe, i(e(u)("Summoner spells")), 1),
+          r("div", Xe, [
+            (s(!0), o(p, null, b(d.value.spells, (l, k) => (s(), o("span", { key: k }, [
               r("img", {
-                src: t(U)(o),
+                src: e(F)(l, T.value),
                 alt: "",
-                onError: a[9] || (a[9] = //@ts-ignore
-                (...e) => t(c) && t(c)(...e))
-              }, null, 40, je),
-              f(u(t(F)(o)), 1)
+                onError: n[10] || (n[10] = //@ts-ignore
+                (...t) => e(v) && e(v)(...t))
+              }, null, 40, Je),
+              S(i(e(q)(l)), 1),
+              l === e(ae) && T.value ? (s(), o("small", Ye, i(e(y)(T.value)), 1)) : _("", !0)
             ]))), 128))
           ])
         ]),
-        r("section", Pe, [
-          r("h4", Re, u(t(i)("Details")), 1),
+        r("section", Ze, [
+          r("h4", xe, i(e(u)("Details")), 1),
           r("dl", null, [
-            (l(!0), s(k, null, b(G.value, (o) => (l(), s("div", {
-              key: o.label
+            (s(!0), o(p, null, b(K.value, (l) => (s(), o("div", {
+              key: l.label
             }, [
-              r("dt", null, u(o.label), 1),
-              r("dd", null, u(o.value), 1)
+              r("dt", null, i(l.label), 1),
+              r("dd", null, i(l.value), 1)
             ]))), 128))
           ])
         ])
@@ -259,5 +306,5 @@ const te = { class: "iv-bd" }, le = {
   }
 });
 export {
-  Ae as default
+  ct as default
 };

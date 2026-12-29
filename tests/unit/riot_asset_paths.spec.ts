@@ -154,6 +154,16 @@ test.group('Riot asset paths', () => {
     }
   })
 
+  test("Smite in a jungle pet's colour resolves to the game's icon of that pet", ({ assert }) => {
+    assert.deepEqual(fallbackSources('spell', 'smite-1102', PATCH_16_20), [
+      `${CDRAGON}/16.20/game/data/spells/icons2d/1102_smite.png`,
+    ])
+    assert.equal(parseAssetRequest('spell', 'smite-1103.png')?.id, 'smite-1103')
+    assert.equal(parseAssetRequest('spell', '11.png')?.id, '11')
+    assert.isNull(parseAssetRequest('spell', 'smite-1104'))
+    assert.isNull(parseAssetRequest('spell', 'smite-../x'))
+  })
+
   test("rarity gems and skin tiles resolve to Community Dragon's art", ({ assert }) => {
     assert.deepEqual(fallbackSources('gem', 'mythic', PATCH_16_20), [
       `${CDRAGON}/16.20/plugins/rcp-be-lol-game-data/global/default/v1/rarity-gem-icons/mythic.png`,

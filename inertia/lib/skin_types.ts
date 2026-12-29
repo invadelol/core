@@ -34,6 +34,8 @@ export interface SkinFacts extends SkinCard {
   description: string | null
   /** The patch it arrived in, when that is one of the last few. */
   newIn: string | null
+  /** A tiered skin's later stages, listed only inside its first stage. */
+  forms?: { id: number; name: string }[]
 }
 
 /** Ratings in half stars (1 = half a star, 10 = five stars). */
@@ -115,7 +117,8 @@ export interface SkinActivity {
 
 /** A purchase the desktop app read from the League client, with what the person said of it. */
 export interface DiaryEntry {
-  skin: SkinCard & { lines: { id: number; name: string }[] }
+  /** `page`: the skin page it links to (a League Classic skin's is its League twin's; none for a Classic-only one). */
+  skin: SkinCard & { lines: { id: number; name: string }[]; page: number | null }
   /** ISO. */
   purchasedAt: string
   rating: number | null
@@ -131,6 +134,8 @@ export interface CollectionSummary {
   byRarity: Partial<Record<SkinRarity, number>>
   /** ISO: the newest read of any of their League accounts. */
   readAt: string
+  /** Their League Classic skins, apart; null when they own none. */
+  classic: { owned: number; byRarity: Partial<Record<SkinRarity, number>> } | null
 }
 
 /** The signed-in visitor and one skin. */
@@ -179,6 +184,9 @@ export interface ProfileSkinsData {
   favorites: (SkinCard & { rating: number | null })[]
   diary: DiaryEntry[]
   diaryTotal: number
+  /** The League Classic purchases, shown when the tab's toggle picks League Classic. */
+  classicDiary: DiaryEntry[]
+  classicDiaryTotal: number
   reviews: SkinReview[]
   reviewsTotal: number
   collection: CollectionSummary | null

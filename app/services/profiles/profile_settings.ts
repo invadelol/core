@@ -7,6 +7,7 @@ import {
   FREE_ACCENT,
   LINK_HANDLE,
   LINK_KINDS,
+  MATCH_ID,
   PLUS_SHOWCASES,
   PROFILE_LIMITS,
   SHOWCASES,
@@ -34,20 +35,40 @@ export interface ProfileRow {
 const isAccent = (value: unknown): value is Accent => ACCENTS.includes(value as Accent)
 const isShowcase = (value: unknown): value is ShowcaseKey =>
   SHOWCASES.includes(value as ShowcaseKey)
+/** One line of the owner's words: line breaks and runs of spaces become one space. */
+const cleanLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 const isLinkKind = (value: unknown): value is LinkKind => LINK_KINDS.includes(value as LinkKind)
+
+/** What an entry carries beyond its place: the owner's champion and words, or their game. */
+function pickOf(key: ShowcaseKey, entry: Record<string, unknown>): Partial<Showcase> {
+  if (key === 'champion') {
+    const champion = Number(entry.champion)
+    const note = typeof entry.note === 'string' ? cleanLine(entry.note) : ''
+    return {
+      ...(Number.isInteger(champion) && champion > 0 ? { champion } : {}),
+      ...(note ? { note: note.slice(0, PROFILE_LIMITS.note) } : {}),
+    }
+  }
+  if (key === 'match' && typeof entry.match === 'string' && MATCH_ID.test(entry.match)) {
+    return { match: entry.match }
+  }
+  return {}
+}
 
 /**
  * Every showcase once, in the owner's order: keys the site no longer knows are dropped, and
- * showcases added since the owner last saved come after theirs, off.
+ * showcases added since the owner last saved come after theirs, off. The games are the exception:
+ * they led every profile before they could be moved, so a list saved without them has them first.
  */
 export function orderedShowcases(stored: unknown): Showcase[] {
   const out: Showcase[] = []
   for (const entry of Array.isArray(stored) ? stored : []) {
     if (isShowcase(entry?.key) && !out.some((s) => s.key === entry.key)) {
-      out.push({ key: entry.key, on: entry.on === true })
+      out.push({ key: entry.key, on: entry.on === true, ...pickOf(entry.key, entry) })
     }
   }
   if (!out.length) return DEFAULT_SHOWCASES.map((s) => ({ ...s }))
+  if (!out.some((s) => s.key === 'games')) out.unshift({ key: 'games', on: true })
   for (const key of SHOWCASES) if (!out.some((s) => s.key === key)) out.push({ key, on: false })
   return out
 }
@@ -94,7 +115,10 @@ export function effectiveSettings(settings: ProfileSettings, premium: boolean): 
  */
 const settingsSchema = vine.compile(
   vine.object({
-    bio: vine.string().maxLength(PROFILE_LIMITS.bio * 2).nullable(),
+    bio: vine
+      .string()
+      .maxLength(PROFILE_LIMITS.bio * 2)
+      .nullable(),
     links: vine
       .array(
         vine.object({
@@ -108,8 +132,21 @@ const settingsSchema = vine.compile(
     accent: vine.enum(ACCENTS),
     frame: vine.boolean(),
     showcases: vine
-      .array(vine.object({ key: vine.enum(SHOWCASES), on: vine.boolean() }))
-      .maxLength(SHOWCASES.length),
+      .array(
+        vine.object({
+          // A page newer than this server may name a showcase it does not have: dropped, not refused.
+          key: vine.string().maxLength(32),
+          on: vine.boolean(),
+          champion: vine.number().withoutDecimals().positive().nullable().optional(),
+          note: vine
+            .string()
+            .maxLength(PROFILE_LIMITS.note * 2)
+            .nullable()
+            .optional(),
+          match: vine.string().regex(MATCH_ID).nullable().optional(),
+        })
+      )
+      .maxLength(40),
     favorites: vine
       .array(vine.number().withoutDecimals().positive())
       .maxLength(SKIN_LIMITS.favorites),
@@ -142,7 +179,7 @@ export async function parseSettings(
     throw error
   }
 
-  const bio = (data.bio ?? '').replace(/\s+/g, ' ').trim()
+  const bio = cleanLine(data.bio ?? '')
   if (bio.length > PROFILE_LIMITS.bio) {
     throw AccountError.invalid(`Keep your bio to ${PROFILE_LIMITS.bio} characters.`)
   }
@@ -171,6 +208,9 @@ export async function parseSettings(
 
   const keys = data.showcases.map((s) => s.key)
   if (new Set(keys).size !== keys.length) throw AccountError.invalid('Each showcase once.')
+  if (data.showcases.some((s) => cleanLine(s.note ?? '').length > PROFILE_LIMITS.note)) {
+    throw AccountError.invalid(`Keep the line to ${PROFILE_LIMITS.note} characters.`)
+  }
   const showcases = orderedShowcases(data.showcases)
 
   if (!context.premium) {

@@ -1,0 +1,693 @@
+{
+  "patch": "26.24",
+  "version": "16.24",
+  "published": "2026-12-08",
+  "source": "https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-24-notes/",
+  "champions": [
+    {
+      "id": 166,
+      "name": "Akshan",
+      "kind": "up",
+      "blocks": [
+        {
+          "key": "E",
+          "title": "Heroic Swing",
+          "lines": [
+            {
+              "label": "Damage",
+              "old": "8 / 16 / 24 / 32 / 40 (+25% AD) x (1 + 0.3 per 100% bonus AS)",
+              "new": "12 / 21 / 30 / 39 / 48 (+25% AD) x (1 + 0.3 per 100% bonus AS)"
+            },
+            {
+              "label": "On-Hit and On-Attack Effects",
+              "old": "25% Damage",
+              "new": "30% Damage"
+            },
+            {
+              "type": "desc",
+              "text": "Bug fix: Runaan's Hurricane no longer ignores this damage reduction."
+            }
+          ]
+        },
+        {
+          "key": "R",
+          "title": "Comeuppance",
+          "lines": [
+            {
+              "type": "new",
+              "text": "Bullets apply On-Hit and On-Attack effects at 30% Damage (5 / 6 / 7 bullets)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 233,
+      "name": "Briar",
+      "kind": "down",
+      "blocks": [
+        {
+          "key": "Q",
+          "title": "Head Rush",
+          "lines": [
+            {
+              "label": "Damage",
+              "old": "60 / 85 / 110 / 135 / 160 (+80% bonus AD) (+60% AP)",
+              "new": "60 / 85 / 110 / 135 / 160 (+60% bonus AD) (+60% AP)"
+            }
+          ]
+        },
+        {
+          "key": "E",
+          "title": "Chilling Scream",
+          "lines": [
+            {
+              "label": "Wall Damage",
+              "old": "140 / 215 / 290 / 365 / 440 (+240% bonus AD) (+240% AP)",
+              "new": "120 / 185 / 250 / 315 / 380 (+200% bonus AD) (+240% AP)"
+            },
+            {
+              "label": "Maximum Damage",
+              "old": "220 / 330 / 440 / 550 / 660 (+340% bonus AD) (+340% AP)",
+              "new": "200 / 300 / 400 / 500 / 600 (+300% bonus AD) (+340% AP)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "name": "Darius",
+      "kind": "down",
+      "blocks": [
+        {
+          "key": "P",
+          "title": "Hemorrhage",
+          "lines": [
+            {
+              "label": "Bleed Damage per Stack",
+              "old": "13 - 30 (+30% bonus AD)",
+              "new": "13 - 30 (+25% bonus AD)"
+            },
+            {
+              "label": "Maximum Bleed Damage",
+              "old": "65 - 150 (+150% bonus AD)",
+              "new": "65 - 150 (+125% bonus AD)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 245,
+      "name": "Ekko",
+      "kind": "down",
+      "blocks": [
+        {
+          "key": "base",
+          "title": "Base stats",
+          "lines": [
+            {
+              "label": "Mana Growth",
+              "old": "70/Level",
+              "new": "60/Level"
+            },
+            {
+              "label": "Health Regeneration per 5",
+              "old": "9 + 0.9/Level",
+              "new": "8 + 0.9/Level"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 427,
+      "name": "Ivern",
+      "kind": "mix",
+      "blocks": [
+        {
+          "key": "Q",
+          "title": "Rootcaller",
+          "lines": [
+            {
+              "label": "Ability Power Ratio",
+              "old": "70%",
+              "new": "80%",
+              "dir": "up"
+            }
+          ]
+        },
+        {
+          "key": "W",
+          "title": "Brushmaker",
+          "lines": [
+            {
+              "label": "Self On-Hit Damage",
+              "old": "20 / 27.5 / 35 / 42.5 / 50 (+20% AP)",
+              "new": "20 / 30 / 40 / 50 / 60 (+30% AP)",
+              "dir": "up"
+            }
+          ]
+        },
+        {
+          "key": "E",
+          "title": "Triggerseed",
+          "lines": [
+            {
+              "label": "Shield",
+              "old": "75 / 115 / 155 / 195 / 235 (+50% AP)",
+              "new": "75 / 110 / 145 / 180 / 215 (+60% AP)",
+              "dir": "mix"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 145,
+      "name": "Kai'Sa",
+      "kind": "down",
+      "blocks": [
+        {
+          "key": "Q",
+          "title": "Icathian Rain",
+          "lines": [
+            {
+              "label": "Damage",
+              "old": "40 / 55 / 70 / 85 / 100 (+55% bonus AD) (+20% AP)",
+              "new": "35 / 50 / 65 / 80 / 95 (+55% bonus AD) (+15% AP)"
+            },
+            {
+              "label": "Maximum Non-Evolved Single Target Damage",
+              "old": "90 / 123.75 / 157.5 / 191.25 / 225 (+123.75% bonus AD) (+45% AP)",
+              "new": "78.75 / 112.5 / 146.25 / 180 / 213.75 (+123.75% bonus AD) (+33.75% AP)"
+            },
+            {
+              "label": "Maximum Evolved Single Target Damage",
+              "old": "150 / 206.25 / 262.5 / 318.75 / 375 (+206.25% bonus AD) (+75% AP)",
+              "new": "131.25 / 187.5 / 243.75 / 300 / 356.25 (+206.25% bonus AD) (+56.25% AP)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 85,
+      "name": "Kennen",
+      "kind": "up",
+      "blocks": [
+        {
+          "key": "E",
+          "title": "Lightning Rush",
+          "lines": [
+            {
+              "label": "Attack Speed Duration",
+              "old": "4",
+              "new": "5"
+            },
+            {
+              "label": "Attack Speed Buff",
+              "old": "50 / 60 / 70 / 80 / 90%",
+              "new": "50 / 65 / 80 / 95 / 110%"
+            }
+          ]
+        },
+        {
+          "key": "R",
+          "title": "Slicing Maelstrom",
+          "lines": [
+            {
+              "label": "Damage per Hit",
+              "old": "40 / 80 / 120",
+              "new": "50 / 85 / 120"
+            },
+            {
+              "label": "Maximum Damage",
+              "old": "300 / 600 / 900",
+              "new": "375 / 637.5 / 900"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 89,
+      "name": "Leona",
+      "kind": "down",
+      "blocks": [
+        {
+          "key": "base",
+          "title": "Base stats",
+          "lines": [
+            {
+              "label": "Armor",
+              "old": "43",
+              "new": "38"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 518,
+      "name": "Neeko",
+      "kind": "up",
+      "blocks": [
+        {
+          "key": "base",
+          "title": "Base stats",
+          "lines": [
+            {
+              "label": "Attack Speed Ratio",
+              "old": "0.67",
+              "new": "0.7"
+            }
+          ]
+        },
+        {
+          "key": "W",
+          "title": "Shapesplitter",
+          "lines": [
+            {
+              "label": "On-Hit Damage",
+              "old": "30 / 65 / 100 / 135 / 170 (+60% AP)",
+              "new": "30 / 65 / 100 / 135 / 170 (+60% AP) (+30% bonus AD)"
+            }
+          ]
+        },
+        {
+          "key": "E",
+          "title": "Tangle-Barbs",
+          "lines": [
+            {
+              "label": "Minimum Root Duration",
+              "old": "0.7 / 0.9 / 1.1 / 1.3 / 1.5s",
+              "new": "0.9 / 1.1 / 1.3 / 1.5 / 1.7s"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 56,
+      "name": "Nocturne",
+      "kind": "up",
+      "blocks": [
+        {
+          "key": "base",
+          "title": "Base stats",
+          "lines": [
+            {
+              "label": "Attack Damage Growth",
+              "old": "2.6",
+              "new": "3"
+            },
+            {
+              "label": "Armor Growth",
+              "old": "4.2",
+              "new": "4.6"
+            },
+            {
+              "label": "Magic Resistance Growth",
+              "old": "1.55",
+              "new": "2.05"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 68,
+      "name": "Rumble",
+      "kind": "up",
+      "blocks": [
+        {
+          "key": "R",
+          "title": "The Equalizer",
+          "lines": [
+            {
+              "label": "Damage per 0.25 Seconds",
+              "old": "30 / 50 / 70 (+10% AP)",
+              "new": "30 / 50 / 70 (+12% AP)"
+            },
+            {
+              "label": "Maximum Damage",
+              "old": "600 / 1000 / 1400 (+200% AP)",
+              "new": "600 / 1000 / 1400 (+240% AP)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Ryze",
+      "kind": "up",
+      "blocks": [
+        {
+          "key": "Q",
+          "title": "Overload",
+          "lines": [
+            {
+              "label": "Ability Power Ratio",
+              "old": "55%",
+              "new": "60%"
+            }
+          ]
+        },
+        {
+          "key": "E",
+          "title": "Spell Flux",
+          "lines": [
+            {
+              "label": "Ability Power Ratio",
+              "old": "50%",
+              "new": "60%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Shaco",
+      "kind": "mix",
+      "blocks": [
+        {
+          "key": "P",
+          "title": "Backstab",
+          "lines": [
+            {
+              "label": "Two-Shiv Poison Bonus Damage",
+              "old": "15 - 50 (+10% AP)",
+              "new": "15 - 30 (+10% AP) (+10% bonus AD)",
+              "dir": "mix"
+            }
+          ]
+        },
+        {
+          "key": "W",
+          "title": "Jack-in-the-Box",
+          "lines": [
+            {
+              "label": "Multi-Target Ability Power Ratio",
+              "old": "12%",
+              "new": "10%",
+              "dir": "down"
+            },
+            {
+              "label": "Single-Target Ability Power Ratio",
+              "old": "18%",
+              "new": "15%",
+              "dir": "down"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 67,
+      "name": "Vayne",
+      "kind": "up",
+      "blocks": [
+        {
+          "key": "Q",
+          "title": "Tumble",
+          "lines": [
+            {
+              "label": "Bonus Damage",
+              "old": "75 / 85 / 95 / 105 / 115% AD (+50% AP)",
+              "new": "85 / 95 / 105 / 115 / 125% AD (+50% AP)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 62,
+      "name": "Wukong",
+      "kind": "down",
+      "blocks": [
+        {
+          "key": "W",
+          "title": "Decoy",
+          "lines": [
+            {
+              "label": "Clone Damage",
+              "old": "40 / 45 / 50 / 55 / 60%",
+              "new": "35 / 40 / 45 / 50 / 55%"
+            }
+          ]
+        },
+        {
+          "key": "R",
+          "title": "Cyclone",
+          "lines": [
+            {
+              "label": "Cooldown",
+              "old": "130 / 110 / 90",
+              "new": "130 / 120 / 110"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 498,
+      "name": "Xayah",
+      "kind": "down",
+      "blocks": [
+        {
+          "key": "base",
+          "title": "Base stats",
+          "lines": [
+            {
+              "label": "Attack Damage Growth",
+              "old": "3.5/Level",
+              "new": "3/Level"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 115,
+      "name": "Ziggs",
+      "kind": "up",
+      "blocks": [
+        {
+          "key": "base",
+          "title": "Base stats",
+          "lines": [
+            {
+              "label": "Mana",
+              "old": "480 + 23.5/Level",
+              "new": "420 + 40/Level",
+              "dir": "mix",
+              "chips": [
+                {
+                  "range": "Level 1–5",
+                  "value": "1.63% – 12.50%",
+                  "way": "weaker"
+                },
+                {
+                  "range": "Level 6–18",
+                  "value": "0.90% – 25.07%",
+                  "way": "stronger"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "W",
+          "title": "Satchel Charge",
+          "lines": [
+            {
+              "label": "Base Damage",
+              "old": "70 / 105 / 140 / 175 / 210",
+              "new": "70 / 115 / 160 / 205 / 250"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": 6662,
+      "name": "Iceborn Gauntlet",
+      "kind": "up",
+      "lines": [
+        {
+          "label": "Ability Haste",
+          "old": "15",
+          "new": "20"
+        }
+      ]
+    }
+  ],
+  "aram": {
+    "note": "An augment balance pass: Ultra Hydra, Take 'Em Down Down Down, Big Shot and Titan's Resolve come down, Hands Off The Talent and Upgrade Sundered Sky go up, and Surge Field is reworked",
+    "champions": [],
+    "augments": [
+      {
+        "id": 3052,
+        "name": "Hands Off The Talent",
+        "kind": "up",
+        "lines": [
+          {
+            "label": "Additional On-Hit Damage at Max Range",
+            "old": "15% bonus AD + 20% AP",
+            "new": "22% bonus AD + 20% AP"
+          }
+        ]
+      },
+      {
+        "id": 3071,
+        "name": "Brass Blast",
+        "kind": "mix",
+        "lines": [
+          {
+            "label": "Damage",
+            "old": "120 - 140 (+70% bonus AD) (+50% AP) - 200 - 600 (+115% bonus AD) (+80% AP)",
+            "new": "90 - 160 (+80% bonus AD) (+60% AP) - 200 - 700 (+125% bonus AD) (+90% AP)"
+          }
+        ]
+      },
+      {
+        "id": 2143,
+        "name": "Upgrade Sundered Sky",
+        "kind": "up",
+        "lines": [
+          {
+            "label": "Missing Health Healing",
+            "old": "9%",
+            "new": "15%"
+          }
+        ]
+      },
+      {
+        "id": 2141,
+        "name": "Ultra Hydra",
+        "kind": "down",
+        "lines": [
+          {
+            "label": "Active Damage",
+            "old": "6% max HP bonus physical damage to target + 10% max HP bonus physical damage to other enemies",
+            "new": "4% max HP bonus physical damage to target + 7% max HP physical damage to other enemies"
+          },
+          {
+            "label": "Passive Damage",
+            "old": "80% AD + 2% maximum health physical damage",
+            "new": "60% AD + 2% maximum health physical damage"
+          }
+        ]
+      },
+      {
+        "id": 3116,
+        "name": "Take 'Em Down Down Down",
+        "kind": "down",
+        "lines": [
+          {
+            "label": "Proc Damage",
+            "old": "17% Missing HP",
+            "new": "(75 - 275) + 10% Missing HP"
+          }
+        ]
+      },
+      {
+        "id": 1001,
+        "name": "Titan's Resolve",
+        "kind": "down",
+        "lines": [
+          {
+            "label": "Stacks per Level of Juggernautmaxxing",
+            "old": "7",
+            "new": "8"
+          }
+        ]
+      },
+      {
+        "id": 3018,
+        "name": "Big Shot",
+        "kind": "down",
+        "lines": [
+          {
+            "label": "Attack Damage Bonus",
+            "old": "25% bonus AD",
+            "new": "10% bonus AD + 40 bonus AD"
+          }
+        ]
+      },
+      {
+        "id": 3060,
+        "name": "One Hit Wonder",
+        "kind": "up",
+        "lines": [
+          {
+            "type": "new",
+            "text": "Converts slot Ability Haste in addition to Ability Haste"
+          }
+        ]
+      },
+      {
+        "id": 2134,
+        "name": "Surge Field",
+        "kind": "mix",
+        "lines": [
+          {
+            "type": "desc",
+            "text": "Reworked. Gain the Surge Field Summoner Spell: on cast, spawn a zone for 10 seconds. While in it, gain 40% Movement Speed and 150 Ability Haste, and fire missiles that deal 30% of the damage dealt to enemies (60 seconds cooldown)."
+          }
+        ]
+      }
+    ]
+  },
+  "skins": [
+    {
+      "champion": 83,
+      "skin": 59,
+      "name": "Santa Yorick",
+      "champions": "Yorick"
+    },
+    {
+      "champion": 106,
+      "skin": 38,
+      "name": "Snow Day Volibear",
+      "champions": "Volibear"
+    },
+    {
+      "champion": 92,
+      "skin": 73,
+      "name": "Victorious Riven",
+      "champions": "Riven"
+    },
+    {
+      "champion": 267,
+      "skin": 69,
+      "name": "Winter Wonder Nami",
+      "champions": "Nami"
+    }
+  ],
+  "chromas": [
+    "Immortal Journey Soraka (Halcyon)",
+    "Divine Sword Irelia (Cloudmist)",
+    "Sacred Sword Janna (Windborn)",
+    "Soaring Sword Fiora (Aureate)",
+    "Santa Yorick (Ruby, Sapphire, Catseye, Tanzanite, Rose Quartz, Obsidian, Pearl, Emerald)",
+    "Snow Day Volibear (Ruby, Sapphire, Citrine, Tanzanite, Rose Quartz, Obsidian, Pearl, Emerald)",
+    "Victorious Riven (Bronze, Silver, Gold, Platinum, Emerald, Diamond, Master, Grandmaster, Challenger)",
+    "Winter Wonder Nami (Ruby, Catseye, Amethyst, Emerald, Turquoise, Rose Quartz, Pearl, Obsidian)"
+  ],
+  "bugs": [
+    "New accounts now start with chat visible to Everyone (Party, Team and All) instead of Premade Only.",
+    "Aftershock and Glacial Augment no longer have their cooldowns refreshed after a revive.",
+    "The radius of Nasus' Fury of the Sands aura grows as he gains size during the ultimate.",
+    "With WASD controls, Kai'Sa keeps moving when E is pressed repeatedly while it charges.",
+    "In Classic, Aatrox's Dark Flight can no longer be cast while rooted.",
+    "In Classic, Fizz's Urchin Strike applies Spell Vamp.",
+    "In Classic, Wukong's Decoy can be cast while rooted."
+  ]
+}

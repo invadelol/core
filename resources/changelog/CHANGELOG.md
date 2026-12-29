@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.3.10 - 2026-12-07
+
+### New
+
+- **Invade Wrapped 2026.** Your year of League as a story: your champions, your roles, your duo, your best game and your climb, read from the League client. Every card saves as a picture to share. It waits on Home; open League on your account to build it. <!-- highlight --> <!-- image wrapped.webp -->
+- **A Build tab on every game.** A game's detail shows each player's buys in order with the minute of each, the build path, the runes with their stat shards, the summoner spells and the skill order. <!-- highlight --> <!-- image buildtab.webp -->
+- **Ranks and pros in a game's detail.** Every player's Solo/Duo rank sits by their name in the scoreboard, and known pros carry a tag with their team. <!-- image ranktags.webp -->
+- **League Classic skins.** The Collection keeps League Classic's skins apart: a switch with the two games' logos turns the whole page to one game or the other. <!-- image classic.webp -->
+- **Your own rune page in a build.** In My builds, pick a build's runes yourself, with each rune's win rate under it. Invade sets that page in champ select, and share links carry it. <!-- image runepage.webp -->
+- **One key hides every overlay.** Alt H hides all the in-game overlays and brings them back. Overlays → All overlays changes the key or turns it off.
+- **Camp timers always on.** A switch in Overlays → Minimap timers keeps League's own camp timers on the minimap at all times.
+- **Choose your microphone.** Settings → Video and audio says which microphone is recorded.
+- **Up to three build pages per champion in the in-game shop,** with your own builds on top of Invade's.
+
+### Changed
+
+- **Invade fits large screens.** On 1440p and 4K monitors the window opens larger, and its text, buttons and cards grow with the screen. Settings → General → Interface size: Automatic, or a fixed size from 100% to 200%. <!-- highlight -->
+- **Scoreboard gold, as an item lead.** On Tab, the gold between two players reads like the value of the items one of them is ahead by.
+- **Settings → In game shows each overlay as a preview card.**
+- **The Collection opens without League.** Invade keeps each account's skins and shows them at once, then refreshes them from the client.
+- **Glass on controls.** Buttons, menus and what floats over the page take a soft glass, and the profile's tabs and filters are underlined.
+- **A new first launch,** one scene per step.
+- **Clips.** A clip opens on its own page, where I and O set the ends of a trim, and the post-game page leads with the game's best moment.
+- **Match lists name every queue** and gain an Other filter. Practice Tool, custom and tutorial games stay out of the history and its totals.
+
+### Fixed
+
+- **No yellow border while recording.** On Windows 11, Invade asks for a capture without the yellow frame around the game.
+- **Wins and losses are easy to tell apart again** in the game lists.
+- **Roles stay in League's order** on the Alt X overlay and the loading screen.
+- **Swiftplay and ARAM: Mayhem** are recorded under their own mode switches.
+- **A recorded game gets its result** when the client only knows it after the save.
+- **Matchups of a champion without a main role** wait for the role before their first load.
+- **The champ select build sheet** keeps its items inside at every size.
+
 ## 0.3.9 - 2026-11-29
 
 ### New

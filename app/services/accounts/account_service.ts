@@ -7,7 +7,9 @@ import { isHandle } from '#services/accounts/handles'
 import { accountOrigin, digest, type SignedIn } from '#services/accounts/session_service'
 import followService from '#services/social/follows'
 import savedService from '#services/social/saved'
+import favoritesService from '#services/social/favorites'
 import moderation from '#services/moderation/moderation'
+import { menuBackdrop } from '#services/profiles/menu_backdrop'
 import {
   PROFILE_COLUMNS,
   PUUID,
@@ -88,7 +90,7 @@ const USER_SQL = `
 class AccountService {
   /** The whole account, as the account page and the app draw it (§10.2). */
   async snapshot(user: SignedIn): Promise<InvadeAccountData> {
-    const [found, identities, owned, following, counts, saved, devices, premium] =
+    const [found, identities, owned, following, counts, saved, devices, premium, favoritesRev] =
       await Promise.all([
         db.rawQuery(USER_SQL, [user.id]),
         db
@@ -114,6 +116,7 @@ class AccountService {
           .orderBy('u.linked_at')
           .select('d.id', 'd.os', 'd.app', 'd.last_seen_at', 'u.linked_at'),
         this.premium(user.id),
+        favoritesService.rev(user.id),
       ])
     const row = found.rows[0]
     if (!row) return emptyAccount()
@@ -143,6 +146,7 @@ class AccountService {
         lastSeenAt: d.last_seen_at ? iso(d.last_seen_at) : null,
       })),
       settings: settingsOf(row),
+      favoritesRev,
     }
   }
 
@@ -189,10 +193,13 @@ class AccountService {
   async viewer(user: SignedIn): Promise<Viewer | null> {
     const counts = await db.rawQuery(
       `SELECT u.id, u.display_name, u.handle, u.main_puuid, ${SHOWN_MAIN_COLUMNS},
+         ARRAY(SELECT i.provider::text FROM invade_identity i WHERE i.user_id = u.id
+           ORDER BY i.created_at) AS providers,
          (SELECT count(*) FROM invade_saved s WHERE s.user_id = u.id)::int AS saved,
          (SELECT count(*) FROM invade_follow f WHERE f.follower_id = u.id)::int AS following,
          (SELECT count(*) FROM invade_device_user du JOIN desktop_device d ON d.id = du.device_id
-           WHERE du.user_id = u.id AND d.revoked_at IS NULL)::int AS apps
+           WHERE du.user_id = u.id AND d.revoked_at IS NULL)::int AS apps,
+         (SELECT count(*) FROM invade_player_tier_list t WHERE t.user_id = u.id)::int AS tier_lists
        FROM invade_user u ${SHOWN_MAIN_JOIN}
        WHERE u.id = ?`,
       [user.id]
@@ -212,10 +219,13 @@ class AccountService {
       name: row.display_name,
       handle: row.handle,
       avatarUrl: avatarOf(row),
+      providers: row.providers,
       main,
       saved: row.saved,
       following: row.following,
       apps: row.apps,
+      tierLists: row.tier_lists,
+      backdropUrl: menuBackdrop(row.id, row.sm_backdrop, row.sm_puuid),
     }
   }
 
@@ -338,6 +348,22 @@ class AccountService {
         const name = cleanName(op.name, ACCOUNT_LIMITS.displayName)
         if (!name) throw AccountError.invalid('Choose a name of 1 to 32 characters.')
         await trx.from('invade_user').where('id', user.id).update({ display_name: name })
+        return
+      }
+      case 'handle': {
+        const handle = typeof op.handle === 'string' ? op.handle.trim().toLowerCase() : ''
+        if (!isHandle(handle)) {
+          throw AccountError.invalid(
+            'Choose 2 to 24 lower case letters, digits or underscores, not a reserved word.'
+          )
+        }
+        const taken = await trx
+          .from('invade_user')
+          .where('handle', handle)
+          .whereNot('id', user.id)
+          .first()
+        if (taken) throw AccountError.invalid('Someone already has this handle.')
+        await trx.from('invade_user').where('id', user.id).update({ handle })
         return
       }
       case 'settings':

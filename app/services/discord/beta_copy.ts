@@ -5,7 +5,7 @@
 
 export const NIGHTLY_DOWNLOAD =
   'https://github.com/invadelol/releases/releases/download/nightly/Invade-Nightly-Setup.exe'
-export const PREPRODUCTION = 'https://pp.invade.lol'
+export const PREPRODUCTION = 'https://nightly.invade.lol'
 
 export interface ChannelIds {
   announcements: string | null

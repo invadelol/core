@@ -90,8 +90,11 @@ export default class MatchesController {
    *
    * `seats` gives each PUUID's side and champion (one champion per side in every queue): a client
    * that knows the game under other PUUIDs, as the League client does, finds its players by them.
+   * `kits=1` adds each PUUID's kit (`kits`): stat shards, skill order and shop actions, for a
+   * client whose own copy of the game lacks them (the League client keeps neither).
    * @paramPath id - Match id (EUW1_7998180573)
-   * @responseBody 200 - {"pros": {}, "ranks": {}, "seats": {"<puuid>": {"teamId": 100, "championId": 64}}}
+   * @paramQuery kits - 1 to add each player's kit - @type(number)
+   * @responseBody 200 - {"pros": {}, "ranks": {}, "seats": {"<puuid>": {"teamId": 100, "championId": 64}}, "kits": {"<puuid>": {"shards": [5005, 5008, 5001], "skills": [1, 3, 2], "purchases": [{"t": 5, "item": 1101, "sold": false}]}}}
    * @responseBody 404 - {"message": "Match not found"}
    */
   async players({ request, params, response }: HttpContext) {
@@ -106,6 +109,10 @@ export default class MatchesController {
           { teamId: Number(p.teamId) || 0, championId: Number(p.championId) || 0 },
         ])
     )
-    return response.ok({ ...(await matchPlayersService.of(match)), seats })
+    const [players, kits] = await Promise.all([
+      matchPlayersService.of(match),
+      request.input('kits') === '1' ? matchRepository.getKits(params.id) : null,
+    ])
+    return response.ok({ ...players, seats, ...(kits ? { kits } : {}) })
   }
 }

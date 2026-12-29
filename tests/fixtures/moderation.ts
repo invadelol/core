@@ -62,9 +62,9 @@ export class TeamDecisions {
     await db.table('admin.account_tag').insert({ user_id: userId, tag, label: 'test' })
   }
 
-  /** Takes a clip or a comment down, `daysAgo` days ago. */
+  /** Takes a clip, a comment or a tier list (it has no clip: '') down, `daysAgo` days ago. */
   async remove(
-    target: { kind: 'clip' | 'comment'; id: string; clipId: string; authorId: string },
+    target: { kind: 'clip' | 'comment' | 'tierlist'; id: string; clipId: string; authorId: string },
     daysAgo = 0
   ) {
     this.people.add(target.authorId)
@@ -78,7 +78,7 @@ export class TeamDecisions {
     })
   }
 
-  async restore(kind: 'clip' | 'comment', id: string) {
+  async restore(kind: 'clip' | 'comment' | 'tierlist', id: string) {
     await db
       .from('admin.content_removal')
       .where({ kind, target_id: id })

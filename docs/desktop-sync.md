@@ -1,4 +1,4 @@
-# Desktop ↔ core: onboarding and match sync (contract v1.10)
+# Desktop ↔ core: onboarding and match sync (contract v1.12)
 
 The Invade desktop app (`invadelol/app`, Tauri + Rust) reads League data from the League client's
 local API (LCU) on the player's computer. This contract lets it:
@@ -868,8 +868,8 @@ the text, the version and system, the screenshot and the clip. Answers
 
 ## 10. Invade accounts (contract v1.7, v1.8)
 
-A person signs in on the website with Discord: that is an **Invade account**. It is not a League
-account and not a device. It has a handle (its address on the site, `/u/<handle>`), holds the
+A person signs in on the website with Discord or Google: that is an **Invade account**. It is not
+a League account and not a device. It has a handle (its address on the site, `/u/<handle>`), holds the
 League accounts the person plays on (one of them the main, each shown on their profile or not),
 who and what they follow, the clips and matches they keep (Favorites), their builds (§14), and the
 desktop apps they connected. The app connects through the browser: no OAuth token, cookie or
@@ -885,6 +885,7 @@ is a 401, which would make the app register again:
 | 403 | `E_ACCOUNT_SUSPENDED` | the Invade account the device is connected to is suspended (added in v1.8, see below) |
 | 403 | `E_NOT_DETECTED` | no client link (§2.3, `source: lcu`) of this device for that raw PUUID, or its mapping is disputed |
 | 404 | `E_ACCOUNT_NOT_FOUND` | the person, player, pro, clip or match does not exist (or the clip may not be watched) |
+| 409 | `E_ACCOUNT_CHANGED` | the app speaks for another account than the one it is connected to (§10.7) |
 | 422 | `E_ACCOUNT_INVALID`, `E_ACCOUNT_LIMIT` | a bad change, or over a limit (2,000 follows, 1,000 saved items, 50 changes a request) |
 | 429 | `E_RATE_LIMITED` | per device and hour: pair 20, read 600, changes 600, verify 60, build syncs 120 |
 
@@ -926,7 +927,8 @@ for another account. A device already connected to someone else is never moved (
   "counts": { "followers": 148, "following": 61, "friends": 24, "saved": 18 },
   "devices": [{ "id": "<uuid>", "os": "windows", "app": "0.4.0", "linkedAt": "<ISO>", "lastSeenAt": "<ISO>" | null }],
   "settings": { "clipVisibility": "everyone" | "link" | "private", "clipComments": "everyone" | "game" | "off",
-                "clipsOnProfile": true, "allowTags": true, "streamerMode": true } }
+                "clipsOnProfile": true, "allowTags": true, "streamerMode": true },
+  "favoritesRev": "<opaque>" | null }
 ```
 
 Not connected: `user: null`, empty lists, zero counts, `settings: null` (200). PUUIDs are the Riot
@@ -1011,7 +1013,8 @@ answers these routes 404.
 - At every client sign-in, once connected, the app links the account (§2.3) and verifies it with
   `auto: true`.
 
-The website: `/signin` (Discord), `/auth/discord` and its callback, `POST /signout` (`next`: a page
+The website: `/signin` (Discord or Google), `/auth/discord`, `/auth/google` and their callbacks
+(`link=1`, signed in: the identity joins the account), `POST /signout` (`next`: a page
 of the site to go on to), `/account` (Favorites), `/account/settings`, `/account/link/:code`,
 `GET /api/account`, `POST /api/account/changes`, `POST /api/account/link`, `DELETE /api/account`,
 `PUT` and `DELETE /api/follows/:kind/:id` and `/api/saved/:kind/:id` (the site's buttons),
@@ -1020,11 +1023,93 @@ of the site to go on to), `/account` (Favorites), `/account/settings`, `/account
 fifty a page, `cursor` for the next). A browser session is a random token in an HttpOnly,
 `SameSite=Lax` cookie (core keeps its SHA-256), valid 60 days from the last visit. Every browser
 write must carry the site's own `Origin` (`ACCOUNT_ORIGIN`). Signed-in pages are never served
-from or stored in the shared page cache. Only Discord's stable id and display name are read
-(`identify`); no e-mail address is asked for or kept. A handle is made from the Discord name at
-the first sign-in (lower case letters, digits and underscores, 2 to 24, a number added when it is
-taken). Deleting the account deletes its follows (both ways), saved items, builds and clips with
-their files.
+from or stored in the shared page cache. Read from the provider (Discord `identify email`; Google
+`openid email profile`): its stable id, a display name (Google's given name), the e-mail address it
+has verified, and the username, full name, picture address and language it gives. All but the
+display name stay with the sign-in: the address is shown to its owner on `/account/settings`,
+nothing of it is in an answer to the app.
+`user.providers` lists the account's sign-ins, `discord` and `google`. A handle is made from the
+display name at the first sign-in (lower case letters, digits and underscores, 2 to 24, a number
+added when it is taken). Deleting the account deletes its follows (both ways), saved items, builds
+and clips with their files.
+
+### 10.7 Favorites of the app (auth, contract v1.12)
+
+Every favorite of the app, on the account: the clips and matches the website's Favorites keep
+(§10.4), and the kinds only the app draws, the ones that open one of its pages. An app before
+v1.12 keeps sending §10.4's `save` and `unsave`, which count here too; core before v1.12 has no
+`favoritesRev` in §10.2 and answers these routes 404, and the app then does as before.
+
+`favoritesRev` (§10.2, `null` when not connected) changes when any favorite of the account does,
+from the app or the website. The app reads the list again only when it changed.
+
+| `kind` | `id` | what it is |
+| --- | --- | --- |
+| `champion` | `103` | a champion's page |
+| `build`, `runes` | `103:MID:8112` | a champion's build or rune page: champion, role (`TOP`, `JUNGLE`, `MID`, `ADC`, `SUPPORT`), rune tree (0: the popular one) |
+| `matchup` | `103:MID:157` | champion, role, opponent |
+| `match` | `EUW1_7998180573` | a game, once per account, from one player's side |
+| `clip` | `Kq7Zr2mXa9` | a clip posted on Invade (§11), one the person may watch |
+
+A recorded clip that was never posted is a file on one computer: its star stays there. No file
+path is ever sent.
+
+#### `GET /api/desktop/account/favorites`
+
+```json
+{ "user": "<account uuid>", "rev": "<opaque>",
+  "favorites": [
+    { "kind": "matchup", "id": "103:MID:157", "added": "<ISO>", "label": "Ahri vs Yasuo" },
+    { "kind": "match", "id": "EUW1_7998180573", "added": "<ISO>", "label": "Ezreal",
+      "puuid": "<api puuid>" | null, "player": "<as the app named them>" | null,
+      "game": { "championId": 81, "queueId": 420, "win": true, "remake": false, "kills": 8, "deaths": 2,
+                "assists": 11, "creation": <epoch ms>, "duration": <seconds> } | null },
+    { "kind": "clip", "id": "Kq7Zr2mXa9", "added": "<ISO>",
+      "clip": { "title": "…", "championId": 81, "durationMs": 21000, "postedAt": "<ISO>" } | null }],
+  "removedClips": ["<clip id>"] }
+```
+
+The whole list, newest first. A `label` may be empty (a match saved on the website): the app names
+the row itself. A `null` `game` or `clip` cannot be drawn now (core does not store the match, the
+clip may not be watched any more): the app shows no row for it, and does not take it for a removed
+one. `removedClips`: the clips let go of on purpose, so a computer that still has the file knows
+its star goes, unlike a clip that was only taken offline.
+
+#### `POST /api/desktop/account/favorites`
+
+`{ "user": "<account uuid>", "ops": [ … ] }`, up to 100 changes → the list as it now is, plus
+`"refused": [{ "op", "kind", "id", "code" }]`.
+
+| `op` | fields |
+| --- | --- |
+| `save` | `kind`, `id`, `ago`, `label` (one line, 80 characters); a match also `player` (whose game: an API PUUID, or the client's raw one, mapped through a verified alias, §3, never looked up) and `game` |
+| `unsave` | `kind`, `id`, `ago` |
+
+- `user` is the account the changes were made for. Another one than the device's now: 409
+  `E_ACCOUNT_CHANGED` and nothing is written, so one person's favorites never reach another's
+  account.
+- `ago`: how long ago the person did it, in milliseconds by the computer's clock. Core counts back
+  from its own, so a wrong clock changes nothing.
+- **The latest change wins**, whenever it arrives. Core remembers when a favorite was removed (the
+  last 2,000 per account): a star older than its removal is ignored, and so is a removal older
+  than the star kept. At the same moment, it is removed. A star of something already kept only
+  moves its date forward. Sending a change again is already done.
+- Each change stands alone. One that cannot be kept is in `refused` with its code
+  (`E_ACCOUNT_INVALID`, `E_ACCOUNT_NOT_FOUND`, `E_ACCOUNT_LIMIT`) and the others are applied. A
+  request of another shape is 422 and applies nothing.
+- A match sent with its `game` is kept even before core stores it. Without, core must know it.
+- Limits: 1,000 clips and matches (§10.4), and 1,000 of the other kinds; 600 requests of these two
+  routes per device and hour. Deleting the account deletes all of it.
+
+#### Desktop behaviour
+
+- Signed in, the app sends what changed a moment later, and reads the list when `favoritesRev`
+  differs from the one it holds: at its start, when its window comes back, when Favorites opens,
+  and every ten minutes while in sight.
+- The first time, it sends every favorite already on the computer with its date.
+- What it could not send waits on the computer, with its date, and goes later.
+- The list on screen belongs to the account it was synced with. It stays after signing out;
+  signing in to another account puts it aside on the computer, to come back with its own account.
 
 ## 11. Clips (contract v1.7, v1.8)
 
@@ -1050,6 +1135,14 @@ two files sent straight to the storage on those addresses, then `complete`. The 
 clip bucket of the site's object storage (`CLIPS_STORAGE=drive`: R2's `CLIPS_BUCKET`, default
 `invade-clips`, on the site's R2 key and endpoint); in development, a local folder (`local`,
 `CLIPS_DIR`) behind addresses core signs and takes itself. Addresses last 30 minutes.
+
+Once a clip is online, core encodes its video again, smaller (`CLIPS_ENCODE`, on one server: the
+claim is in the database). The app's recorder spends a fixed bitrate whatever is on screen; x264
+at a constant quality (CRF 28, `slow`, dark-scene adaptive quantization, at most 1080 lines and 60 frames a second, the first audio
+track, metadata removed, the index at the front) needs far fewer bits for the same picture. The
+copy (`compact.mp4`) is served instead when it is at least 10% smaller, and the upload is deleted
+once every read address handed out for it has lapsed; a clip that would not gain keeps its upload.
+Nothing changes for the app: the clip's addresses stay the same.
 
 Limits: an H.264 MP4 (an HEVC recording is refused: browsers do not all play it) of 60 seconds and
 `CLIPS_MAX_MB` (default 40) MB at most, and a JPEG or WebP picture of 512 KB at most. Per device
@@ -1229,18 +1322,23 @@ the live patch's catalogue has them. Deleting the Invade account deletes what it
 - A 403 is not retried until the next client sign-in; a 429 waits `Retry-After`; other failures
   retry with the backoff of §5.3.
 
-## 14. Builds (contract v1.8)
+## 14. Builds (contract v1.8, v1.11)
 
 The builds a person made in the app, kept on their Invade account (§10), and the shared builds
 they saved from others. A shared build has its own page on the website, `/build/<id>`, which
 says who made it and how often it was opened and imported. Errors and limits as §10; per device
 and hour: 600 reads, 120 syncs.
 
+**Spells and runes (v1.11).** A build may carry its summoner spells and its rune page. No version
+break: older apps neither send nor read the new fields, and a build without them is as before.
+
 ### 14.1 `PUT /api/desktop/builds` (auth)
 
 ```json
 { "builds": [{ "localId": "<uuid the app made>", "championId": 81, "lane": "bottom", "name": "Lethality",
-               "code": "s1055,2003-b3158-c3042,6692,3071-l6333-mqew", "updatedAt": "<ISO>", "shared": true }] }
+               "code": "s1055,2003-b3158-c3042,6692,3071-l6333-mqew", "updatedAt": "<ISO>", "shared": true,
+               "spells": [4, 7],
+               "runes": [8000, 8008, 9111, 9104, 8014, 8300, 8304, 8345, 5005, 5008, 5011] }] }
 ```
 → `{ "builds": [{ "localId": "<uuid>", "id": "<10 characters>", "url": "https://invade.lol/build/<id>", "opens": 41, "imports": 12 }] }`.
 
@@ -1253,13 +1351,33 @@ characters). Each build is checked against the live game data: an unknown champi
 build the app would not write, refuses the whole set (422 `E_ACCOUNT_INVALID`). A build with
 `shared: false` has a page only its owner sees.
 
+`spells` (v1.11): the two summoner spell ids, D then F, two different integers; absent or `[]`:
+none. `runes` (v1.11): the rune page's eleven ids in this order: primary tree, keystone, the
+primary tree's rows 1-3, secondary tree, its two runes, then the shards offense, flex, defense
+(the order of a build link's `r=`, below); absent or `null`: none. A wrong shape (not an array,
+another length, an id that is not an integer, the same spell twice) refuses the whole set like a
+bad build (422 `E_ACCOUNT_INVALID`). A shape that is right but not legal against the live game
+data (an unknown spell; a keystone or rune not of its tree's row, a secondary rune from the
+keystone row or two from one row, the secondary tree the same as the primary, a shard not of its
+row) does not refuse the set: that build is stored with no spells or no runes (a patch may have
+removed a rune; the build stays useful). Both are replaced on every sync, like `code`.
+
+The app's share link carries them too, in its query (any version, the path unchanged):
+`/desktop/build/<version>/<champion>/<role>/<groups>?n=<name>&d=4,7&r=8000,8008,…,5011`, `d` the
+two spells, `r` the eleven ids above, commas plain or encoded (`%2C`). A `d` or `r` that is
+malformed or not legal is left out and the build shows without it, never a 404. The build's
+page, `/desktop/build/…` or `/build/<id>`, shows the spells and the rune page; a rune or spell
+removed by a later patch is no longer shown.
+
 ### 14.2 `GET /api/desktop/builds` (auth)
 
 `{ "builds": [{ "localId", "id", "url", "opens", "imports", "championId", "lane", "name", "code",
-"updatedAt", "shared", "savedFrom": null | { "name": "Ember", "handle": "ember" } }] }`: the
-person's own builds (`savedFrom: null`), then the shared builds they saved from others (newest
-first; `localId` is the author's, never matched against the app's own). A saved build that its
-author stops sharing or removes leaves the list.
+"updatedAt", "shared", "spells": [4, 7] | [], "runes": [<11 ids>] | null, "savedFrom": null |
+{ "name": "Ember", "handle": "ember" } }] }`: the person's own builds (`savedFrom: null`), then the
+shared builds they saved from others (newest first; `localId` is the author's, never matched
+against the app's own). A saved build that its author stops sharing or removes leaves the list.
+`spells` (`[]` for none) and `runes` (`null` for none) are v1.11's, as last synced (a saved
+build's are its author's).
 
 `opens`: the page was opened, once a day per visitor (never its owner). `imports`: how many people
 saved it to their builds (Save to my builds on its page, `PUT /api/builds/:id/save`, same-origin,
@@ -1379,7 +1497,8 @@ its page; a shared clip's item answers with its clip's thread) or a game's.
 "clip" | "game" | "post" | "comment", "item", "title", "poster", "champion", "kda" } | null }],
 "next", "unread" }`, 30 lines a page; GGs on one thing are one line (three faces, and how many
 others). `GET /notifications/unread` → `{ "count" }` (99 at most). `POST /notifications/read` →
-204: everything until now is read. Never about one's own doing, never between people who
+204: everything until now is read. `POST /notifications/:id/read` → 204: that line alone is read
+(a line of GGs: every GG of it); an id that is not the person's changes nothing. Never about one's own doing, never between people who
 blocked each other, nothing from a suspended account or about what was taken down.
 
 ### 15.5 People
@@ -1400,6 +1519,31 @@ blocked each other, nothing from a suspended account or about what was taken dow
   side lately), "relation": "duo" | "regular" | null, "latest": { "text", "at" } | null }`. `:id`
   may also be the API PUUID of a League account its owner shows (another player's profile in the
   app); 404 when nobody shows it, or between people who blocked each other.
+- `GET /people/:id/profile` (v1.12) → the person's Invade profile, as a visitor of
+  `/u/<handle>` sees it (their own too, so it shows what others see); `:id` and 404 as the card's.
+  `{ "id", "name", "handle", "url", "avatar", "backdrop", "bio", "links": [{ "kind", "handle",
+  "url" }], "accent", "frame", "followers", "following", "accounts": [{ "puuid", "gameName",
+  "tagLine", "platform", "profileIconId", "main", "rank" }] (the ones they show), "customised"
+  (they changed what the profile puts forward), "blocks": [<block>] }`. Addresses are absolute. The
+  blocks are what the owner puts forward, in their order, the first one leading; a block with
+  nothing to show is not sent, and the app skips a `kind` it does not know:
+
+  | kind | fields |
+  | --- | --- |
+  | `games` | none: the app lists the games it reads for the League profile it has open |
+  | `pinned`, `clips` | `clips` [{ `id`, `title`, `url`, `poster`, `championId`, `durationMs`, `moment`, `views`, `gg`, `comments`, `at` }] |
+  | `favorites` | `skins` [{ `id`, `name`, `championId`, `poster`, `url` }] |
+  | `tierList` | `list`: the tier list they pinned, as §16 describes it |
+  | `signature` | `champions` [{ `championId`, `name`, `games`, `wins` }] |
+  | `champion` | `champion` { `championId`, `name`, `games`, `wins`, `note`, `splash` } |
+  | `match` | `game` (a game of an account they show) |
+  | `builds` | `builds` [{ `id`, `name`, `championId`, `url`, `items` }] |
+  | `friends` | `people` [person] |
+  | `season` | `season` { `points` [{ `at`, `value` }], `from`, `to` } |
+
+  The owner edits it on the website: the app opens `/u/<handle>/edit`, which signs them in there
+  first when needed. A core without this route answers 404:
+  the app then shows the League profile alone.
 - `GET /mentionable` → people the person follows or is followed by, with `relation`.
 
 **League friends, matched once.** `POST /league-friends` `{ "friends": [{ "name", "tag",
@@ -1535,3 +1679,75 @@ and its best duo (3 games or more). A week without games says so.
 
 `POST /groups/:id/webhook/recap` (owner only; 404 without a webhook, 503 when Discord asks to wait)
 sends it now and answers the group; it counts as that week's recap.
+
+## 16. Player tier lists
+
+The champions a person says they play, in rows they name and order: their opinion, made on the
+site or in the app. Nothing to do with the statistics of `/tier-list` and the app's Meta page.
+Under `/api/desktop/player-tier-lists`, signed, for the Invade account the app is connected to
+(§10: 403 `E_NOT_CONNECTED`, `E_ACCOUNT_SUSPENDED`). An app that gets a 404 on `GET /` talks to a
+server older than this section: it hides the feature.
+
+A list:
+
+```json
+{
+  "id": "k3Vh0aQz9T",
+  "name": "What I play",
+  "role": "MID",
+  "rows": [{ "name": "Main", "champions": [103, 61] }, { "name": "Learning", "champions": [] }],
+  "visibility": "private",
+  "pinned": false,
+  "revision": 1,
+  "createdAt": "2026-12-28T12:00:00.000Z",
+  "updatedAt": "2026-12-28T12:00:00.000Z",
+  "url": "https://invade.lol/u/ember/tierlist/k3Vh0aQz9T"
+}
+```
+
+`role` is `TOP`, `JUNGLE`, `MID`, `ADC`, `SUPPORT` or null (every role). `visibility` is a clip's:
+`everyone`, `friends` (they follow each other), `link` (whoever has the address; listed nowhere),
+`private`. A new list is `private`. Champion ids are Riot's; the app keeps one it does not know (a
+champion newer than its data) where it is.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /` | | `{ "lists": [<list>], "played": [<champion id>], "limits": { "lists", "rows", "name", "row" } }`: the account's lists, the pinned one first, then the newest changed; the champions the person plays, most played first (24 at most) |
+| `GET /:id` | | the account's own list |
+| `POST /` | `{ "key", "name", "role", "rows" }` | 201, the list. `key` is a UUID the app draws once per new list: the same create sent again answers the list it made |
+| `PUT /:id` | `{ "revision", "name", "role", "rows" }` | the list, `revision` one higher |
+| `PUT /:id/visibility` | `{ "visibility" }` | the list; `link` and `private` also unpin it |
+| `PUT /:id/pin` | `{ "visibility"? }` | the list, pinned in place of the one before. Only `everyone` and `friends` can be pinned; `visibility` (one of the two) opens it in the same step |
+| `DELETE /:id/pin` | | the list, off the profile |
+| `DELETE /:id` | | 204 |
+| `GET /pinned/:person` | | `{ "list": <pinned> or null }`. `:person` is an account id, or the API PUUID of a League account its owner shows (§15.5) |
+| `POST /:id/report` | `{ "reason", "note"? }` | 201; as §15.3's reports: once each, never one's own |
+
+**Limits.** 20 lists an account (422 `E_ACCOUNT_LIMIT`), 1 to 10 rows, 40 characters for a list's
+name and 24 for a row's (one line, control and direction characters dropped), each champion once
+in a list, known champions only: 422 `E_ACCOUNT_INVALID` otherwise. 503 `E_TRY_AGAIN` when the
+server cannot read the champion list. 2400 saves an hour, 60 new lists.
+
+**Two editors.** A save names the `revision` it was made from. When the list was saved somewhere
+else since, nothing is written: 409 `E_TIER_LIST_CHANGED`. The app then reads the list again and
+asks the person which one to keep; keeping theirs is a save over the revision just read. A save
+that says what the list already says is always accepted, so one whose answer was lost can be sent
+again. `visibility` and pins are not content and do not change `revision`.
+
+**A pinned list**, ready to draw: up to four rows that hold champions, ten champions a row, with
+the totals.
+
+```json
+{
+  "id": "k3Vh0aQz9T",
+  "name": "What I play",
+  "role": "MID",
+  "url": "https://invade.lol/u/ember/tierlist/k3Vh0aQz9T",
+  "updatedAt": "2026-12-28T12:00:00.000Z",
+  "total": 11,
+  "rows": [{ "name": "Main", "total": 2, "champions": [{ "id": 103, "name": "Ahri" }] }]
+}
+```
+
+Null when nothing is pinned, the list is empty, this person may not see it, either blocked the
+other, its owner is suspended or the team took it down.

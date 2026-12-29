@@ -72,13 +72,17 @@ defineProps<{ publisher: LegalPublisher }>()
       </li>
     </ul>
     <p>
-      <strong>An Invade account, if you create one.</strong> You sign in with Discord. We receive
-      and keep your Discord id and the name Discord gives, never your email address or password. We
-      keep your handle, the people, League accounts and pros you follow (who follows you is public),
-      the clips and matches you save, your builds, your privacy choices, the League accounts the
-      desktop app saw you sign in to (each shown on your profile only if you allow it), and the apps
-      you connected. Signing in sets one cookie, a random session token (we store only its hash),
-      for 60 days after your last visit. Deleting your account deletes all of it.
+      <strong>An Invade account, if you create one.</strong> You sign in with Discord or Google. We
+      receive and keep your id there, the names they give (from Google, your first and full name;
+      from Discord, your display name and username), your email address if they have verified it,
+      your picture’s address and your language, never your password. Only the first or display name
+      is used on your profile, and you can change it. The rest is never public: your email shows
+      only to you, in your account’s settings, and we use it only to reach you about your account.
+      We keep your handle, the people, League accounts and pros you follow (who follows you is
+      public), the clips and matches you save, your builds, your privacy choices, the League
+      accounts the desktop app saw you sign in to (each shown on your profile only if you allow it),
+      and the apps you connected. Signing in sets one cookie, a random session token (we store only
+      its hash), for 60 days after your last visit. Deleting your account deletes all of it.
     </p>
     <p>
       <strong>Clips you post.</strong> When you press Post in the app: the video, its picture, its
@@ -87,11 +91,11 @@ defineProps<{ publisher: LegalPublisher }>()
     </p>
     <p>
       <strong>Your profile and skins.</strong> What you put on your Invade profile (bio, links,
-      backdrop, the showcases you choose) and what you say about skins (ratings, reviews, likes, your
-      wishlist and lists) are public on invade.lol. With the app connected, it sends the skins your
-      own League accounts own and when you bought them, as the League client lists them: they make
-      your collection and your diary. Your League accounts appear on your profile only if you show
-      them.
+      backdrop, the showcases you choose) and what you say about skins (ratings, reviews, likes,
+      your wishlist and lists) are public on invade.lol. With the app connected, it sends the skins
+      your own League accounts own and when you bought them, as the League client lists them: they
+      make your collection and your diary. Your League accounts appear on your profile only if you
+      show them.
     </p>
     <p>
       <strong>Anonymous usage statistics.</strong> The app sends one event when it starts and one
@@ -144,7 +148,7 @@ defineProps<{ publisher: LegalPublisher }>()
       <li>
         Our service providers: {{ publisher.hostCompany ?? 'our hosting provider' }} for the
         servers, Cloudflare (R2 storage), Aptabase (usage statistics, EU), GitHub (app downloads and
-        updates), and Discord when you sign in with it.
+        updates), and Discord or Google when you sign in with them.
       </li>
       <li>We do not sell data and we show no ads.</li>
     </ul>

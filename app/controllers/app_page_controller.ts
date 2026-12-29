@@ -16,18 +16,27 @@ const DESCRIPTION =
 /** What the app does, as the page shows it, for the structured data's feature list. */
 const FEATURES = [
   'Runes, summoner spells and an item set sent to the League client in champion select',
+  'Draft advice (beta, Invade Nightly): the champions of your role ranked by your own chance to win in the current draft',
   'The build path and the next skill on screen in game',
   'Objective timers and the holders of Baron and Elder in game',
+  'A scouting card for every player of the game: last 40 games, win rate on their champion, usual build',
   'A score from 0 to 100 for every game, against the Emerald pace of the role and the lobby',
+  'Match details: scoreboard with ranks, breakdown, build order, timeline and gold',
   'Recordings of your games and clips of their key moments',
+  'Invade Wrapped: your year of League as cards to share',
 ]
 
-/** The captures of the app on the page (public/app-page). */
+/** The captures of the app on the page (public/app-page/v2). */
 const SCREENSHOTS = [
-  '/app-page/home-1280.webp',
-  '/app-page/live-draft-1280.webp',
-  '/app-page/match-1280.webp',
+  '/app-page/v2/home-1280.webp',
+  '/app-page/v2/live-draft-1280.webp',
+  '/app-page/v2/live-game-1280.webp',
+  '/app-page/v2/match-scoreboard-1280.webp',
+  '/app-page/v2/recordings-1280.webp',
 ]
+
+/** Invade Wrapped 2026 waits on Home until the end of January: the page shows it until then. */
+const WRAPPED_UNTIL = Date.UTC(2027, 1, 1)
 
 export default class AppPageController {
   /** `/app`: what the desktop app does, and where to get it. */
@@ -61,6 +70,7 @@ export default class AppPageController {
       version,
       latest,
       discord,
+      wrapped: Date.now() < WRAPPED_UNTIL,
       description: DESCRIPTION,
       social: {
         type: 'website',

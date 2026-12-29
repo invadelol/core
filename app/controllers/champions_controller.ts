@@ -539,7 +539,11 @@ export default class ChampionsController {
     const role = SERVICE_ROLE[position]
     return onceEach({
       build: () => buildStatsService.forRole(champion, role, filter.bracket, filter.patch),
-      runes: () => runeStatsService.forRole(champion, role, filter.bracket, filter.patch),
+      // The page draws whole pages: each choice on its own (`options`) is for the app.
+      runes: async () => {
+        const stats = await runeStatsService.forRole(champion, role, filter.bracket, filter.patch)
+        return stats && { ...stats, options: undefined }
+      },
       spells: () => spellStatsService.forRole(champion, role, filter.bracket, filter.patch),
       skills: () => championStatsService.skills(filter, champion, position),
       matchups: () => championStatsService.matchups(filter, champion, position),

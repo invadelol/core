@@ -15,6 +15,7 @@ import { cleanEvents, keyEvent, momentOf, type GamePlayer } from '#services/clip
 import { fillRecap } from '#services/clips/recap'
 import communityItems from '#services/community/items'
 import clipGames from '#services/clips/clip_game'
+import clipCompression from '#services/clips/compression'
 import { CLIP_FILES, clipKey, clipStore, type ClipFileKind } from '#services/clips/storage'
 import type {
   Clip,
@@ -102,7 +103,7 @@ export type ClipGameState = 'ready' | 'fetching'
 export type CreateResult =
   | {
       clip: { id: string; url: string; status: 'uploading'; game: ClipGameState }
-      upload: Record<ClipFileKind, string>
+      upload: Record<Exclude<ClipFileKind, 'compact'>, string>
     }
   | { existing: ExistingClip }
   /** Riot lists no game around the clip yet: post again after `retryAfter` seconds. */
@@ -337,8 +338,26 @@ class ClipService {
       )
     }
     const puuids = owned.map((o) => o.puuid)
-    const find = () =>
-      this.findGame(puuids, input.matchId ?? null, input.gameStartedAt, input.championId)
+    const find = async () => {
+      const found = await this.findGame(
+        puuids,
+        input.matchId ?? null,
+        input.gameStartedAt,
+        input.championId
+      )
+      if (found) return found
+      // A game another Riot key stored first (the crawlers store most ranked games) carries that
+      // key's PUUIDs: looked for under those, the clip kept on the account's own PUUID.
+      const aliases = await clipGames.deps.aliases(puuids).catch(() => new Map<string, string>())
+      if (!aliases.size) return null
+      const other = await this.findGame(
+        [...aliases.keys()],
+        input.matchId ?? null,
+        input.gameStartedAt,
+        input.championId
+      )
+      return other && { ...other, puuid: aliases.get(other.puuid) ?? other.puuid }
+    }
     let game = await find()
     let fetching = false
     if (!game) {
@@ -560,6 +579,8 @@ class ClipService {
         .where('id', clip.id)
         .update({ status: 'ready', bytes: video.size, ready_at: new Date() })
       await communityItems.syncClip(clip.id)
+      // Online with the upload now; a smaller copy replaces it in the background.
+      clipCompression.enqueue(clip.id)
       void this.recap({
         id: clip.id,
         matchId: clip.match_id,
@@ -674,7 +695,7 @@ class ClipService {
 
   private async deleteFiles(ids: string[]) {
     for (const id of ids) {
-      for (const kind of ['video', 'poster'] as const) {
+      for (const kind of ['video', 'compact', 'poster'] as const) {
         await clipStore()
           .delete(clipKey(id, kind))
           .catch((error) => logger.warn({ err: error, clip: id }, 'clip file not deleted'))

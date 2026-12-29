@@ -36,6 +36,7 @@ function games(
       return answer
     },
     seats: async () => [],
+    aliases: async () => new Map(),
     players: async () => null,
     purge: async () => {},
     recap: async () => {},

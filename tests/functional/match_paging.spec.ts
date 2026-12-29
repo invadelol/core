@@ -6,6 +6,7 @@ import summonerService from '#services/summoner_service'
 import matchService from '#services/matches_service'
 import matchRepository from '#services/analytics/match_repository'
 import Summoner from '#models/summoner'
+import { OLDER_PAGE } from '#controllers/summoners_controller'
 
 /** A Riot API puuid's shape (78 base64url characters), never a real one. */
 const fakePuuid = () => randomBytes(64).toString('base64url').slice(0, 78)
@@ -172,5 +173,40 @@ test.group('Match history paging', (group) => {
     const response = await http.get(page(fakePuuid(), `before=${START + 1}`))
     response.assertStatus(200)
     assert.lengthOf(response.body(), 10)
+  })
+
+  test('a slow Riot page answers empty with Retry-After, and asking it again joins the work', async ({
+    client: http,
+    assert,
+  }) => {
+    const calls = world(0, 30)
+    const store = matchService.fetchAndStoreMatch
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    matchService.fetchAndStoreMatch = async (matchId, cluster) => {
+      await gate
+      return store(matchId, cluster)
+    }
+    const saved = { ...OLDER_PAGE }
+    OLDER_PAGE.waitMs = 50
+    try {
+      const puuid = fakePuuid()
+      const first = await http.get(page(puuid, `before=${START + 1}`))
+      first.assertStatus(200)
+      first.assertHeader('retry-after', String(OLDER_PAGE.retryS))
+      assert.deepEqual(first.body(), [], 'nothing of a page still being stored')
+      OLDER_PAGE.waitMs = 5_000
+      // Asked again while the first run is still storing the page.
+      const pending = Promise.resolve(http.get(page(puuid, `before=${START + 1}`)))
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      release()
+      const again = await pending
+      again.assertStatus(200)
+      assert.isUndefined(again.header('retry-after'))
+      assert.lengthOf(again.body(), 15, 'the whole page, once stored')
+      assert.equal(calls.ids, 1, 'the page asked again joined the first run')
+    } finally {
+      Object.assign(OLDER_PAGE, saved)
+    }
   })
 })

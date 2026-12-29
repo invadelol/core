@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { mkdir, open, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { copyFile, mkdir, open, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { pipeline } from 'node:stream/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { Readable } from 'node:stream'
 import app from '@adonisjs/core/services/app'
@@ -15,10 +16,15 @@ import { accountOrigin } from '#services/accounts/session_service'
  * straight to the storage on short-lived signed addresses, and browsers read them on signed
  * addresses too; the local disk stands in with addresses core signs and serves itself.
  */
-export type ClipFileKind = 'video' | 'poster'
+export type ClipFileKind = 'video' | 'compact' | 'poster'
 
+/**
+ * A clip's files: the video as the app sent it, the smaller one core encodes from it
+ * (`compression.ts`, served instead once it exists), and the poster.
+ */
 export const CLIP_FILES: Record<ClipFileKind, { name: string; type: string }> = {
   video: { name: 'video.mp4', type: 'video/mp4' },
+  compact: { name: 'compact.mp4', type: 'video/mp4' },
   poster: { name: 'poster.jpg', type: 'image/jpeg' },
 }
 
@@ -48,10 +54,14 @@ export interface ClipStore {
   /** A local file to stream (with a byte range), or null when it is missing. */
   read(key: string, range?: { start: number; end?: number }): Promise<ClipFile | null>
   put(key: string, bytes: Buffer): Promise<void>
+  /** Copies a stored file to a local path (the encoder's input). False when it is missing. */
+  download(key: string, to: string): Promise<boolean>
+  /** Stores a local file (the encoder's output) under `key`. */
+  upload(key: string, from: string, contentType: string): Promise<void>
   delete(key: string): Promise<void>
 }
 
-const SAFE_KEY = /^clips\/[A-Za-z0-9]{10,16}\/(video\.mp4|poster\.jpg)$/
+const SAFE_KEY = /^clips\/[A-Za-z0-9]{10,16}\/(video\.mp4|compact\.mp4|poster\.jpg)$/
 
 function checked(key: string) {
   if (!SAFE_KEY.test(key)) throw new Error(`clip storage: unexpected key ${key}`)
@@ -131,6 +141,19 @@ export class LocalClipStore implements ClipStore {
     await writeFile(path, bytes)
   }
 
+  async download(key: string, to: string) {
+    const info = await stat(this.path(key)).catch(() => null)
+    if (!info?.isFile()) return false
+    await copyFile(this.path(key), to)
+    return true
+  }
+
+  async upload(key: string, from: string) {
+    const path = this.path(key)
+    await mkdir(dirname(path), { recursive: true })
+    await copyFile(from, path)
+  }
+
   async delete(key: string) {
     await rm(this.path(key), { force: true })
     // The clip's folder goes once it is empty.
@@ -176,6 +199,17 @@ export class DriveClipStore implements ClipStore {
 
   async put(key: string, bytes: Buffer) {
     await this.disk().put(checked(key), bytes)
+  }
+
+  async download(key: string, to: string) {
+    const disk = this.disk()
+    if (!(await disk.exists(checked(key)))) return false
+    await pipeline(await disk.getStream(key), createWriteStream(to))
+    return true
+  }
+
+  async upload(key: string, from: string, contentType: string) {
+    await this.disk().putStream(checked(key), createReadStream(from), { contentType })
   }
 
   async delete(key: string) {

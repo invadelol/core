@@ -6,7 +6,7 @@ import riotAssets from '#services/riot/assets'
 import { AccountError } from '#services/accounts/errors'
 import { accountOrigin } from '#services/accounts/session_service'
 import moderation from '#services/moderation/moderation'
-import { cleanName, parseBuildLink, routeOf, type BuildLane } from '#services/build_link'
+import { RUNE_IDS, cleanName, parseBuildLink, routeOf, type BuildLane } from '#services/build_link'
 import { resolveBuild, type SharedBuild } from '#services/build_share'
 import { SHOWN_MAIN_COLUMNS, SHOWN_MAIN_JOIN, UUID, avatarOf, iso } from '#services/social/cards'
 import type { ProfileBuild, ProfileBuildLane } from '../../../inertia/lib/profile_types.js'
@@ -41,6 +41,10 @@ interface BuildInput {
   code: string
   updatedAt: Date
   shared: boolean
+  /** D then F; null for none. */
+  spells: [number, number] | null
+  /** Eleven ids as a build link's `r=` writes them; null for none. */
+  runes: number[] | null
 }
 
 /** What the app gets back for each of its builds. */
@@ -61,6 +65,10 @@ export interface AccountBuild extends SyncedBuild {
   code: string
   updatedAt: string
   shared: boolean
+  /** D then F; `[]` for none. */
+  spells: number[]
+  /** Eleven ids as a build link's `r=` writes them; null for none. */
+  runes: number[] | null
   savedFrom: { name: string; handle: string } | null
 }
 
@@ -78,6 +86,25 @@ export interface BuildPage {
 
 type Row = Record<string, unknown>
 
+/**
+ * `spells` or `runes` as the app sends them: their ids, null for none (absent, null or empty),
+ * undefined for a shape the app does not write.
+ */
+function idList(raw: unknown, length: number): number[] | null | undefined {
+  if (raw === undefined || raw === null) return null
+  if (!Array.isArray(raw)) return undefined
+  if (!raw.length) return null
+  return raw.length === length && raw.every((id) => Number.isInteger(id)) ? raw : undefined
+}
+
+/** Stored spells as a pair, or null. */
+const pairOf = (spells: unknown): [number, number] | null =>
+  Array.isArray(spells) && spells.length === 2 ? [Number(spells[0]), Number(spells[1])] : null
+
+/** Stored runes as eleven ids, or null. */
+const runesOf = (runes: unknown): number[] | null =>
+  Array.isArray(runes) && runes.length === RUNE_IDS ? runes.map(Number) : null
+
 /** How many people saved each build, beside it. */
 const IMPORTS = `(SELECT count(*) FROM invade_build_saved s WHERE s.build_id = b.id)::int AS imports`
 
@@ -92,16 +119,23 @@ class BuildsService {
     return Object.entries(keys).find(([, id]) => Number(id) === championId)?.[0] ?? null
   }
 
-  /** A build's link checked against the live game data: null for anything unknown. */
+  /**
+   * A build's link checked against the live game data: null for anything unknown. Its spells and
+   * runes are kept only when the game data still knows them (`resolveBuild`).
+   */
   private async resolve(row: {
     champion_id: number
     lane: string
     name: string
     code: string
+    spells?: unknown
+    runes?: unknown
   }): Promise<SharedBuild | null> {
     const key = await this.championKeyOf(row.champion_id)
     if (!key || !isLane(row.lane)) return null
-    return resolveBuild(parseBuildLink('2', key, row.lane, row.code, row.name)).catch(() => null)
+    const link = parseBuildLink('2', key, row.lane, row.code, row.name)
+    if (link) Object.assign(link, { spells: pairOf(row.spells), runes: runesOf(row.runes) })
+    return resolveBuild(link).catch(() => null)
   }
 
   /** Checks the app's builds: their shape, then each one against the live game data. */
@@ -114,6 +148,8 @@ class BuildsService {
     const builds: BuildInput[] = []
     for (const raw of list as Row[]) {
       const updatedAt = new Date(String(raw?.updatedAt))
+      const spells = idList(raw?.spells, 2)
+      const runes = idList(raw?.runes, RUNE_IDS)
       if (
         typeof raw?.localId !== 'string' ||
         !UUID.test(raw.localId) ||
@@ -122,7 +158,10 @@ class BuildsService {
         !isLane(raw.lane) ||
         typeof raw.code !== 'string' ||
         typeof raw.shared !== 'boolean' ||
-        Number.isNaN(updatedAt.getTime())
+        Number.isNaN(updatedAt.getTime()) ||
+        spells === undefined ||
+        (spells && spells[0] === spells[1]) ||
+        runes === undefined
       ) {
         throw AccountError.invalid('A build is not one the app makes.')
       }
@@ -134,14 +173,22 @@ class BuildsService {
         code: raw.code,
         updatedAt,
         shared: raw.shared,
+        spells: pairOf(spells),
+        runes,
       }
       const resolved = await this.resolve({
         champion_id: build.championId,
         lane: build.lane,
         name: build.name,
         code: build.code,
+        spells: build.spells,
+        runes: build.runes,
       })
       if (!resolved) throw AccountError.invalid(`The build "${build.name}" names unknown items.`)
+      // Spells or runes the live game data does not take (a patch removed one) are kept as none:
+      // the build stays useful, and the set is not refused for them.
+      build.spells = resolved.spells
+      build.runes = resolved.runes
       seen.add(build.localId)
       builds.push(build)
     }
@@ -173,9 +220,11 @@ class BuildsService {
             code: build.code,
             shared: build.shared,
             updated_at: build.updatedAt,
+            spells: build.spells,
+            runes: build.runes,
           })
           .onConflict(['user_id', 'local_id'])
-          .merge(['champion_id', 'lane', 'name', 'code', 'shared', 'updated_at'])
+          .merge(['champion_id', 'lane', 'name', 'code', 'shared', 'updated_at', 'spells', 'runes'])
       }
     })
     const rows = await db.rawQuery(
@@ -220,6 +269,8 @@ class BuildsService {
       code: String(r.code),
       updatedAt: iso(r.updated_at),
       shared: Boolean(r.shared),
+      spells: pairOf(r.spells) ?? [],
+      runes: runesOf(r.runes),
       savedFrom: r.saved_at
         ? { name: String(r.author_name), handle: String(r.author_handle) }
         : null,

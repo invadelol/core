@@ -82,7 +82,7 @@ test.group('Page cache', (group) => {
   }) => {
     const { default: sessionService } = await import('#services/accounts/session_service')
     const { default: db } = await import('@adonisjs/lucid/services/db')
-    const userId = await sessionService.signIn(`t-${ref()}`, 'Briar')
+    const userId = await sessionService.signIn('discord', `t-${ref()}`, 'Briar')
     const token = await sessionService.create(userId)
     try {
       const warm = await client.get('/app').header('accept-encoding', 'identity')

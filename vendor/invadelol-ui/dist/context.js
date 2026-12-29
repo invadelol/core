@@ -1,8 +1,9 @@
 import { inject as c, isRef as l, shallowRef as s } from "vue";
 import { english as u } from "./logic/i18n.js";
-import { signedLp as d, score100 as v, mmss as p, dayLabel as I, ago as f, kdaRatio as h, ordinal as k, signedGold as y, compact as U, pct as w, num as N } from "./logic/format.js";
-const i = /* @__PURE__ */ Symbol("invade-ui");
-function o(e) {
+import { signedLp as d, score100 as v, mmss as p, dayLabel as I, ago as f, kdaRatio as h, ordinal as U, signedGold as k, compact as y, pct as w, num as N } from "./logic/format.js";
+import { SMITE as S } from "./logic/shop.js";
+const o = /* @__PURE__ */ Symbol("invade-ui");
+function i(e) {
   return {
     t: e.t ?? u,
     locale: l(e.locale) ? e.locale : s(e.locale ?? "en"),
@@ -16,19 +17,19 @@ function o(e) {
     favorites: e.favorites
   };
 }
-const b = o({});
-function L(e, n) {
-  e.provide(i, o(n));
+const T = i({});
+function b(e, n) {
+  e.provide(o, i(n));
 }
-const g = (e) => ({ install: (n) => L(n, e) }), r = () => c(i, b);
-function F() {
+const F = (e) => ({ install: (n) => b(n, e) }), r = () => c(o, T);
+function q() {
   const { locale: e, t: n } = r();
   return {
     num: (a, t = 0) => N(a, t, e.value),
     pct: (a) => w(a, e.value),
-    compact: (a) => U(a, e.value),
-    signedGold: (a) => y(a, e.value),
-    ordinal: (a) => k(a, e.value),
+    compact: (a) => y(a, e.value),
+    signedGold: (a) => k(a, e.value),
+    ordinal: (a) => U(a, e.value),
     kdaRatio: (a, t, m) => h(a, t, m, e.value),
     ago: (a) => f(a, e.value),
     dayLabel: (a) => I(a, n("Today"), n("Yesterday"), e.value),
@@ -38,7 +39,7 @@ function F() {
     signedLp: d
   };
 }
-function $(e, n, a) {
+function E(e, n, a) {
   return {
     key: `game:${e}:${a.gameId}`,
     kind: "game",
@@ -57,7 +58,7 @@ function $(e, n, a) {
     duration: a.duration
   };
 }
-const q = () => {
+const G = () => {
   const e = r();
   return {
     champName: (n) => e.name("champion", n),
@@ -67,16 +68,17 @@ const q = () => {
     spellName: (n) => e.name("spell", n),
     runeIcon: (n) => e.assetUrl("rune", n),
     styleIcon: (n) => e.assetUrl("runeStyle", n),
-    spellIcon: (n) => e.assetUrl("spell", n),
+    /** A summoner spell's image: Smite in its jungle pet's colour when `pet` (the pet's item id) is known. */
+    spellIcon: (n, a = null) => (n === S && a ? e.assetUrl("spell", `smite-${a}`) : void 0) ?? e.assetUrl("spell", n),
     itemIcon: (n) => e.assetUrl("item", n),
     itemName: (n) => e.name("item", n)
   };
 };
 export {
-  g as createInvadeUi,
-  $ as gameFavorite,
-  L as provideInvadeUi,
-  F as useFormat,
+  F as createInvadeUi,
+  E as gameFavorite,
+  b as provideInvadeUi,
+  q as useFormat,
   r as useInvadeUi,
-  q as useNames
+  G as useNames
 };

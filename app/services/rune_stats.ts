@@ -1,5 +1,6 @@
 import {
   RANKED_SOLO,
+  evidenceLevel,
   gamesSql,
   ranked,
   round,
@@ -47,6 +48,35 @@ export interface RunePageStat {
   tie: boolean
 }
 
+/** One rune, tree or shard and the games it was taken in, whatever the rest of the page. */
+export interface RuneOption {
+  id: number
+  games: number
+  win: number
+  /** Share of the champion's games in the role. */
+  share: number
+  /** 0 insufficient, 1 low, 2 medium, 3 high (95 % half-width ≤ 10 / 5 / 2.5 points). */
+  level: number
+}
+
+/**
+ * Every choice of the page on its own, for a player picking runes one by one: each list holds
+ * every option taken at least once, most played first.
+ */
+export interface RuneOptions {
+  /** Primary trees. */
+  styles: RuneOption[]
+  keystones: RuneOption[]
+  /** The primary tree's rows 1-3. */
+  primary: RuneOption[]
+  /** Secondary trees. */
+  subStyles: RuneOption[]
+  /** The secondary tree's runes: a game counts once for each of its two. */
+  secondary: RuneOption[]
+  /** Offense, flex, defense: one list per row (a shard may sit in two rows). */
+  shards: [RuneOption[], RuneOption[], RuneOption[]]
+}
+
 export interface RuneStats {
   champion: number
   role: string
@@ -56,12 +86,71 @@ export interface RuneStats {
   win: number
   pages: RunePageStat[]
   keystones: { keystone: number; primaryStyle: number; games: number; win: number; share: number }[]
+  options: RuneOptions
 }
 
 /** One row of the page query: the page's eleven ids, then games and wins. */
 export type PageRow = [...number[]]
 
-/** Pages and keystones from the grouped rows, most played first. */
+/** Games and wins per option id; an id listed twice in one page counts once. */
+class Tally {
+  #by = new Map<number, { games: number; wins: number }>()
+
+  add(ids: number[], games: number, wins: number) {
+    for (const id of new Set(ids)) {
+      if (!id) continue
+      const t = this.#by.get(id) ?? { games: 0, wins: 0 }
+      t.games += games
+      t.wins += wins
+      this.#by.set(id, t)
+    }
+  }
+
+  /** Every option, most played first (smallest id first among equals). */
+  list(total: number): RuneOption[] {
+    return [...this.#by]
+      .filter(([, t]) => t.games > 0)
+      .sort(([a, x], [b, y]) => y.games - x.games || a - b)
+      .map(([id, t]) => ({
+        id,
+        games: t.games,
+        win: round(t.wins / t.games),
+        share: total ? round(t.games / total) : 0,
+        level: evidenceLevel(t.games, t.wins),
+      }))
+  }
+}
+
+/** Each choice of the page on its own, from the same rows as the pages. */
+export function options(rows: PageRow[], total: number): RuneOptions {
+  const t = {
+    styles: new Tally(),
+    keystones: new Tally(),
+    primary: new Tally(),
+    subStyles: new Tally(),
+    secondary: new Tally(),
+    shards: [new Tally(), new Tally(), new Tally()],
+  }
+  for (const r of rows) {
+    const [games, wins] = [r[11], r[12]]
+    t.styles.add([r[0]], games, wins)
+    t.keystones.add([r[1]], games, wins)
+    t.primary.add([r[2], r[3], r[4]], games, wins)
+    t.subStyles.add([r[5]], games, wins)
+    t.secondary.add([r[6], r[7]], games, wins)
+    t.shards.forEach((shard, i) => shard.add([r[8 + i]], games, wins))
+  }
+  return {
+    styles: t.styles.list(total),
+    keystones: t.keystones.list(total),
+    primary: t.primary.list(total),
+    subStyles: t.subStyles.list(total),
+    secondary: t.secondary.list(total),
+    shards: [t.shards[0].list(total), t.shards[1].list(total), t.shards[2].list(total)],
+  }
+}
+
+/** Pages and keystones from the grouped rows, most played first, and each choice on its own. */
 export function summarize(rows: PageRow[]) {
   const pages = rows.map((r) => ({
     value: {
@@ -108,6 +197,7 @@ export function summarize(rows: PageRow[]) {
         win: round(k.wins / k.games),
         share: round(k.games / games),
       })),
+    options: options(rows, games),
   }
 }
 

@@ -4,7 +4,7 @@ import db from '@adonisjs/lucid/services/db'
 import rateLimiter from '#services/desktop/rate_limiter'
 import replayGuard from '#services/desktop/signing'
 import collectionService from '#services/skins/collection_service'
-import skinCatalogue from '#services/skins/skin_catalogue'
+import skinCatalogue, { CLASSIC } from '#services/skins/skin_catalogue'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
 import { signedHeaders } from '#tests/fixtures/desktop_http'
 import {
@@ -148,6 +148,47 @@ test.group('Desktop collection', (group) => {
     const summary = await collectionService.summary(first.owner.id, fakeCatalogue())
     assert.equal(summary?.owned, 1)
     assert.equal(summary?.byRarity.epic, 1)
+    assert.isNull(summary?.classic)
+  })
+
+  test('League Classic skins (60,000,000 + id) count apart, as their League twin', async ({
+    client,
+    assert,
+  }) => {
+    const { device, owner, player } = await setup()
+    await expectStatus(
+      put(
+        client,
+        device,
+        read(player.puuid, [
+          { id: SKINS.kdaAhri, purchasedAt: '2024-03-01T12:00:00.000Z' },
+          { id: CLASSIC + SKINS.kdaAhri, purchasedAt: '2026-06-01T12:00:00.000Z' },
+          { id: CLASSIC + SKINS.spiritBlossomAhri, purchasedAt: '2026-06-02T12:00:00.000Z' },
+          // A Classic skin the catalogue does not know: left out.
+          { id: CLASSIC + 1301, purchasedAt: null },
+        ])
+      ),
+      204
+    )
+    const catalogue = fakeCatalogue()
+    const summary = await collectionService.summary(owner.id, catalogue)
+    assert.equal(summary?.owned, 1)
+    assert.deepEqual(summary?.classic, { owned: 2, byRarity: { epic: 1, legendary: 1 } })
+
+    const league = await collectionService.diary(owner.id, catalogue, 8)
+    assert.deepEqual(
+      league.entries.map((e) => [e.skin.id, e.skin.page]),
+      [[SKINS.kdaAhri, SKINS.kdaAhri]]
+    )
+    const classic = await collectionService.diary(owner.id, catalogue, 8, true)
+    assert.equal(classic.total, 2)
+    assert.deepEqual(
+      classic.entries.map((e) => [e.skin.id, e.skin.page, e.skin.name]),
+      [
+        [CLASSIC + SKINS.spiritBlossomAhri, SKINS.spiritBlossomAhri, 'Spirit Blossom Ahri'],
+        [CLASSIC + SKINS.kdaAhri, SKINS.kdaAhri, 'K/DA Ahri'],
+      ]
+    )
   })
 
   test('only an account this app saw in the client, owned by its person', async ({
@@ -196,6 +237,12 @@ test.group('Desktop collection', (group) => {
       {
         puuid: player.puuid,
         skins: [{ id: 7, purchasedAt: null }],
+        readAt: new Date().toISOString(),
+      },
+      // Neither League's ids nor League Classic's.
+      {
+        puuid: player.puuid,
+        skins: [{ id: 5_000_001, purchasedAt: null }],
         readAt: new Date().toISOString(),
       },
       { puuid: player.puuid, skins: [] },

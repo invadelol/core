@@ -125,6 +125,7 @@ class Notify {
          SELECT 1 FROM invade_notification n
          LEFT JOIN invade_social_settings s ON s.user_id = n.user_id
          WHERE n.user_id = :me AND n.created_at > COALESCE(s.notifications_seen_at, 'epoch')
+           AND n.read_at IS NULL
            AND ${visible.person('n.actor_id')}
          LIMIT 99) x`,
       { me: userId }
@@ -134,6 +135,23 @@ class Notify {
 
   async markRead(userId: string) {
     await privacyService.touch(userId, { notifications_seen_at: new Date() })
+  }
+
+  /**
+   * One line read on its own: the notification of this id, and for a GG every GG on the same
+   * thing (they are one line). Someone else's id, or one that is gone, changes nothing.
+   */
+  async markOne(userId: string, id: unknown) {
+    if (typeof id !== 'string' || !/^\d{1,19}$/.test(id)) return
+    await db.rawQuery(
+      `UPDATE invade_notification n SET read_at = now()
+       FROM invade_notification one
+       WHERE one.id = :id::bigint AND one.user_id = :me
+         AND n.user_id = :me AND n.read_at IS NULL
+         AND (n.id = one.id OR (one.kind = 'gg' AND n.kind = 'gg'
+           AND n.target_kind = one.target_kind AND n.target_id = one.target_id))`,
+      { me: userId, id }
+    )
   }
 
   /**
@@ -154,7 +172,8 @@ class Notify {
               cc.parent_id AS comment_parent,
               i.kind AS item_kind, i.text AS item_text, i.champion_id AS item_champion,
               i.data AS item_data, c.title AS clip_title, c.champion_id AS clip_champion,
-              n.created_at <= COALESCE(s.notifications_seen_at, 'epoch') AS read
+              (n.read_at IS NOT NULL
+                OR n.created_at <= COALESCE(s.notifications_seen_at, 'epoch')) AS read
        FROM invade_notification n
        LEFT JOIN invade_social_settings s ON s.user_id = n.user_id
        LEFT JOIN invade_clip_comment cc ON cc.id = n.comment_id

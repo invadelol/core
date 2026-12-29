@@ -87,6 +87,7 @@ test.group('Clips', (group) => {
     enqueue: () => false,
     idsAround: async () => [],
     seats: async () => [],
+    aliases: async () => new Map(),
     players: async () => null,
     recap: async () => {},
     sleep: async () => {},
@@ -556,6 +557,69 @@ test.group('Clips', (group) => {
     const created = await app.post('/api/desktop/clips', details())
     created.assertStatus(201)
     assert.equal(created.body().clip.game, 'ready')
+  })
+
+  test('a game a crawler stored first: found under its key’s PUUID, kept on the account', async ({
+    client: http,
+    assert,
+  }) => {
+    const { player, app } = await poster(http)
+    // The crawler's key sees this account as `crawler-<puuid>`: the game is stored under it.
+    const alias = `crawler-${player.puuid}`
+    game([{ puuid: alias, gameName: 'Ember', championId: 81 }])
+    clipGames.deps = riot({
+      stored: async (ids) => new Set(ids),
+      aliases: async (puuids) =>
+        new Map(puuids.includes(player.puuid) ? [[alias, player.puuid]] : []),
+    })
+    const created = await app.post('/api/desktop/clips', details())
+    created.assertStatus(201)
+    assert.equal(created.body().clip.game, 'ready')
+    const row = await db.from('invade_clip').where('id', created.body().clip.id).first()
+    assert.include(row, { match_id: MATCH, puuid: player.puuid, champion_id: 81 })
+  })
+
+  test('the round finds a crawler-stored game under its key’s PUUID and keeps the clip', async ({
+    client: http,
+    assert,
+  }) => {
+    const { person, player } = await poster(http)
+    const id = await storedClip(person, player.puuid, { match_id: 'EUW1_7000000092' })
+    const alias = `crawler-${player.puuid}`
+    const players = [alias, ...Array.from({ length: 9 }, (_, i) => `someone-${i}`)]
+    const recaps: string[] = []
+    clipGames.deps = riot({
+      stored: async (ids) => new Set(ids.filter((m) => m === 'EUW1_7000000092')),
+      seats: async (matchIds, puuids) =>
+        matchIds.includes('EUW1_7000000092') && puuids.includes(alias)
+          ? [{ matchId: 'EUW1_7000000092', puuid: alias, championId: 64, platform: 'EUW1' }]
+          : [],
+      aliases: async (puuids) =>
+        new Map(puuids.includes(player.puuid) ? [[alias, player.puuid]] : []),
+      players: async () => players,
+      purge: stand.games.purge,
+      recap: async (c) => {
+        recaps.push(c.puuid)
+      },
+    })
+    assert.include(await clipGames.settle(), { removed: 0, linked: 1 })
+    // On the account's own PUUID (what the clip's pages read), with the champion it played.
+    const row = await db.from('invade_clip').where('id', id).first()
+    assert.include(row, { puuid: player.puuid, champion_id: 64 })
+    assert.deepEqual(recaps, [player.puuid])
+
+    // Without the alias known, the same players would read as strangers: never taken down
+    // while the alias lookup fails either.
+    clipGames.deps = riot({
+      stored: async (ids) => new Set(ids.filter((m) => m === 'EUW1_7000000092')),
+      aliases: async () => {
+        throw new Error('ClickHouse down')
+      },
+      players: async () => players,
+      purge: stand.games.purge,
+    })
+    assert.include(await clipGames.settle(), { removed: 0 })
+    assert.isNotNull(await db.from('invade_clip').where('id', id).first())
   })
 
   test('no game named and none listed yet: the app is told to post again shortly', async ({

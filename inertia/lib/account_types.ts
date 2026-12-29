@@ -4,7 +4,13 @@
  * the server and the pages.
  */
 
-export type AccountProvider = 'discord'
+export type AccountProvider = 'discord' | 'google'
+
+/** Each provider's name, as people read it. */
+export const PROVIDER_NAMES: Record<AccountProvider, string> = {
+  discord: 'Discord',
+  google: 'Google',
+}
 
 /** A League account as an account lists it. */
 export interface AccountProfile {
@@ -123,6 +129,8 @@ export interface InvadeAccountData {
   counts: AccountCounts
   devices: AccountDevice[]
   settings: AccountSettings | null
+  /** Changes when any favorite of the account does: the app then reads them again (§10.7). */
+  favoritesRev: string | null
 }
 
 /** A change the app and the site both send (§10.4). */
@@ -139,6 +147,8 @@ export type SiteAccountOp =
   | { op: 'notMine'; puuid: string }
   | { op: 'disconnect'; deviceId: string }
   | { op: 'rename'; name: string }
+  /** A new address, `/u/<handle>`: 2 to 24 lower case letters, digits and underscores. */
+  | { op: 'handle'; handle: string }
   | { op: 'settings'; settings: Partial<AccountSettings> }
 
 /** What every page knows about the signed-in visitor (the header's account menu). */
@@ -147,10 +157,16 @@ export interface Viewer {
   name: string
   handle: string
   avatarUrl: string | null
+  /** The sign-in methods attached to the account. */
+  providers: AccountProvider[]
   main: AccountProfile | null
   saved: number
   following: number
   apps: number
+  /** Their own player tier lists, drafts included. */
+  tierLists: number
+  /** Their profile's backdrop, when it has one. */
+  backdropUrl: string | null
 }
 
 export const emptyAccount = (): InvadeAccountData => ({
@@ -161,6 +177,7 @@ export const emptyAccount = (): InvadeAccountData => ({
   counts: { followers: 0, following: 0, friends: 0, saved: 0 },
   devices: [],
   settings: null,
+  favoritesRev: null,
 })
 
 /** Limits, the same for the site and the app. */

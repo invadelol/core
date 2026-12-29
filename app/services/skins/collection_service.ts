@@ -1,8 +1,8 @@
 import db from '@adonisjs/lucid/services/db'
 import accountService from '#services/accounts/account_service'
 import { AccountError } from '#services/accounts/errors'
-import type { Catalogue } from '#services/skins/skin_catalogue'
-import type { CollectionSummary, DiaryEntry } from '../../../inertia/lib/skin_types.js'
+import { CLASSIC, type Catalogue } from '#services/skins/skin_catalogue'
+import type { CollectionSummary, DiaryEntry, SkinRarity } from '../../../inertia/lib/skin_types.js'
 
 /** At most this many skins in one read: more than the game has. */
 export const MAX_COLLECTION = 5000
@@ -116,17 +116,26 @@ class CollectionService {
     return row?.at ? new Date(row.at) : null
   }
 
-  /** The count by Riot's rarity, out of the game's skins, as the profile's Skins tab draws it. */
+  /**
+   * The count by Riot's rarity, out of the game's skins, as the profile's Skins tab draws it; League
+   * Classic's skins apart (`classic`, null when the person owns none), rated as their League twin.
+   */
   async summary(userId: string, catalogue: Catalogue): Promise<CollectionSummary | null> {
     const [owned, readAt] = await Promise.all([this.owned(userId), this.lastRead(userId)])
     if (!readAt) return null
-    const byRarity: CollectionSummary['byRarity'] = {}
-    let count = 0
-    for (const skin of catalogue.pick(owned.keys())) {
-      count++
-      byRarity[skin.rarity] = (byRarity[skin.rarity] ?? 0) + 1
+    const tally = (skins: { rarity: SkinRarity }[]) => {
+      const byRarity: CollectionSummary['byRarity'] = {}
+      for (const skin of skins) byRarity[skin.rarity] = (byRarity[skin.rarity] ?? 0) + 1
+      return { owned: skins.length, byRarity }
     }
-    return { owned: count, total: catalogue.skins.size, byRarity, readAt: readAt.toISOString() }
+    const league = tally(catalogue.pick(owned.keys()))
+    const classic = tally(catalogue.pickClassic(owned.keys()))
+    return {
+      ...league,
+      total: catalogue.skins.size,
+      readAt: readAt.toISOString(),
+      classic: classic.owned ? classic : null,
+    }
   }
 
   /**
@@ -136,11 +145,11 @@ class CollectionService {
   async diary(
     userId: string,
     catalogue: Catalogue,
-    limit: number
+    limit: number,
+    classic = false
   ): Promise<{ entries: DiaryEntry[]; total: number }> {
     const owned = await this.owned(userId)
-    const bought = catalogue
-      .pick(owned.keys())
+    const bought = (classic ? catalogue.pickClassic(owned.keys()) : catalogue.pick(owned.keys()))
       .flatMap((skin) => {
         const at = owned.get(skin.id)
         return at ? [{ skin, at }] : []
@@ -169,6 +178,12 @@ class CollectionService {
           championName: skin.championName,
           rarity: skin.rarity,
           lines: skin.lines,
+          // A Classic skin's page is its League twin's; a Classic-only one has none.
+          page: !classic
+            ? skin.id
+            : catalogue.skins.has(skin.id - CLASSIC)
+              ? skin.id - CLASSIC
+              : null,
         },
         purchasedAt: at.toISOString(),
         rating: rating.get(skin.id) ?? null,

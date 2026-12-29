@@ -203,7 +203,7 @@ const tabs = computed(() => [
         >
       </section>
 
-      <nav class="tabs" style="margin-top: 24px" aria-label="Matchup">
+      <nav class="tabs mu-tabs" style="margin-top: 24px" aria-label="Matchup">
         <Link v-for="t in tabs" :key="t.label" :href="t.href" :class="{ on: t.on }"
           >{{ t.label }}<span v-if="t.n" class="n">{{ t.n }}</span></Link
         >

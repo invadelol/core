@@ -56,7 +56,74 @@ test.group('Rune stats', () => {
     )
   })
 
+  test('counts each choice on its own, every option played', ({ assert }) => {
+    // Comet with Inspiration, Aery with Inspiration, Comet with Precision (its health shard
+    // in the flex row too).
+    const precision = [...COMET.slice(0, 5), 8000, 9105, 9111, 5007, 5001, 5001]
+    const stats = summarize([
+      [...COMET, 300, 160],
+      [...AERY, 100, 48],
+      [...precision, 100, 52],
+    ])
+    const { options } = stats
+    const pick = (list: { id: number; games: number; share: number }[]) =>
+      list.map((o) => [o.id, o.games, o.share])
+    assert.deepEqual(pick(options.styles), [[8200, 500, 1]])
+    assert.deepEqual(pick(options.keystones), [
+      [8229, 400, 0.8],
+      [8214, 100, 0.2],
+    ])
+    // Rows 1-3 of the primary tree: each game counts for each of its three runes.
+    assert.deepEqual(pick(options.primary), [
+      [8210, 500, 1],
+      [8226, 500, 1],
+      [8237, 500, 1],
+    ])
+    assert.deepEqual(pick(options.subStyles), [
+      [8300, 400, 0.8],
+      [8000, 100, 0.2],
+    ])
+    // A game counts once for each of its two secondary runes.
+    assert.deepEqual(pick(options.secondary), [
+      [8345, 400, 0.8],
+      [8347, 400, 0.8],
+      [9105, 100, 0.2],
+      [9111, 100, 0.2],
+    ])
+    // Shards per row: the same shard may sit in two rows.
+    assert.deepEqual(options.shards.map(pick), [
+      [[5007, 500, 1]],
+      [
+        [5008, 400, 0.8],
+        [5001, 100, 0.2],
+      ],
+      [
+        [5011, 400, 0.8],
+        [5001, 100, 0.2],
+      ],
+    ])
+    // Win rates and levels as the pages have them.
+    const comet = options.keystones[0]
+    assert.equal(comet.win, 0.53)
+    assert.equal(comet.level, evidenceLevel(400, 212))
+    assert.equal(options.keystones[1].win, 0.48)
+    assert.equal(options.keystones[1].level, 1)
+  })
+
   test('no games, no pages', ({ assert }) => {
-    assert.deepEqual(summarize([]), { games: 0, win: 0, pages: [], keystones: [] })
+    assert.deepEqual(summarize([]), {
+      games: 0,
+      win: 0,
+      pages: [],
+      keystones: [],
+      options: {
+        styles: [],
+        keystones: [],
+        primary: [],
+        subStyles: [],
+        secondary: [],
+        shards: [[], [], []],
+      },
+    })
   })
 })

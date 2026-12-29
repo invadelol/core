@@ -1,0 +1,255 @@
+/* The desktop app's reminders (DownloadApp.vue, AppLine.vue, home/HomeDesktop.vue): the line above the header, and the card under the home's search. */
+@layer components {
+  /* ── What comes with the buttons ───────────────────────────── */
+  .vb .dl-wrap {
+    display: contents;
+  }
+  .vb .dl-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-top: 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--t3);
+  }
+  .vb .dl-facts > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .vb .dl-facts .i {
+    color: var(--v300);
+  }
+
+  /* ── The line above the header ─────────────────────────────────
+     One sentence across the page, the whole of it a link to the download; closed for good with
+     its cross (`html.no-app-line`, set before the first paint by the layout). */
+  .vb .al {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    background:
+      radial-gradient(38% 260% at 50% 0%, rgb(var(--v-rgb) / 0.3), rgb(var(--v-rgb) / 0) 80%),
+      var(--ink-0);
+    box-shadow: inset 0 -1px 0 var(--line);
+    font-size: 13.5px;
+    color: var(--t2);
+  }
+  /* The header's skip link waits above the page: further up now that the line is there. */
+  .vb .al + .hx-root .hx-skip:not(:focus) {
+    top: -120px;
+  }
+  .no-app-line .vb .al {
+    display: none;
+  }
+  .vb .al a {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 2px 8px;
+    padding: 8px 44px;
+    text-align: center;
+  }
+  .vb .al b {
+    font-weight: 700;
+    color: var(--t1);
+  }
+  .vb .al .al-go {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-weight: 650;
+    color: var(--v300);
+  }
+  .vb .al .al-go .i {
+    transition: translate var(--m) var(--ease);
+  }
+  .vb .al a:hover .al-go .i {
+    translate: 3px 0;
+  }
+  .vb .al-x {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-top: -14px;
+    border-radius: var(--r2);
+    color: var(--t3);
+  }
+  .vb .al-x:hover {
+    background: var(--hover-item);
+    color: var(--t1);
+  }
+  @media (max-width: 767px) {
+    .vb .al .al-long {
+      display: none;
+    }
+    .vb .al a {
+      padding: 8px 40px 8px 14px;
+    }
+  }
+
+  /* ── The home's card ───────────────────────────────────────────
+     The desktop app under the search, in one card of the page's material: what it is and the
+     way to it on the left; on the right the app's window, larger than the card and cut by its
+     right and bottom edges, with one in-game overlay over its corner. Lit as the window is, from
+     the top right. */
+  .vb .hd {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    width: 860px;
+    max-width: 100%;
+    min-height: 236px;
+    margin: 48px auto 0;
+    overflow: hidden;
+    border-radius: 16px;
+    background:
+      radial-gradient(75% 120% at 100% 0%, rgb(var(--v-rgb) / 0.22), rgb(var(--v-rgb) / 0) 70%),
+      radial-gradient(60% 90% at 0% 100%, rgb(var(--v-rgb) / 0.07), rgb(var(--v-rgb) / 0) 70%),
+      var(--d-sheen), var(--d-sf1);
+    box-shadow: var(--d-lit), var(--d-drop);
+    text-align: left;
+  }
+  .vb .hd + .hc3 {
+    margin-top: 40px;
+  }
+  .vb .hd-t {
+    position: relative;
+    z-index: 1;
+    align-self: center;
+    padding: 28px 8px 28px 32px;
+  }
+  .vb .hd-t h2 {
+    margin-top: 12px;
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 26px;
+    letter-spacing: -0.014em;
+    color: var(--t1);
+  }
+  .vb .hd-t p {
+    max-width: 36ch;
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--t2);
+  }
+  .vb .hd-t .dl-app {
+    gap: 10px;
+    margin-top: 18px;
+  }
+  .vb .hd-t .btn {
+    height: 40px;
+    font-size: 14.5px;
+  }
+  .vb .hd-t .btn.ico {
+    width: 40px;
+    padding: 0;
+  }
+  .vb .btn .os {
+    flex: none;
+    stroke: none;
+  }
+  /* New Dawn lower on the home: the same card, across the page. */
+  .vb .hm-nd .nd-e {
+    width: 100%;
+    margin-top: 16px;
+  }
+  @media (min-width: 768px) {
+    .vb .hm-nd .nd-e-c {
+      padding-left: 40px;
+    }
+    .vb .hm-nd .nd-e-art,
+    .vb .hm-nd .nd-e-pop {
+      right: 48px;
+    }
+    .vb .hm-nd .nd-e-art {
+      mask-image: linear-gradient(
+        90deg,
+        transparent,
+        #000 110px,
+        #000 calc(100% - 90px),
+        transparent
+      );
+    }
+  }
+  .vb .hd-t .dl-facts {
+    display: none;
+  }
+  .vb .hd-t .hd-free {
+    margin-top: 12px;
+    font-size: 12.5px;
+    color: var(--t3);
+  }
+  .vb .hd-art {
+    position: relative;
+  }
+  .vb .hd-win {
+    position: absolute;
+    top: 32px;
+    left: 52px;
+    width: 700px;
+    overflow: hidden;
+    border-radius: 10px 0 0 0;
+    box-shadow:
+      0 0 0 1px rgb(190 180 255 / 0.14),
+      -24px 24px 60px -24px rgb(0 0 0 / 0.7);
+    mask-image: linear-gradient(180deg, #000 62%, rgb(0 0 0 / 0.4) 100%);
+  }
+  .vb .hd-win img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .vb .hd-ov {
+    position: absolute;
+    bottom: 16px;
+    left: 0;
+    width: 148px;
+    height: auto;
+    filter: drop-shadow(0 14px 22px rgb(10 8 40 / 0.5));
+  }
+  @media (max-width: 767px) {
+    .vb .hd {
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 0;
+      margin-top: 32px;
+    }
+    .vb .hd-t {
+      padding: 24px 20px 20px;
+    }
+    .vb .hd-t h2 {
+      margin-top: 14px;
+      font-size: 22px;
+      line-height: 26px;
+    }
+    .vb .hd-t p {
+      font-size: 14px;
+      line-height: 20px;
+    }
+    .vb .hd-art {
+      height: 210px;
+    }
+    .vb .hd-win {
+      top: 4px;
+      left: 20px;
+      width: 600px;
+    }
+    .vb .hd-ov {
+      right: 12px;
+      bottom: 8px;
+      left: auto;
+      width: 132px;
+    }
+  }
+}

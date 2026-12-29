@@ -100,17 +100,16 @@
 }
 /* No skin or main champion yet: a quiet wash of the person's accent, not a grey box. */
 .vb .pf-bd.empty {
+  height: 180px;
   background:
     radial-gradient(70% 120% at 88% -10%, rgb(var(--acc-rgb) / 0.24), transparent 62%),
-    radial-gradient(60% 110% at 6% 110%, rgb(var(--acc-rgb) / 0.1), transparent 60%),
-    var(--s2);
+    radial-gradient(60% 110% at 6% 110%, rgb(var(--acc-rgb) / 0.1), transparent 60%), var(--s2);
 }
 .vb .pf-bd.empty::after {
   display: none;
 }
-.vb .pf.editing .pf-bd {
-  outline: 2px dashed rgb(var(--v-rgb) / 0.55);
-  outline-offset: 6px;
+.vb .pf-bd-edit.btn {
+  background: var(--s1);
 }
 .vb .pf-bd-edit {
   position: absolute;
@@ -506,19 +505,43 @@
 .vb .pf-grid.single {
   grid-template-columns: minmax(0, 1fr);
 }
-/* The Overview leads with the games, big, and the clips and champions beside them. */
-.vb .pf-lead {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 32px;
-  align-items: start;
-  margin-bottom: 48px;
+/* What the profile puts forward: the owner's first choice across the page, then two columns. */
+.vb .pf-over {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
 }
-.vb .pf-lead + .pf-grid {
-  margin-top: 0;
+.vb .pf-over .pf-grid {
+  gap: 40px;
 }
-.vb .pf.editing .pf-lead {
-  grid-template-columns: minmax(0, 1fr);
+.vb .pf-over .pf-sec {
+  scroll-margin-top: 24px;
+}
+.vb #pf-head {
+  scroll-margin-top: 24px;
+}
+.vb .pf-lasts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 20px;
+  padding: 0 20px 14px;
+}
+.vb .pf-lasts .pf-last {
+  padding: 0;
+}
+.vb .pf-played {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.vb .pf-played > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--t2);
 }
 .vb .pf-last {
   margin: 0;
@@ -564,11 +587,6 @@
   font-size: 11.5px;
   color: var(--t3);
 }
-@media (max-width: 1100px) {
-  .vb .pf-lead {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 760px) {
   .vb .pf-sq.it {
     grid-template-columns: 40px minmax(0, 1fr) 90px;
@@ -577,9 +595,55 @@
     display: none;
   }
 }
-.vb .pf.editing .pf-grid {
+/* The panel takes its room from the page, which keeps its two columns as long as they hold. */
+.vb .pf.editing .pf-grid:not(.single) {
   grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 36px;
+  gap: 32px;
+}
+/* One column: the blocks of both go one under the other, in the owner's order (their `order`). */
+@media (max-width: 1340px) {
+  .vb .pf.editing .pf-over .pf-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .vb .pf.editing .pf-over .pf-col {
+    display: contents;
+  }
+}
+@media (max-width: 1024px) {
+  .vb .pf-over .pf-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .vb .pf-over .pf-col {
+    display: contents;
+  }
+}
+/* A block goes by the room it has, not the window's: columns, the panel and phones differ. */
+.vb .pf-over .pf-sec {
+  container-type: inline-size;
+}
+@container (max-width: 700px) {
+  .vb .pf-sq.it {
+    grid-template-columns: 40px 104px 92px 132px minmax(0, 1fr);
+  }
+  .vb .pf-sq.it > .sq-it {
+    display: none;
+  }
+}
+@container (max-width: 520px) {
+  .vb .pf-sq.it {
+    grid-template-columns: 40px minmax(0, 1fr) 90px;
+  }
+  .vb .pf-sq.it > :nth-child(n + 4) {
+    display: none;
+  }
+}
+/* The site's footer steps aside while the panel holds the side of the page. */
+body:has(.vb .pf.editing) footer {
+  display: none;
 }
 .vb .pf-col {
   display: flex;
@@ -632,11 +696,6 @@
   border-radius: 16px;
   background: var(--s3);
   box-shadow: var(--d-portrait);
-}
-.vb .pf-pv {
-  box-shadow:
-    var(--d-portrait),
-    0 24px 50px rgb(0 0 0 / 0.35);
 }
 .vb .pf-ccv {
   margin-bottom: 6px;
@@ -732,6 +791,157 @@
   gap: 10px;
 }
 
+/* The Clips showcase: one to watch, its next two beside it or under it. */
+.vb .pf-feat {
+  display: grid;
+  grid-template-columns: minmax(0, 2.12fr) minmax(0, 1fr);
+  gap: 20px 24px;
+  align-items: start;
+}
+.vb .pf-feat > .pf-pin {
+  grid-row: span 2;
+}
+.vb .pf-feat.narrow {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 14px;
+}
+.vb .pf-feat.narrow > .pf-pin {
+  grid-row: auto;
+  grid-column: 1 / -1;
+}
+.vb .pf-feat.narrow .pf-pt-t b {
+  font-size: 16px;
+}
+.vb .pf-feat .pf-cc-t {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vb .pf-feat .pf-cc .meta {
+  display: block;
+}
+.vb .pf-feat.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.vb .pf-feat.lead.alone {
+  max-width: 820px;
+}
+
+/* Favourite champion: its art, and beside it (never on it) the owner's words. */
+.vb .pf-fc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.vb .pf-fc > img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: 50% 20%;
+  border-radius: var(--r3);
+  background: var(--s3);
+}
+.vb .pf-fc-t {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.vb .pf-fc-t > b {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--t1);
+}
+.vb .pf-fc-t > p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--t1);
+  overflow-wrap: anywhere;
+}
+.vb .pf-fc-n {
+  font-size: 13px;
+  color: var(--t3);
+}
+.vb .pf-fc-n b {
+  font-weight: 650;
+  color: var(--t1);
+}
+.vb a.pf-fc-n:hover {
+  color: var(--t1);
+}
+@container (min-width: 620px) {
+  .vb .pf-fc {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 32px;
+    align-items: center;
+  }
+}
+.vb .pf-sec.lead .pf-fc {
+  gap: 18px 40px;
+}
+.vb .pf-sec.lead .pf-fc > img {
+  aspect-ratio: 2 / 1;
+  border-radius: 16px;
+}
+.vb .pf-sec.lead .pf-fc-t {
+  gap: 12px;
+}
+.vb .pf-sec.lead .pf-fc-t > b {
+  font-size: 32px;
+}
+.vb .pf-sec.lead .pf-fc-t > p {
+  max-width: 34ch;
+  font-size: 18px;
+}
+.vb .pf-sec.lead .pf-fc-n {
+  font-size: 14px;
+}
+
+/* Best game: one line of its own, the result as an edge like every game of the site. */
+.vb .pf-bg {
+  display: flex;
+  align-items: center;
+  gap: 14px 24px;
+  padding: 18px 20px;
+  border-radius: var(--r3);
+  border: 1px solid var(--line);
+  background: var(--s1);
+  box-shadow: inset 3px 0 0 var(--win);
+}
+.vb .pf-bg.l {
+  box-shadow: inset 3px 0 0 var(--loss);
+}
+.vb a.pf-bg:hover {
+  background: var(--s2);
+}
+.vb .pf-bg-k,
+.vb .pf-bg-i,
+.vb .pf-bg-b {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vb .pf-bg-k .kda {
+  font-size: 24px;
+}
+.vb .pf-bg-i {
+  flex: 1;
+}
+.vb .pf-bg-i > b {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--t1);
+}
+.vb .pf-bg-b {
+  align-items: flex-end;
+  gap: 6px;
+}
+
 /* Favourite four (the Overview's), signature champions, builds */
 .vb .pf-f4 {
   display: grid;
@@ -754,6 +964,15 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+/* Across the page, the most played champions stand side by side. */
+.vb .pf-sec.lead .pf-sigs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.vb .pf-sec.lead .pf-sig {
+  height: 190px;
 }
 .vb .pf-sig {
   position: relative;
@@ -895,7 +1114,10 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px 24px;
 }
-.vb .pf-grid > .pf-col:last-child .pf-frs {
+.vb .pf-sec.lead .pf-frs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.vb .pf-sec.narrow .pf-frs {
   grid-template-columns: minmax(0, 1fr);
 }
 .vb .pf-fr {
@@ -1045,28 +1267,69 @@
   white-space: nowrap;
 }
 
-/* ── Customize ───────────────────────────────────────────────── */
+/* ── Edit profile ────────────────────────────────────────────── */
+.vb .pf-hr:has(.pf-ctl) {
+  align-items: center;
+}
+.vb .pf-ctl {
+  display: flex;
+  gap: 6px;
+}
 .vb .pf-edit {
   position: sticky;
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  max-height: 100vh;
-  overflow: auto;
-  padding: 24px 24px 28px;
+  height: 100vh;
   border-left: 1px solid var(--line);
   background: var(--s1);
+  outline: none;
 }
 .vb .pf-edit-h {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex: none;
+  padding: 22px 24px 0;
 }
 .vb .pf-edit-h h2 {
-  margin: 0;
+  margin: 0 0 6px;
   font-size: 20px;
   font-weight: 700;
+}
+.vb .pf-edit-h .tabs {
+  gap: 24px;
+  margin: 0 -24px;
+  padding: 0 24px;
+}
+.vb .pf-edit-h .tabs > button {
+  position: relative;
+  height: 42px;
+  padding: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--t3);
+}
+.vb .pf-edit-h .tabs > button:hover {
+  color: var(--t2);
+}
+.vb .pf-edit-h .tabs > button.on {
+  color: var(--t1);
+}
+.vb .pf-edit-h .tabs > button.on::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--v500);
+}
+.vb .pf-edit-b {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px 24px 28px;
 }
 .vb .pf-es {
   display: flex;
@@ -1095,6 +1358,10 @@
   font-weight: 700;
   color: var(--v300);
   white-space: nowrap;
+}
+.vb .pf-bd-find {
+  width: auto;
+  height: 36px;
 }
 .vb .pf-bds {
   display: flex;
@@ -1155,48 +1422,152 @@
 .vb .pf-seg {
   align-self: flex-start;
 }
-.vb .pf-shows {
+.vb .pf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.vb .pf-shows,
+.vb .pf-adds {
   display: flex;
   flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
-  border-radius: var(--r3);
-  background: var(--d-inset);
-  box-shadow: var(--d-inset-sh);
 }
-.vb .pf-show {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 12px;
-  background: transparent;
-}
-.vb .pf-show + .pf-show {
+.vb .pf-show + .pf-show,
+.vb .pf-adds > li + li {
   border-top: 1px solid var(--line);
 }
 .vb .pf-show.dragging {
   opacity: 0.5;
 }
-.vb .pf-grip {
-  display: inline-flex;
-  padding: 4px 2px;
-  border-radius: var(--r1);
-  color: var(--t3);
+.vb .pf-row,
+.vb .pf-adds > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+}
+.vb .pf-row {
+  margin: 0 -8px;
+  padding: 0 4px;
+  border-radius: var(--r2);
   cursor: grab;
+}
+.vb .pf-row:hover {
+  background: var(--s2);
+}
+.vb .pf-grip,
+.vb .pf-x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--r2);
+  background: none;
+  color: var(--t3);
+}
+.vb .pf-grip {
+  cursor: grab;
+}
+.vb .pf-grip:hover,
+.vb .pf-x:hover {
+  color: var(--t1);
 }
 .vb .pf-sl {
   flex: 1;
+  min-width: 0;
   font-size: 14px;
+  font-weight: 600;
   color: var(--t1);
 }
-.vb .pf-show .switch {
-  cursor: pointer;
+.vb .pf-sl small {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--t3);
 }
-.vb .pf-show .switch:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+.vb .pf-adds > li > .pf-sl {
+  color: var(--t2);
+}
+/* Up and down: for a finger, which cannot drag a line. */
+.vb .pf-nudge {
+  display: none;
+  gap: 4px;
+}
+@media (hover: none) {
+  .vb .pf-nudge {
+    display: flex;
+  }
+  .vb .pf-grip {
+    display: none;
+  }
+  .vb .pf-row {
+    padding: 0 0 0 8px;
+    cursor: default;
+  }
+}
+.vb .pf-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 18px;
+}
+.vb .pf-champs {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.vb .pf-champs button {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--r2);
+}
+.vb .pf-champs img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.vb .pf-champs button[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--s1),
+    0 0 0 4px var(--v400);
+}
+.vb .pf-games-pick {
+  display: flex;
+  flex-direction: column;
+  max-height: 238px;
+  margin: 0 -8px;
+  overflow: auto;
+}
+.vb .pf-games-pick button {
+  display: grid;
+  grid-template-columns: 28px 84px 1fr auto 16px;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: var(--r2);
+  background: none;
+  font-size: 13px;
+  text-align: left;
+  color: var(--t1);
+}
+.vb .pf-games-pick button:hover,
+.vb .pf-games-pick button[aria-checked='true'] {
+  background: var(--s2);
+}
+.vb .pf-games-pick .w {
+  color: var(--win);
+}
+.vb .pf-games-pick .l {
+  color: var(--loss);
 }
 .vb .pf-in {
   display: flex;
@@ -1223,15 +1594,26 @@
   gap: 10px;
 }
 .vb .pf-edit-f {
+  flex: none;
   display: flex;
-  justify-content: flex-end;
   align-items: center;
   gap: 8px;
-  padding-top: 22px;
+  padding: 14px 24px;
   border-top: 1px solid var(--line);
 }
-.vb .pf-edit-f .pf-err {
-  margin-right: auto;
+.vb .pf-edit-f > :first-child {
+  flex: 1;
+}
+.vb .pf-say {
+  font-size: 13px;
+  color: var(--t1);
+}
+.vb .pf-say.quiet {
+  color: var(--t3);
+}
+.vb .pf-edit .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .vb .pf-err {
   font-size: 13px;
@@ -1249,15 +1631,10 @@
     margin-left: 0;
   }
   .vb .pf.editing .pf-stage {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 360px;
   }
-  .vb .pf-edit {
-    position: fixed;
-    inset: 0 0 0 auto;
-    z-index: 60;
-    width: min(420px, 100vw);
-    max-height: none;
-    box-shadow: var(--drop);
+  .vb .pf-sec.lead .pf-frs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 1024px) {
@@ -1266,7 +1643,107 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@container (max-width: 560px) {
+  .vb .pf-feat.lead,
+  .vb .pf-feat.wide {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 14px;
+  }
+  .vb .pf-feat.lead > .pf-pin,
+  .vb .pf-feat.wide > .pf-pin {
+    grid-row: auto;
+    grid-column: 1 / -1;
+  }
+  .vb .pf-feat.alone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vb .pf-bg {
+    flex-wrap: wrap;
+  }
+  .vb .pf-bg-i {
+    flex-basis: 100%;
+  }
+  .vb .pf-bg-b {
+    align-items: flex-start;
+    width: 100%;
+  }
+}
+/* A phone or a tablet: the page stays in sight above, the panel is a sheet under it. */
+@media (max-width: 1024px) {
+  .vb .pf.editing .pf-stage {
+    display: block;
+  }
+  .vb .pf.editing .pf-wrap {
+    padding-bottom: 64dvh;
+  }
+  .vb .pf-edit {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 60;
+    height: 58dvh;
+    border: 0;
+    border-top: 1px solid var(--line-2);
+    border-radius: 16px 16px 0 0;
+  }
+  .vb .pf-edit-h {
+    padding: 14px 16px 0;
+  }
+  .vb .pf-edit-h h2 {
+    font-size: 17px;
+    margin-bottom: 0;
+  }
+  .vb .pf-edit-h .tabs {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+  .vb .pf-edit-b {
+    padding: 14px 16px 24px;
+  }
+  .vb .pf-edit-f {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+  .vb .pf-edit .btn.sm {
+    height: 40px;
+  }
+  .vb .pf-edit .btn.sm.ico,
+  .vb .pf-x {
+    width: 40px;
+    height: 40px;
+  }
+}
 @media (max-width: 760px) {
+  .vb .pf-ctl .btn.sm {
+    height: 40px;
+  }
+  .vb .pf-ctl .btn.ico {
+    width: 40px;
+  }
+  .vb .pf-games-pick button {
+    min-height: 44px;
+  }
+  .vb .pf-over {
+    gap: 34px;
+  }
+  .vb .pf-over .pf-sec {
+    scroll-margin-top: 12px;
+  }
+  .vb .pf-sec.lead .pf-fc-t > b {
+    font-size: 24px;
+  }
+  .vb .pf-sec.lead .pf-fc-t > p {
+    font-size: 16px;
+  }
+  .vb .pf-sec.lead .pf-sigs,
+  .vb .pf-sec.lead .pf-frs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .vb .pf-sec.lead .pf-sig {
+    height: 92px;
+  }
+  .vb .pf-f4.big {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .vb .pf-wrap {
     padding-top: 0;
     padding-bottom: 40px;
@@ -1276,8 +1753,8 @@
     margin: 0 -16px;
     border-radius: 0;
   }
-  .vb .pf.editing .pf-bd {
-    outline-offset: -4px;
+  .vb .pf-bd.empty {
+    height: 110px;
   }
   .vb .pf-id {
     flex-direction: column;
@@ -1392,9 +1869,6 @@
   }
   .vb .pf-mini-build .pf-route {
     display: none;
-  }
-  .vb .pf-edit {
-    width: 100vw;
   }
   .vb .pf-in textarea,
   .vb .pf-in input {

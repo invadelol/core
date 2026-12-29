@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { BUILT_IN_RELEASE, desktopReleases } from '#services/desktop_release'
+import { BUILT_IN_RELEASE, SETUP_URL, desktopReleases } from '#services/desktop_release'
 
 const url = (name: string) =>
   `https://github.com/invadelol/releases/releases/download/v0.4.0/${name}`
@@ -18,6 +18,13 @@ test.group('Desktop downloads', (group) => {
     const response = await client.get('/download/windows').redirects(0)
     response.assertStatus(302)
     response.assertHeader('location', url('Invade_0.4.0_x64-setup.exe'))
+  })
+
+  test('Windows goes to Invade Setup once it is published', async ({ client }) => {
+    desktopReleases.latest = async () => ({ version: '0.4.0', urls: { windows: SETUP_URL } })
+    const response = await client.get('/download/windows').redirects(0)
+    response.assertStatus(302)
+    response.assertHeader('location', SETUP_URL)
   })
 
   test('a Mac link without a chip goes to the Apple Silicon installer', async ({ client }) => {

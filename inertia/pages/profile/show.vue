@@ -1,28 +1,34 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import SiteLayout from '../../components/SiteLayout.vue'
+import Icon from '../../components/ui/Icon.vue'
 import Tabs from '../../components/ui/Tabs.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import ProGames from '../../components/esports/pro/ProGames.vue'
 import ProChampions from '../../components/esports/pro/ProChampions.vue'
 import ProfileHead from '../../components/invade_profile/ProfileHead.vue'
 import ClipCards from '../../components/invade_profile/ClipCards.vue'
-import FavoriteFour from '../../components/invade_profile/FavoriteFour.vue'
 import SignatureChampions from '../../components/invade_profile/SignatureChampions.vue'
 import BuildList from '../../components/invade_profile/BuildList.vue'
-import FriendRows from '../../components/invade_profile/FriendRows.vue'
-import SeasonLine from '../../components/invade_profile/SeasonLine.vue'
+import ShowcaseBlock from '../../components/invade_profile/ShowcaseBlock.vue'
 import FriendsTab from '../../components/invade_profile/FriendsTab.vue'
 import SkinsTab from '../../components/invade_profile/SkinsTab.vue'
 import CustomizePanel from '../../components/invade_profile/CustomizePanel.vue'
 import FavoritesPicker from '../../components/invade_profile/FavoritesPicker.vue'
 import CareerList from '../../components/invade_profile/CareerList.vue'
-import ProfileGames from '../../components/invade_profile/ProfileGames.vue'
 import { useViewer } from '../../lib/account.js'
 import { browserWrite } from '../../lib/browser_write.js'
 import { profilePath } from '../../lib/format.js'
-import { copySettings, overviewColumns, previewHead } from '../../lib/profile_view.js'
+import {
+  copySettings,
+  filled,
+  moveShowcase,
+  overviewLayout,
+  previewHead,
+  previewOverview,
+  switchShowcase,
+} from '../../lib/profile_view.js'
 import type { ClipCard, FriendCard, ProfileBuild } from '../../lib/profile_types.js'
 import type { ProfileSkinsData, SkinCard } from '../../lib/skin_types.js'
 import type {
@@ -46,9 +52,9 @@ import '../../css/invade-profile.css'
 
 /**
  * `/u/<handle>`: an Invade profile. The head (who they are, their League accounts) on every tab;
- * the Overview's showcases in the owner's order; Clips, Skins, Builds, Friends; a verified pro's
- * solo queue, champions and career. The owner customises it in place: the panel beside the page
- * previews every choice before it is saved.
+ * the Overview's showcases in the owner's order, the first one leading; Clips, Skins, Builds, Friends; a verified pro's
+ * solo queue, champions and career. The owner edits it in place: the page is the preview, and
+ * nothing is saved before Save.
  */
 const props = defineProps<{
   head: ProfileHeadData
@@ -80,39 +86,82 @@ const props = defineProps<{
 
 const { viewer } = useViewer()
 
-/* ── Customize ─────────────────────────────────────────────────── */
+/* ── Edit profile ──────────────────────────────────────────────── */
 const editing = ref(false)
 const draft = ref<ProfileSettings | null>(null)
 const saving = ref(false)
 const error = ref('')
 const panel = ref<InstanceType<typeof CustomizePanel> | null>(null)
+/** The favourite four picked while editing: their cards, for the preview. */
+const draftFavorites = ref<SkinCard[] | null>(null)
+
+const dirty = computed(
+  () =>
+    editing.value &&
+    draft.value !== null &&
+    props.customize !== null &&
+    JSON.stringify(draft.value) !== JSON.stringify(copySettings(props.customize.settings))
+)
 
 function startEditing() {
-  if (!props.customize) return
-  if (editing.value) return
+  if (!props.customize || editing.value) return
+  // The preview is the Overview's: from another tab, it opens there.
+  if (props.tab !== 'overview') return router.visit(`/u/${props.head.handle}?edit=1`)
   draft.value = copySettings(props.customize.settings)
+  draftFavorites.value = null
   error.value = ''
   editing.value = true
-  if (props.tab !== 'overview') router.visit(`/u/${props.head.handle}`, { preserveScroll: true })
 }
-function cancel() {
+function stop() {
   editing.value = false
   draft.value = null
+  draftFavorites.value = null
+  error.value = ''
 }
 async function save(settings: ProfileSettings) {
   saving.value = true
   error.value = ''
   try {
     await browserWrite('PUT', '/api/profile', settings)
-    editing.value = false
-    draft.value = null
-    router.reload()
+    // The draft stays on screen until the saved page is here: no flash of the old one.
+    await new Promise<void>((done) => router.reload({ onFinish: () => done() }))
+    stop()
   } catch (failure) {
     error.value = (failure as Error).message
   } finally {
     saving.value = false
   }
 }
+
+/* Unsaved changes hold the page: the panel's bar says so, and only Save or Cancel leaves. */
+let release: (() => void) | undefined
+const beforeUnload = (event: BeforeUnloadEvent) => {
+  if (dirty.value) event.preventDefault()
+}
+onMounted(() => {
+  // `?edit=1` (the app's Edit profile through `/edit`, or this button on another tab) opens the editor.
+  const url = new URL(location.href)
+  if (url.searchParams.has('edit')) {
+    url.searchParams.delete('edit')
+    router.replace({
+      url: url.pathname + url.search,
+      preserveState: true,
+      preserveScroll: true,
+    })
+    startEditing()
+  }
+  release = router.on('before', (event) => {
+    if (!dirty.value || saving.value || event.detail.visit.method !== 'get') return
+    if (event.detail.visit.prefetch) return
+    event.preventDefault()
+    panel.value?.nudge()
+  })
+  window.addEventListener('beforeunload', beforeUnload)
+})
+onBeforeUnmount(() => {
+  release?.()
+  window.removeEventListener('beforeunload', beforeUnload)
+})
 
 const head = computed(() =>
   editing.value && draft.value && props.customize
@@ -131,8 +180,8 @@ const LABELS: Record<ProfileTab, string> = {
   champions: 'Champions',
   career: 'Career',
 }
-const tabItems = computed(() =>
-  props.tabs.map((key) => {
+const tabItems = computed(() => [
+  ...props.tabs.map((key) => {
     const counts: Partial<Record<ProfileTab, number>> = {
       ...props.head.counts,
       solo: props.pro?.games.length,
@@ -145,60 +194,51 @@ const tabItems = computed(() =>
       href: `/u/${props.head.handle}${key === 'overview' ? '' : `/${key}`}`,
       count: key === 'overview' ? null : (counts[key] ?? null),
     }
-  })
-)
+  }),
+  // A page of its own: the owner makes and finds their lists there.
+  ...(props.head.owner || props.head.counts.tierLists
+    ? [
+        {
+          key: 'tier-lists',
+          label: 'Tier lists',
+          href: `/u/${props.head.handle}/tier-lists`,
+          count: props.head.counts.tierLists,
+        },
+      ]
+    : []),
+])
 
 /* ── Overview ──────────────────────────────────────────────────── */
-const showcases = computed<ShowcaseKey[]>(() =>
-  editing.value && draft.value
-    ? draft.value.showcases.filter((s) => s.on).map((s) => s.key)
-    : (props.overview?.showcases ?? [])
-)
-const has = (key: ShowcaseKey) => {
-  const o = props.overview
-  if (!o) return false
-  switch (key) {
-    case 'pinned':
-      return o.pinned !== null
-    case 'favorites':
-      return o.favorites.length > 0
-    case 'signature':
-      return o.signature.length > 0
-    case 'clips':
-      return o.clips.length > 0
-    case 'builds':
-      return o.builds.length > 0
-    case 'friends':
-      return o.friends.length > 0
-    case 'season':
-      return o.season !== null
-  }
-}
-// The clips lead beside the games: the showcases below keep the rest.
-const columns = computed(() =>
-  overviewColumns(
-    showcases.value.filter(
-      (key) => has(key) && !(props.overview?.games && (key === 'pinned' || key === 'clips'))
-    )
-  )
-)
-/** The clips beside the games: the pinned one first, then the newest. */
-const sideClips = computed(() => {
-  const o = props.overview
-  if (!o) return []
-  return [...(o.pinned ? [o.pinned] : []), ...o.clips.filter((c) => c.id !== o.pinned?.id)].slice(
-    0,
-    3
-  )
+const overview = computed<OverviewData | null>(() => {
+  if (!props.overview || !editing.value || !draft.value || !props.customize) return props.overview
+  const shown = previewOverview(props.overview, draft.value, props.customize, props.names)
+  if (!draftFavorites.value) return shown
+  return { ...shown, favorites: draftFavorites.value.map((s) => ({ ...s, rating: null })) }
 })
-const recentChampions = computed(() =>
-  (props.overview?.games?.champions ?? []).map((c) => ({
-    championId: c.championId,
-    name: props.names[c.championId] ?? '',
-    games: c.games,
-    wins: c.wins,
-  }))
-)
+const shown = computed<ShowcaseKey[]>(() => {
+  const o = overview.value
+  return o ? o.showcases.filter((key) => filled(key, o, o.showcases)) : []
+})
+const layout = computed(() => overviewLayout(shown.value))
+const columns = computed(() => [layout.value.wide, layout.value.narrow].filter((c) => c.length))
+
+function setShowcases(
+  change: (list: ProfileSettings['showcases']) => ProfileSettings['showcases']
+) {
+  if (draft.value) draft.value = { ...draft.value, showcases: change(draft.value.showcases) }
+}
+const putFirst = (key: ShowcaseKey) => {
+  setShowcases((list) => moveShowcase(list, key, 0))
+  void show(key)
+}
+const takeOff = (key: ShowcaseKey) => setShowcases((list) => switchShowcase(list, key, false))
+/** Brings what was just changed into view: a showcase, or the head of the page. */
+async function show(key: ShowcaseKey | 'head') {
+  await nextTick()
+  const block = document.getElementById(key === 'head' ? 'pf-head' : `pf-s-${key}`)
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  block?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+}
 const mainPlate = computed(() => props.head.plates.find((p) => p.main) ?? null)
 const mainPath = computed(() =>
   mainPlate.value ? profilePath(mainPlate.value.gameName, mainPlate.value.tagLine) : null
@@ -206,12 +246,21 @@ const mainPath = computed(() =>
 
 /* ── Favourite four ────────────────────────────────────────────── */
 const picking = ref(false)
-async function saveFavorites(ids: number[]) {
+async function saveFavorites(ids: number[], skins: SkinCard[]) {
   if (!props.customize) return
+  if (editing.value && draft.value) {
+    draft.value = { ...draft.value, favorites: ids }
+    draftFavorites.value = skins
+    picking.value = false
+    void show('favorites')
+    return
+  }
   await save({ ...props.customize.settings, favorites: ids })
   if (!error.value) picking.value = false
 }
-const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? [])
+const currentFavorites = computed<SkinCard[]>(
+  () => draftFavorites.value ?? props.skins?.favorites ?? props.overview?.favorites ?? []
+)
 </script>
 
 <template>
@@ -225,109 +274,71 @@ const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? []
             :editing="editing"
             :names="names"
             @edit="startEditing"
-            @backdrop="panel?.focusBackdrop()"
+            @backdrop="panel?.open('look')"
           />
           <div class="pf-tabs">
             <Tabs :items="tabItems" :active="tab" label="Profile" preserve-scroll />
           </div>
 
-          <!-- Overview: the games first and big, the clips and champions beside them, then the
-               showcases in the owner's order, in two columns. -->
-          <template v-if="tab === 'overview' && !head.pro">
-            <div v-if="overview?.games" class="pf-lead">
-              <ProfileGames
-                :data="overview.games"
+          <!-- Overview: what the owner puts forward. Their first choice across the page, the
+               others in their order in two columns. -->
+          <template v-if="tab === 'overview' && !head.pro && overview">
+            <div v-if="shown.length" class="pf-over">
+              <ShowcaseBlock
+                v-if="layout.lead"
+                :key="layout.lead"
+                :showcase="layout.lead"
+                size="lead"
+                :head="head"
+                :overview="overview"
                 :names="names"
-                :accounts="head.plates.length"
-                :owner="head.owner"
+                :main-path="mainPath"
+                :editing="editing"
+                first
+                @off="takeOff(layout.lead)"
               />
-              <div class="pf-col">
-                <section v-if="sideClips.length" class="pf-sec">
-                  <div class="pf-hr">
-                    <h2 class="pf-h">Clips</h2>
-                    <Link class="meta" :href="`/u/${head.handle}/clips`"
-                      >All {{ head.counts.clips }}</Link
-                    >
-                  </div>
-                  <ClipCards :clips="sideClips" :names="names" />
-                </section>
-                <section v-if="recentChampions.length" class="pf-sec">
-                  <div class="pf-hr">
-                    <h2 class="pf-h">
-                      Champions<span class="n">last {{ overview.games.last.games }} games</span>
-                    </h2>
-                  </div>
-                  <SignatureChampions :champions="recentChampions" :puuid-path="mainPath" />
-                </section>
-              </div>
-            </div>
-            <div v-if="columns.wide.length + columns.narrow.length" class="pf-grid">
-              <div v-for="(column, c) in [columns.wide, columns.narrow]" :key="c" class="pf-col">
-                <template v-for="key in column" :key="key">
-                  <section v-if="key === 'pinned' && overview?.pinned" class="pf-sec">
-                    <h2 class="pf-h">Pinned clip</h2>
-                    <ClipCards :clips="[overview.pinned]" :names="names" pinned />
-                  </section>
-                  <section v-else-if="key === 'favorites'" class="pf-sec">
-                    <h2 class="pf-h">Favourite four</h2>
-                    <FavoriteFour :skins="overview!.favorites" :big="c === 0" />
-                  </section>
-                  <section v-else-if="key === 'signature'" class="pf-sec">
-                    <h2 class="pf-h">Signature champions</h2>
-                    <SignatureChampions :champions="overview!.signature" :puuid-path="mainPath" />
-                  </section>
-                  <section v-else-if="key === 'clips'" class="pf-sec">
-                    <div class="pf-hr">
-                      <h2 class="pf-h">Clips</h2>
-                      <Link class="meta" :href="`/u/${head.handle}/clips`"
-                        >All {{ head.counts.clips }}</Link
-                      >
-                    </div>
-                    <ClipCards :clips="overview!.clips" :names="names" />
-                  </section>
-                  <section v-else-if="key === 'builds'" class="pf-sec">
-                    <div class="pf-hr">
-                      <h2 class="pf-h">Builds</h2>
-                      <Link class="meta" :href="`/u/${head.handle}/builds`"
-                        >All {{ head.counts.builds }}</Link
-                      >
-                    </div>
-                    <BuildList :builds="overview!.builds" :names="names" compact />
-                  </section>
-                  <section v-else-if="key === 'friends'" class="pf-sec">
-                    <div class="pf-hr">
-                      <h2 class="pf-h">
-                        Friends<span class="n num">{{ head.counts.friends }}</span>
-                      </h2>
-                      <Link class="meta" :href="`/u/${head.handle}/friends`"
-                        >All {{ head.counts.friends }}</Link
-                      >
-                    </div>
-                    <FriendRows :friends="overview!.friends" :names="names" />
-                  </section>
-                  <section v-else-if="key === 'season' && overview?.season" class="pf-sec">
-                    <div class="pf-hr">
-                      <h2 class="pf-h">This season</h2>
-                    </div>
-                    <SeasonLine :season="overview.season" />
-                  </section>
-                </template>
+              <div v-if="columns.length" class="pf-grid" :class="{ single: columns.length === 1 }">
+                <div v-for="(column, c) in columns" :key="c" class="pf-col">
+                  <ShowcaseBlock
+                    v-for="key in column"
+                    :key="key"
+                    :showcase="key"
+                    :size="c === 0 ? 'wide' : 'narrow'"
+                    :head="head"
+                    :overview="overview"
+                    :names="names"
+                    :main-path="mainPath"
+                    :editing="editing"
+                    :first="key === shown[0]"
+                    :style="{ order: shown.indexOf(key) }"
+                    @front="putFirst(key)"
+                    @off="takeOff(key)"
+                  />
+                </div>
               </div>
             </div>
             <EmptyState
-              v-else-if="!overview?.games?.games.length && !sideClips.length"
+              v-else
               :title="
-                head.owner
-                  ? 'Your profile is ready to fill'
-                  : `${head.name} has nothing to show yet`
+                editing
+                  ? 'Nothing on your profile yet'
+                  : head.owner
+                    ? 'This is your profile'
+                    : `${head.name} just got here`
               "
               :line="
-                head.owner
-                  ? 'Post a clip from the Invade app, rate your skins, or open Edit profile to choose what shows here.'
-                  : 'Clips, skins and builds they share show up here.'
+                editing
+                  ? 'Add something from the panel.'
+                  : head.owner
+                    ? 'Pick your favourite champion, or play a game with the Invade app open.'
+                    : 'Their games and clips show up here.'
               "
               icon="user"
-            />
+            >
+              <button v-if="head.owner && !editing" type="button" class="btn" @click="startEditing">
+                <Icon name="pencil" />Edit profile
+              </button>
+            </EmptyState>
           </template>
 
           <!-- A verified pro: their solo queue, champions and career, from the pro data. -->
@@ -455,15 +466,20 @@ const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? []
         </div>
 
         <CustomizePanel
-          v-if="editing && draft && customize"
+          v-if="editing && draft && customize && overview"
           ref="panel"
           v-model="draft"
           :customize="customize"
+          :overview="overview"
+          :names="names"
           :premium="head.premium"
+          :dirty="dirty"
           :saving="saving"
           :error="error"
           @save="save(draft)"
-          @cancel="cancel"
+          @cancel="stop"
+          @show="show"
+          @skins="picking = true"
         />
       </div>
     </div>
@@ -472,6 +488,7 @@ const currentFavorites = computed<SkinCard[]>(() => props.skins?.favorites ?? []
       :current="currentFavorites"
       :saving="saving"
       :error="error"
+      :action="editing ? 'Done' : 'Save'"
       @save="saveFavorites"
       @close="picking = false"
     />

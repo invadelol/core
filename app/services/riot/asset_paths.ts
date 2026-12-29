@@ -167,6 +167,10 @@ export function fallbackSources(kind: AssetKind, id: string, release: Release = 
         `${root}/v1/profile-icons/29.jpg`,
       ]
     case 'spell':
+      // Smite once a jungle pet is bought: the game's own icon of each pet's Smite.
+      if (id.startsWith('smite-')) {
+        return [`${CDRAGON}/${release.cdragon}/game/data/spells/icons2d/${id.slice(6)}_smite.png`]
+      }
       return [`${root}/v1/summoner-spell-icons/${id}.png`]
     case 'perk':
     case 'perkstyle':

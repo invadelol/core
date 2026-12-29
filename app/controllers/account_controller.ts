@@ -3,9 +3,13 @@ import accountService from '#services/accounts/account_service'
 import savedService from '#services/social/saved'
 import sessionService, { SESSION_COOKIE, accountOrigin } from '#services/accounts/session_service'
 import { AccountError } from '#services/accounts/errors'
+import { availableProviders } from '#services/accounts/oauth'
 import { FixedWindowLimiter } from '#services/desktop/rate_limiter'
 
 const limiter = new FixedWindowLimiter('account:rl:')
+
+/** Why adding a sign-in method did not go through (`?error=` of the settings page). */
+const LINK_ERRORS = new Set(['taken', 'expired', 'failed', 'unavailable', 'denied', 'busy'])
 
 /**
  * A browser write must come from the site itself: the session cookie is `SameSite=Lax`, and the
@@ -54,8 +58,16 @@ export default class AccountController {
   /** `/account/settings`: League accounts, sign-in, privacy, desktop apps, deletion. */
   async settings(ctx: HttpContext) {
     if (!ctx.invadeUser) return signInFirst(ctx)
+    const error = ctx.request.input('error')
+    const [account, signInEmails] = await Promise.all([
+      accountService.snapshot(ctx.invadeUser),
+      sessionService.emails(ctx.invadeUser.id),
+    ])
     return ctx.inertia.render('account/settings', {
-      account: await accountService.snapshot(ctx.invadeUser),
+      account,
+      signInEmails,
+      signInMethods: availableProviders(),
+      signInError: typeof error === 'string' && LINK_ERRORS.has(error) ? error : null,
       robots: 'noindex, nofollow',
     })
   }

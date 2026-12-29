@@ -14,6 +14,10 @@ export const APP_FAQ: AppQuestion[] = [
     a: 'Invade is a free League of Legends companion app for Windows and macOS, from invade.lol. It opens with the League client, sets your runes, summoner spells and item set in champion select, shows your build path, next skill and objective timers in game, scores every game from 0 to 100 and records your games for clips.',
   },
   {
+    q: 'What is the draft assistant?',
+    a: 'A model that ranks the champions of your role by your own chance to win in the draft you are in: both teams, the bans, your rank, your spot in the draft and your last 150 ranked games. It learned from more than 12 million ranked games. It is in beta in Invade Nightly, the build our testers run beside Invade: to advise you, the app sends the draft and your Riot ID to Invade’s draft server, which reads your ranked games through Riot’s API, and the advice it gives is kept to improve it.',
+  },
+  {
     q: 'Is Invade free?',
     a: 'Yes. There is no subscription and no account to create: Invade reads your profile from the League client on your computer.',
   },

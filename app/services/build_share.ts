@@ -5,6 +5,8 @@ import {
   SITE,
   allItems,
   buildPath,
+  legalRunes,
+  legalSpells,
   withQuery,
   type BuildLink,
 } from '#services/build_link'
@@ -16,6 +18,36 @@ export interface SharedBuild extends BuildLink {
   championName: string
   /** Item id to its name, for every item of the build. */
   itemNames: Record<string, string>
+  /** Spell id to its name, for the build's two spells (empty without them). */
+  spellNames: Record<string, string>
+  /** The rows of the page's two trees (keystones first), as the page draws them; null without runes. */
+  runeTrees: Record<number, number[][]> | null
+}
+
+/**
+ * The build's spells and rune page, each kept only when the live game data knows it (a patch may
+ * have taken a spell or a rune away since): never a reason to refuse the build.
+ */
+async function spellsAndRunes(link: BuildLink) {
+  const [spells, trees] = await Promise.all([
+    link.spells ? riotAssets.names('spell').catch(() => null) : null,
+    link.runes ? riotAssets.runeTrees().catch(() => null) : null,
+  ])
+  const keptSpells = spells && legalSpells(link.spells, spells) ? link.spells : null
+  const keptRunes = trees && legalRunes(link.runes, trees) ? link.runes : null
+  return {
+    spells: keptSpells,
+    spellNames: Object.fromEntries(
+      (keptSpells ?? []).map((id) => [String(id), spells![String(id)]])
+    ) as Record<string, string>,
+    runes: keptRunes,
+    runeTrees: keptRunes
+      ? {
+          [keptRunes[0]]: trees!.styles[keptRunes[0]].rows,
+          [keptRunes[5]]: trees!.styles[keptRunes[5]].rows,
+        }
+      : null,
+  }
 }
 
 /** The build a link names, checked against the live game data; `null` for anything unknown. */
@@ -37,6 +69,7 @@ export async function resolveBuild(link: BuildLink | null): Promise<SharedBuild 
   }
   return {
     ...link,
+    ...(await spellsAndRunes(link)),
     championId: Number(championId),
     championName:
       champions[championId] ?? link.champion.charAt(0).toUpperCase() + link.champion.slice(1),
@@ -46,7 +79,7 @@ export async function resolveBuild(link: BuildLink | null): Promise<SharedBuild 
 
 /** The build's page address, its picture's and its link preview. */
 export function buildSocial(build: SharedBuild) {
-  const page = buildPath('/desktop/build', build)
+  const page = buildPath('/desktop/build', build, '', true)
   const url = `${SITE}${withQuery(page.path, page.query)}`
   const image = buildPath('/og/build', build, '.jpg')
   image.query.set('v', buildCardVersion())

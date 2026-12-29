@@ -777,6 +777,15 @@
     --tint: rgb(var(--loss-rgb) / 0.2);
     --tint-end: rgb(var(--loss-rgb) / 0.065);
   }
+  /* The result word (Win / Loss, or the LP) in the result's colour; remakes stay grey. */
+  .vb .mh-it .iv-mr.win .iv-mr-outcome {
+    color: var(--win);
+    font-weight: 600;
+  }
+  .vb .mh-it .iv-mr.loss .iv-mr-outcome {
+    color: var(--loss);
+    font-weight: 600;
+  }
   .vb .mh-it .iv-mr:focus-visible {
     box-shadow: var(--d-row), var(--focus);
   }

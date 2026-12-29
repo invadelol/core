@@ -1,5 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
-import { desktopPlatform, desktopReleases } from '#services/desktop_release'
+import { SETUP_URL, desktopPlatform, desktopReleases } from '#services/desktop_release'
 import { track } from '#services/openpanel'
 
 export default class DownloadsController {
@@ -19,6 +19,8 @@ export default class DownloadsController {
           platform,
           version: installer.version,
           source: installer.source,
+          // Windows: Invade Setup, or the release's full installer.
+          ...(platform === 'windows' ? { setup: installer.url === SETUP_URL } : {}),
           ...source(request.header('referer')),
         },
         {

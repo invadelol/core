@@ -244,6 +244,17 @@
     --cols: 26px minmax(0, 1fr) 72px 64px;
   }
 }
+@media (max-width: 479px) {
+  /* A narrower figure (shorter bar) leaves the champion's name readable: at 320px "Karthus" was
+     cut to its first letter. */
+  .vb .st-tbl {
+    --cols: 26px minmax(0, 1fr) 116px;
+  }
+  .vb .st-tbl .st-fig {
+    grid-template-columns: minmax(0, 1fr) 52px;
+    gap: 8px;
+  }
+}
 @media (max-width: 767px) {
   .vb .st-tools {
     gap: 12px;

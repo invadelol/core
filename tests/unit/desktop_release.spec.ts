@@ -1,16 +1,26 @@
 import { test } from '@japa/runner'
+import http from 'node:http'
 import net from 'node:net'
 import {
   BUILT_IN_RELEASE,
   DESKTOP_PLATFORMS,
-  DesktopReleases,
+  DesktopReleases as Releases,
+  SETUP_URL,
   desktopPlatform,
   fetchJson,
   isDesktopPlatform,
   parseFeed,
   parseRelease,
+  probeDownload,
   releaseOf,
 } from '#services/desktop_release'
+
+/** Without a probe of its own, a test sees no Invade Setup published (and never asks GitHub). */
+class DesktopReleases extends Releases {
+  constructor(options: ConstructorParameters<typeof Releases>[0] = {}) {
+    super({ probe: async () => false, ...options })
+  }
+}
 
 const base = 'https://github.com/invadelol/releases/releases/download/v0.2.0'
 const asset = (name: string) => ({ name, browser_download_url: `${base}/${name}` })
@@ -277,5 +287,137 @@ test.group('Desktop release: the network', (group) => {
     )
     assert.match(error.message, /no answer within 200 ms/)
     assert.isBelow(performance.now() - started, 600)
+  })
+})
+
+test.group('Desktop release: Invade Setup', () => {
+  /** Where a Windows download goes. */
+  const windows = (releases: DesktopReleases, now?: number) =>
+    releases.installer('windows', now).then((installer) => installer.url)
+  const found = (answers: boolean[]) => {
+    const asked: string[] = []
+    const probe = async (url: string) => {
+      asked.push(url)
+      return answers.length > 1 ? answers.shift()! : answers[0]
+    }
+    return { probe, asked }
+  }
+
+  test('lives at a fixed address on the releases repo', ({ assert }) => {
+    assert.equal(
+      SETUP_URL,
+      'https://github.com/invadelol/releases/releases/download/installer/Invade-Setup.exe'
+    )
+  })
+
+  test('once published, Windows downloads go to it; the Macs keep their disk images', async ({
+    assert,
+  }) => {
+    const { probe, asked } = found([true])
+    const releases = new DesktopReleases({ read: async () => payload('0.4.0'), probe })
+    const installer = await releases.installer('windows')
+    assert.deepEqual(installer, { version: '0.4.0', url: SETUP_URL, source: 'github' })
+    const mac = await releases.installer('mac-arm')
+    assert.equal(mac.url, releaseOf('0.4.0').urls['mac-arm'])
+    assert.deepEqual(asked, [SETUP_URL])
+  })
+
+  test('until it is published, Windows gets the release installer', async ({ assert }) => {
+    const releases = new DesktopReleases({
+      read: async () => payload('0.4.0'),
+      probe: async () => false,
+    })
+    assert.equal(await windows(releases), releaseOf('0.4.0').urls.windows)
+  })
+
+  test('also when the release comes from the update feed', async ({ assert }) => {
+    const { read } = reader({ [API]: fail(403), [FEED]: async () => feed('0.4.2') })
+    const releases = new DesktopReleases({ read, probe: async () => true })
+    assert.equal(await windows(releases), SETUP_URL)
+  })
+
+  test('a check without an answer keeps the last one; a removed setup is followed', async ({
+    assert,
+  }) => {
+    let answer: () => Promise<boolean> = async () => true
+    const releases = new DesktopReleases({
+      read: async () => payload('0.4.0'),
+      probe: () => answer(),
+      readTimeoutMs: 50,
+    })
+    const start = Date.now()
+    const at = (minutes: number) => start + minutes * 60_000
+    // Lets the background read a call started finish.
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(await windows(releases, start), SETUP_URL)
+    await settle()
+
+    answer = () => Promise.reject(new Error('answered 502'))
+    await releases.latest(at(6))
+    await settle()
+    assert.equal(await windows(releases, at(6)), SETUP_URL)
+    await settle()
+
+    answer = async () => false
+    await releases.latest(at(12))
+    await settle()
+    assert.equal(await windows(releases, at(12)), releaseOf('0.4.0').urls.windows)
+    await settle()
+  })
+
+  test('a check that never answers does not hold up the release', async ({ assert }) => {
+    const releases = new DesktopReleases({
+      read: async () => payload('0.4.0'),
+      probe: never,
+      readTimeoutMs: 50,
+      firstWaitMs: 300,
+    })
+    const { value, ms } = await timed(releases.installer('windows'))
+    assert.equal(value.source, 'github')
+    assert.equal(value.url, releaseOf('0.4.0').urls.windows)
+    assert.isBelow(ms, 250)
+  })
+
+  test('before GitHub has answered, Windows gets the built-in release installer', async ({
+    assert,
+  }) => {
+    const releases = new DesktopReleases({
+      read: never,
+      probe: async () => true,
+      readTimeoutMs: 100,
+      firstWaitMs: 20,
+    })
+    const installer = await releases.installer('windows')
+    assert.equal(installer.source, 'built-in')
+    assert.equal(installer.url, BUILT_IN_RELEASE.urls.windows)
+  })
+})
+
+test.group('Desktop release: checking a release file', (group) => {
+  let server: http.Server
+  let origin = ''
+  const methods: string[] = []
+  group.setup(async () => {
+    server = http.createServer((request, response) => {
+      methods.push(request.method ?? '')
+      const status = { '/present': 302, '/missing': 404, '/broken': 502 }[request.url ?? ''] ?? 500
+      if (status === 302) response.setHeader('location', 'http://127.0.0.1:1/elsewhere')
+      response.writeHead(status).end()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    origin = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`
+    return () => new Promise<void>((resolve) => server.close(() => resolve()))
+  })
+
+  test('a redirect to the file means published, 404 means not, anything else is no answer', async ({
+    assert,
+  }) => {
+    assert.isTrue(await probeDownload(`${origin}/present`, 1_000))
+    assert.isFalse(await probeDownload(`${origin}/missing`, 1_000))
+    await assert.rejects(async () => {
+      await probeDownload(`${origin}/broken`, 1_000)
+    }, /answered 502/)
+    // Asks for the headers only, and does not follow the redirect to the file.
+    assert.deepEqual(methods, ['HEAD', 'HEAD', 'HEAD'])
   })
 })
