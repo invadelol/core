@@ -1587,13 +1587,16 @@ the other, and a suspended owner's groups are seen by nobody else. Only the owne
 for anyone else, changing it answers 404 as for a group they cannot see. 20 groups per person, 20
 accounts per group, a name of 1 to 40 characters.
 
-A **group** is `{ "id", "name", "visibility", "owner": <person>, "mine", "members" (how many),
-"faces": [{ "puuid", "name", "tag", "icon" }] (its first five), "at" }`.
+A **group** is `{ "id", "name", "visibility", "crest", "color", "owner": <person>, "mine",
+"members" (how many), "faces": [{ "puuid", "name", "tag", "icon" }] (its first five), "at" }`.
+Its look: `crest` a League profile icon id (shown through `/cdn`), `color` one of `blue`, `green`,
+`red`, `violet`, `amber`, `grey` (each app maps it to its own palette); either may be null.
 
 - `GET /groups` → `{ "mine": [<group>], "public": [<group>] }`: the person's groups and the
   private ones they are in, then the public ones of others (50), newest first.
-- `POST /groups` `{ "name", "visibility"?: "private" }` → 201, the group with its `ranking`.
-  `PUT /groups/:id` `{ "name"?, "visibility"? }` → the group. `DELETE /groups/:id` → 204.
+- `POST /groups` `{ "name", "visibility"?: "private", "crest"?, "color"? }` → 201, the group with
+  its `ranking`. `PUT /groups/:id` `{ "name"?, "visibility"?, "crest"?, "color"? }` (null clears
+  the look) → the group. `DELETE /groups/:id` → 204.
 - `GET /groups/:id` → the group and its `ranking`: every member `{ "puuid", "name", "tag", "icon",
   "solo", "flex", "person": <person> | null (who shows that account), "addedAt" }`, each rank
   `{ "tier", "division", "lp", "wins", "losses" }` or null, ordered by Solo/Duo, then Flex, then
@@ -1679,6 +1682,26 @@ and its best duo (3 games or more). A week without games says so.
 
 `POST /groups/:id/webhook/recap` (owner only; 404 without a webhook, 503 when Discord asks to wait)
 sends it now and answers the group; it counts as that week's recap.
+
+### 15.11 A group's board
+
+`GET /groups/:id/board?period=day|week|season&offset=<minutes>` (whoever sees the group; 422 for
+another period or an `offset` beyond 14 hours) → `{ "period", "since", "evening", "members",
+"events" }`, Solo/Duo only, from the games and the rank snapshots core stores (never Riot: the
+group's page refreshes the ranks). `day`: since the viewer's midnight (`offset` their minutes from
+UTC); `week`: the last 7 days (the default); `season`: since the season's start.
+
+- `members`: one row per member, in the group's order: `{ "puuid", "gain" (LP won or lost over the
+  period, tiers and divisions counted; null when unknown), "ladder", "ladderBefore" (their rank now
+  and at `since` as LP from the bottom of Iron, null unknown), "games", "wins", "kills", "deaths",
+  "assists" (over the period, remakes left out), "last": [true | false] (their last 10 Solo/Duo
+  games this season, newest first), "championId", "role" (most played over the period, else in
+  those last games) }`. The apps rank them and show the gaps from `ladder`.
+- `events`: since last evening (`evening`, 18:00 the day before at `offset`), newest first:
+  `{ "kind": "promoted" | "demoted", "puuid", "at", "tier", "division" }` (a new tier between two
+  snapshots; no division from Master up), `{ "kind": "streak", "puuid", "at", "win", "count" }` (3
+  or more wins or losses in a row, still going, the newest since then) and `{ "kind": "passed",
+  "puuid", "at", "other" }` (below `other` on the ladder last evening, above now).
 
 ## 16. Player tier lists
 

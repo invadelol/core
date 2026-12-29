@@ -301,6 +301,89 @@ class CommunityGames {
     }))
   }
 
+  /**
+   * A group's board (§15.11) from these League accounts' stored Solo/Duo games, remakes left out:
+   * what each did since `since` (games, wins, kills, deaths, assists, most played champion and
+   * role) and their last `last` games of the season, newest first.
+   */
+  async boardOf(
+    puuids: string[],
+    since: number,
+    seasonStart: number,
+    last: number
+  ): Promise<{
+    forms: Map<
+      string,
+      {
+        games: number
+        wins: number
+        kills: number
+        deaths: number
+        assists: number
+        championId: number | null
+        role: string | null
+      }
+    >
+    last: Map<string, { at: number; win: boolean; championId: number; role: string }[]>
+  }> {
+    const forms = new Map()
+    const recent = new Map<
+      string,
+      { at: number; win: boolean; championId: number; role: string }[]
+    >()
+    if (!puuids.length) return { forms, last: recent }
+    const list = puuids.map((p) => `'${escapeClickhouseString(p)}'`).join(',')
+    const seated = (from: number) => `
+      WITH p AS (
+        SELECT match_id, puuid, win, kills, deaths, assists, champion_id, team_position, game_start_ms
+        FROM participants
+        PREWHERE puuid IN (${list})
+        WHERE queue_id = 420 AND game_start_ms >= ${Math.max(0, Math.trunc(from))}
+      )
+      SELECT * FROM p WHERE match_id IN (
+        SELECT match_id FROM matches
+        WHERE match_id IN (SELECT match_id FROM p) AND duration_sec >= ${REMAKE_SECONDS}
+      )`
+    const [period, lastRows] = await Promise.all([
+      rawRows(`
+        SELECT puuid, count(), sum(win), sum(kills), sum(deaths), sum(assists),
+               topK(1)(champion_id), topK(1)(team_position)
+        FROM (${seated(since)}) GROUP BY puuid
+      `),
+      rawRows(`
+        SELECT puuid, game_start_ms, win, champion_id, team_position FROM (${seated(seasonStart)})
+        ORDER BY game_start_ms DESC, match_id DESC
+        LIMIT ${Math.max(1, Math.min(20, Math.trunc(last)))} BY puuid
+      `),
+    ])
+    for (const row of period) {
+      const champion = (row[6] as unknown[])[0]
+      const role = (row[7] as unknown[])[0]
+      forms.set(String(row[0]), {
+        games: Number(row[1]),
+        wins: Number(row[2]),
+        kills: Number(row[3]),
+        deaths: Number(row[4]),
+        assists: Number(row[5]),
+        championId: champion === undefined ? null : Number(champion),
+        role: role ? String(role) : null,
+      })
+    }
+    for (const row of lastRows) {
+      const puuid = String(row[0])
+      recent.set(puuid, [
+        ...(recent.get(puuid) ?? []),
+        {
+          at: Number(row[1]),
+          win: Number(row[2]) === 1,
+          championId: Number(row[3]),
+          role: String(row[4] ?? ''),
+        },
+      ])
+    }
+    return { forms, last: recent }
+  }
+
   /** Who of a stored game's players are these League accounts, with their champion and side. */
   async seats(matchId: string, puuids: string[]) {
     if (!puuids.length) return []

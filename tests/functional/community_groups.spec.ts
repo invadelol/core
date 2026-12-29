@@ -71,6 +71,7 @@ test.group('Community groups', (group) => {
     duosOf: communityGames.duosOf,
     formOf: communityGames.formOf,
     championsOf: communityGames.championsOf,
+    boardOf: communityGames.boardOf,
     deliver: groupPosts.deliver,
     postSync: groupPosts.sync,
     champions: groupPosts.champions,
@@ -152,6 +153,7 @@ test.group('Community groups', (group) => {
       duosOf: stand.duosOf,
       formOf: stand.formOf,
       championsOf: stand.championsOf,
+      boardOf: stand.boardOf,
     })
     Object.assign(groupPosts, {
       deliver: stand.deliver,
@@ -705,6 +707,113 @@ test.group('Community groups', (group) => {
     assert.isNull(all.since)
     await expectStatus(ember.app.get(`${API}/groups/${made.id}/stats?period=year`), 422)
     await expectStatus(cinder.app.get(`${API}/groups/${made.id}/stats`), 404)
+  })
+
+  test('a group’s look: a crest and a colour, chosen and changed by its owner', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const plain = await create(ember, { name: 'Plain' })
+    assert.isNull(plain.crest)
+    assert.isNull(plain.color)
+    const made = await create(ember, { name: 'Looks', crest: 4568, color: 'amber' })
+    assert.equal(made.crest, 4568)
+    assert.equal(made.color, 'amber')
+    const changed = await bodyOf(ember.app.put(`${API}/groups/${made.id}`, { color: 'blue' }))
+    assert.equal(changed.crest, 4568)
+    assert.equal(changed.color, 'blue')
+    const cleared = await bodyOf(ember.app.put(`${API}/groups/${made.id}`, { crest: null }))
+    assert.isNull(cleared.crest)
+    await expectStatus(ember.app.put(`${API}/groups/${made.id}`, { color: 'pink' }), 422)
+    await expectStatus(ember.app.put(`${API}/groups/${made.id}`, { crest: -1 }), 422)
+    await expectStatus(ember.app.put(`${API}/groups/${made.id}`, { crest: '12' }), 422)
+  })
+
+  test('a group’s board: LP won over a period, last games, and what happened since last evening', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const cinder = await member(http, 'Cinder')
+    const a = await league('Alpha')
+    const b = await league('Bravo')
+    const made = await create(ember, { name: 'Board' })
+    for (const riotId of ['Alpha#EUW', 'Bravo#EUW']) {
+      await expectStatus(add(ember, made.id, riotId), 200)
+    }
+    const hour = 3_600_000
+    const now = Date.now()
+    const snapshot = (puuid: string, tier: string, division: string, lp: number, at: number) =>
+      db.table('riot_rank').insert({
+        puuid,
+        queue_type: 'RANKED_SOLO_5x5',
+        tier,
+        division,
+        league_points: lp,
+        wins: 30,
+        losses: 20,
+        fetched_at: new Date(at),
+      })
+    // Alpha climbs past Bravo into Gold since last evening; Bravo slips.
+    await snapshot(a, 'SILVER', 'I', 60, now - 10 * 24 * hour)
+    await snapshot(a, 'GOLD', 'IV', 30, now - 5 * 60_000)
+    await snapshot(b, 'SILVER', 'I', 90, now - 10 * 24 * hour)
+    await snapshot(b, 'SILVER', 'I', 70, now - 5 * 60_000)
+    let asked: { since: number; last: number } | null = null
+    communityGames.boardOf = (async (_p: string[], since: number, _s: number, last: number) => {
+      asked = { since, last }
+      return {
+        forms: new Map([
+          [
+            a,
+            {
+              games: 3,
+              wins: 3,
+              kills: 20,
+              deaths: 5,
+              assists: 15,
+              championId: 103,
+              role: 'MIDDLE',
+            },
+          ],
+        ]),
+        last: new Map([
+          [
+            a,
+            [0, 1, 2].map((i) => ({
+              at: now - (i + 1) * hour,
+              win: true,
+              championId: 103,
+              role: 'MIDDLE',
+            })),
+          ],
+        ]),
+      }
+    }) as never
+
+    const board = await bodyOf(
+      ember.app.get(`${API}/groups/${made.id}/board?period=week&offset=60`)
+    )
+    assert.equal(board.period, 'week')
+    assert.closeTo(board.since, now - 7 * 24 * hour, 60_000)
+    assert.equal(asked!.last, 10)
+    const alpha = board.members.find((m: any) => m.puuid === a)
+    const bravo = board.members.find((m: any) => m.puuid === b)
+    assert.equal(alpha.gain, 70)
+    assert.equal(alpha.games, 3)
+    assert.deepEqual(alpha.last, [true, true, true])
+    assert.equal(alpha.championId, 103)
+    assert.equal(bravo.gain, -20)
+    assert.equal(bravo.games, 0)
+    assert.includeMembers(
+      board.events.map((e: any) => e.kind),
+      ['promoted', 'streak', 'passed']
+    )
+
+    await expectStatus(ember.app.get(`${API}/groups/${made.id}/board?period=year`), 422)
+    await expectStatus(ember.app.get(`${API}/groups/${made.id}/board?offset=2000`), 422)
+    await expectStatus(cinder.app.get(`${API}/groups/${made.id}/board`), 404)
   })
 
   test('the week’s recap goes to the channel by hand, and by itself once on Monday', async ({

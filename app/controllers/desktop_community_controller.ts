@@ -13,6 +13,7 @@ import recommend from '#services/community/recommend'
 import notify from '#services/community/notify'
 import privacyService from '#services/community/privacy'
 import communityGroups, { DUO_PERIODS, DUO_QUEUES } from '#services/community/groups'
+import { BOARD_PERIODS } from '#services/community/group_board'
 import { FEED_TABS, type FeedTab } from '#services/community/types'
 
 /**
@@ -407,6 +408,21 @@ export default class DesktopCommunityController {
         throw AccountError.invalid('Choose a period and a queue.')
       }
       return communityGroups.stats(String(ctx.params.id), user.id, period, queue, offset)
+    })
+  }
+
+  async groupBoard(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) => {
+      const period = ctx.request.input('period', 'week')
+      const offset = Number(ctx.request.input('offset', 0))
+      if (
+        !BOARD_PERIODS.includes(period) ||
+        !Number.isInteger(offset) ||
+        Math.abs(offset) > 14 * 60
+      ) {
+        throw AccountError.invalid('Choose a period.')
+      }
+      return communityGroups.board(String(ctx.params.id), user.id, period, offset)
     })
   }
 

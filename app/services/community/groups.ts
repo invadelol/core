@@ -31,6 +31,14 @@ import { UUID } from '#services/social/cards'
 import { SEASON_START_MS } from '#config/constants'
 import { latestPatch, patchStart } from '#services/ranked_games_service'
 import { titlesOf } from '#services/community/group_titles'
+import {
+  BOARD_LAST,
+  boardEvents,
+  boardMembers,
+  boardSince,
+  eveningBefore,
+  type BoardPeriod,
+} from '#services/community/group_board'
 import { plainQuery } from '#services/community/sql'
 import { groupInsider } from '#services/community/privacy'
 import type { Person } from '#services/community/types'
@@ -45,6 +53,11 @@ import type { Person } from '#services/community/types'
 
 export const GROUP_VISIBILITIES = ['private', 'public'] as const
 export type GroupVisibility = (typeof GROUP_VISIBILITIES)[number]
+/** A group's colour: a key the apps map to their palette. */
+export const GROUP_COLORS = ['blue', 'green', 'red', 'violet', 'amber', 'grey'] as const
+export type GroupColor = (typeof GROUP_COLORS)[number]
+/** The highest profile icon id a crest may be. */
+const MAX_CREST = 100_000
 
 /** Groups one person may own. */
 export const MAX_GROUPS = 20
@@ -90,6 +103,9 @@ export interface Group {
   id: string
   name: string
   visibility: GroupVisibility
+  /** Its crest, a League profile icon id; null: none chosen. */
+  crest: number | null
+  color: GroupColor | null
   owner: Person | null
   /** The viewer owns it (may change it). */
   mine: boolean
@@ -218,6 +234,22 @@ function visibilityOf(value: unknown): GroupVisibility {
   return value as GroupVisibility
 }
 
+function crestOf(value: unknown): number | null {
+  if (value === null) return null
+  if (!Number.isInteger(value) || (value as number) < 0 || (value as number) > MAX_CREST) {
+    throw AccountError.invalid("A group's crest is a profile icon.")
+  }
+  return value as number
+}
+
+function colorOf(value: unknown): GroupColor | null {
+  if (value === null) return null
+  if (!GROUP_COLORS.includes(value as GroupColor)) {
+    throw AccountError.invalid(`A group's colour is one of ${GROUP_COLORS.join(', ')}.`)
+  }
+  return value as GroupColor
+}
+
 /** A Riot ID's two halves, trimmed: `Name#TAG`. */
 function riotIdOf(body: Row) {
   const gameName = typeof body.gameName === 'string' ? body.gameName.trim() : ''
@@ -331,6 +363,8 @@ class CommunityGroups {
       id: String(row.id),
       name: String(row.name),
       visibility: row.visibility as GroupVisibility,
+      crest: row.crest === null || row.crest === undefined ? null : Number(row.crest),
+      color: (row.color as GroupColor | null | undefined) ?? null,
       owner: owners.get(String(row.owner_id)) ?? null,
       mine: String(row.owner_id) === viewerId,
       members: Number(row.members) || 0,
@@ -340,7 +374,7 @@ class CommunityGroups {
   }
 
   private groupsSql(where: string, limit: number) {
-    return `SELECT g.id, g.owner_id, g.name, g.visibility, g.created_at,
+    return `SELECT g.id, g.owner_id, g.name, g.visibility, g.crest, g.color, g.created_at,
         (SELECT count(*) FROM invade_group_member c WHERE c.group_id = g.id) AS members
       FROM invade_group g JOIN invade_user u ON u.id = g.owner_id
       WHERE ${where} AND ${NOT_BLOCKED}
@@ -566,6 +600,8 @@ class CommunityGroups {
   async create(viewerId: string, body: Row) {
     const name = nameOf(body.name)
     const visibility = body.visibility === undefined ? 'private' : visibilityOf(body.visibility)
+    const crest = body.crest === undefined ? null : crestOf(body.crest)
+    const color = body.color === undefined ? null : colorOf(body.color)
     const id = await db.transaction(async (trx) => {
       // One at a time per person, so the limit holds under a double click.
       await trx.rawQuery('SELECT pg_advisory_xact_lock(hashtext(:key))', {
@@ -577,7 +613,7 @@ class CommunityGroups {
       }
       const [created] = await trx
         .table('invade_group')
-        .insert({ owner_id: viewerId, name, visibility })
+        .insert({ owner_id: viewerId, name, visibility, crest, color })
         .returning('id')
       return String(created.id ?? created)
     })
@@ -589,6 +625,8 @@ class CommunityGroups {
     const changes: Row = {}
     if (body.name !== undefined) changes.name = nameOf(body.name)
     if (body.visibility !== undefined) changes.visibility = visibilityOf(body.visibility)
+    if (body.crest !== undefined) changes.crest = crestOf(body.crest)
+    if (body.color !== undefined) changes.color = colorOf(body.color)
     if (Object.keys(changes).length) {
       await db
         .from('invade_group')
@@ -677,6 +715,76 @@ class CommunityGroups {
       titles: titlesOf(forms, duos),
       stored: found.stored,
       oldest: found.oldest,
+    }
+  }
+
+  /**
+   * A group's board over a period (§15.11): each member's LP won, record, KDA, last games and
+   * main champion, and what happened since last evening. From the games and the ranks core
+   * stores (the group's page refreshes the ranks). `offset`: the viewer's minutes from UTC.
+   */
+  async board(
+    groupId: string,
+    viewerId: string,
+    period: BoardPeriod,
+    offset = 0,
+    now = Date.now()
+  ) {
+    await this.row(groupId, viewerId)
+    const members = await db.from('invade_group_member').where('group_id', groupId).select('puuid')
+    const puuids = members.map((m) => String(m.puuid))
+    const since = boardSince(period, now, offset, SEASON_START_MS)
+    const evening = eveningBefore(now, offset)
+    const [games, ranks] = await Promise.all([
+      communityGames.boardOf(puuids, since, SEASON_START_MS, BOARD_LAST),
+      puuids.length
+        ? db.rawQuery(
+            // The snapshots since last evening (for the events), and each member's last one
+            // before last evening and before the period's start (for the gains).
+            `SELECT puuid, tier, division, league_points, fetched_at FROM riot_rank
+             WHERE puuid = ANY(:puuids::text[]) AND queue_type = 'RANKED_SOLO_5x5'
+               AND fetched_at >= :evening
+             UNION
+             SELECT * FROM (
+               SELECT DISTINCT ON (puuid) puuid, tier, division, league_points, fetched_at
+               FROM riot_rank
+               WHERE puuid = ANY(:puuids::text[]) AND queue_type = 'RANKED_SOLO_5x5'
+                 AND fetched_at < :evening
+               ORDER BY puuid, fetched_at DESC
+             ) e
+             UNION
+             SELECT * FROM (
+               SELECT DISTINCT ON (puuid) puuid, tier, division, league_points, fetched_at
+               FROM riot_rank
+               WHERE puuid = ANY(:puuids::text[]) AND queue_type = 'RANKED_SOLO_5x5'
+                 AND fetched_at <= :since
+               ORDER BY puuid, fetched_at DESC
+             ) s
+             ORDER BY puuid, fetched_at`,
+            { puuids, evening: new Date(evening), since: new Date(since) }
+          )
+        : { rows: [] },
+    ])
+    const snapshots: RankSnapshot[] = (ranks.rows as Row[]).map((r) => ({
+      puuid: String(r.puuid),
+      tier: String(r.tier),
+      division: r.division === null ? null : String(r.division),
+      lp: Number(r.league_points),
+      at: new Date(r.fetched_at as string).getTime(),
+    }))
+    return {
+      period,
+      since,
+      evening,
+      members: boardMembers({
+        puuids,
+        since,
+        now,
+        snapshots,
+        forms: games.forms,
+        last: games.last,
+      }),
+      events: boardEvents({ since: evening, now, snapshots, last: games.last }),
     }
   }
 
