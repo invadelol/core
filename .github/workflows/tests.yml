@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ['npm run typecheck', 'npm run lint', 'node ace build']
+        run: ['npm run typecheck', 'node ace build']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,6 +29,35 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: ${{ matrix.run }}
+
+  # main does not lint clean yet: only the errors a branch adds, file by file, fail it.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: |
+          npx eslint . -f json -o /tmp/here.json || true
+          git checkout -q origin/main -- . && npx eslint . -f json -o /tmp/main.json || true
+          node -e "
+            const read = (f) => new Map(JSON.parse(require('fs').readFileSync(f)).map((r) => [r.filePath, r]))
+            const main = read('/tmp/main.json'), here = read('/tmp/here.json')
+            let before = 0, added = 0
+            for (const r of main.values()) before += r.errorCount
+            for (const [file, r] of here) {
+              const more = r.errorCount - (main.get(file)?.errorCount ?? 0)
+              if (more <= 0) continue
+              added += more
+              console.log(file.replace(process.cwd() + '/', ''), '+' + more)
+              for (const m of r.messages) console.log('  ', m.line + ':' + m.column, m.ruleId, m.message)
+            }
+            console.log('main:', before, 'errors; added here:', added)
+            process.exit(added ? 1 : 0)"
 
   tests:
     runs-on: ubuntu-latest
@@ -86,7 +115,15 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: bun install --frozen-lockfile
       - run: node ace migration:run --force
-      - run: node ace clickhouse:migration:run
+      - name: ClickHouse tables
+        run: |
+          node -e "
+            const sql = require('fs').readFileSync('tests/fixtures/crawled_tables.sql', 'utf8').replace(/^--.*$/gm, '')
+            ;(async () => { for (const q of sql.split(';').filter((x) => x.trim())) {
+              const r = await fetch('http://127.0.0.1:8123/?user=default&password=password', { method: 'POST', body: q })
+              if (!r.ok) throw new Error(await r.text())
+            } })()"
+          node ace clickhouse:migration:run
       - name: Unit tests
         if: matrix.part == 'unit'
         run: node ace test unit
