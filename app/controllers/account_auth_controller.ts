@@ -18,6 +18,7 @@ import { FixedWindowLimiter } from '#services/desktop/rate_limiter'
 import { sameOrigin } from '#controllers/account_controller'
 import { track } from '#services/openpanel'
 import moderation from '#services/moderation/moderation'
+import groupDiscord, { INSTALL_STATE } from '#services/community/group_discord'
 
 const FLOW_COOKIE = 'invade_oauth'
 const limiter = new FixedWindowLimiter('account:rl:')
@@ -73,6 +74,16 @@ export default class AccountAuthController {
   async callback(ctx: HttpContext) {
     const { params, request, response } = ctx
     if (!isProvider(params.provider)) return response.notFound()
+    // Invade's bot added to a server for a group (group_discord.ts), not a sign-in: the flow
+    // cookie, if any, is left as it is.
+    const install = request.input('state')
+    if (
+      params.provider === 'discord' &&
+      typeof install === 'string' &&
+      install.startsWith(INSTALL_STATE)
+    ) {
+      return this.groupInstalled(ctx, install)
+    }
     const flow = request.encryptedCookie(FLOW_COOKIE) as OAuthFlow | null
     const failed = (error: string) =>
       response.redirect(`${flow?.linkTo ? '/account/settings' : '/signin'}?error=${error}`)
@@ -130,6 +141,23 @@ export default class AccountAuthController {
       logger.warn({ err: error, provider: flow.provider }, 'sign-in failed')
       return failed('failed')
     }
+  }
+
+  /** Back from adding Invade's bot to a server: the page says to go back to the app. */
+  private async groupInstalled({ inertia, request, response }: HttpContext, state: string) {
+    response.header('Cache-Control', 'no-store')
+    const allowed = await limiter.hit('group-bot:ip', request.ip(), 30)
+    const done = !allowed.allowed
+      ? ({ ok: false, error: 'busy' } as const)
+      : request.input('error')
+        ? ({ ok: false, error: 'denied' } as const)
+        : await groupDiscord.installed(state, request.input('code'))
+    return inertia.render('account/discord_group', {
+      error: done.ok ? null : done.error,
+      group: done.ok ? done.group : null,
+      guild: done.ok ? done.guild : null,
+      robots: 'noindex, nofollow',
+    })
   }
 
   /**

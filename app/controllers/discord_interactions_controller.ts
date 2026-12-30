@@ -2,6 +2,8 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { KeyObject } from 'node:crypto'
 import env from '#start/env'
 import betaProgram from '#services/discord/beta_program'
+import groupDiscord from '#services/community/group_discord'
+import { ggOf } from '#services/community/discord_webhooks'
 import { publicKeyFrom, signedByDiscord } from '#services/discord/signature'
 
 /** The Invade application's public key (its `verify_key`); `DISCORD_PUBLIC_KEY` overrides it. */
@@ -18,7 +20,7 @@ function key() {
 
 /**
  * Discord's interactions endpoint for the Invade bot: buttons, forms and slash commands on the
- * community server. Every request must carry Discord's signature over the raw body.
+ * community server, and the GG buttons under the games it posts in groups' channels. Every request must carry Discord's signature over the raw body.
  */
 export default class DiscordInteractionsController {
   /**
@@ -38,6 +40,10 @@ export default class DiscordInteractionsController {
       interaction = JSON.parse(raw)
     } catch {
       return response.badRequest({ error: 'invalid body' })
+    }
+    // A GG under a group's game (a button of a message the bot posted in a group's channel).
+    if (interaction?.type === 3 && ggOf(interaction.data?.custom_id)) {
+      return response.ok(await groupDiscord.gg(interaction))
     }
     return response.ok(await betaProgram.handle(interaction))
   }

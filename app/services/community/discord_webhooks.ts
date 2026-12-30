@@ -113,6 +113,10 @@ const WORDS = {
     record: (w: number, g: number) => `${w} won out of ${g}`,
     gameWon: 'won',
     gameLost: 'lost',
+    hello: (group: string, n: number) =>
+      `Hi ${group}. I follow the ${n === 1 ? 'one member' : `${n} members`}, and post here.`,
+    gg: 'GG',
+    seeGame: 'See the game',
   },
   fr: {
     won: (who: string) => `${who} ${who.includes(' et ') ? 'ont gagné' : 'a gagné'}`,
@@ -166,6 +170,10 @@ const WORDS = {
     record: (w: number, g: number) => `${w} gagnée${w > 1 ? 's' : ''} sur ${g}`,
     gameWon: 'gagnée',
     gameLost: 'perdue',
+    hello: (group: string, n: number) =>
+      `Salut ${group}. Je suis ${n === 1 ? 'le seul membre' : `les ${n}`}, je poste ici.`,
+    gg: 'GG',
+    seeGame: 'Voir la partie',
   },
 }
 
@@ -485,4 +493,79 @@ export function dayMessage(
       },
     ],
   }
+}
+
+// --- through Invade's bot (pure) --------------------------------------------------------------
+
+/** A GG button's id: `grp:gg:<group>:<match>` (Discord gives it back when it is pressed). */
+export const GG_PREFIX = 'grp:gg:'
+const GG_ID =
+  /^grp:gg:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):([A-Z0-9]{2,8}_\d{1,16})$/
+
+export const ggId = (groupId: string, matchId: string) => `${GG_PREFIX}${groupId}:${matchId}`
+
+/** The group and game of a GG button's id, or null when it is not one. */
+export function ggOf(customId: unknown) {
+  const match = typeof customId === 'string' ? GG_ID.exec(customId) : null
+  return match ? { groupId: match[1], matchId: match[2] } : null
+}
+
+export const ggLabel = (count: number) => (count > 0 ? `GG ${count}` : 'GG')
+
+/**
+ * A message as the bot sends it: a webhook's own name and picture dropped (the bot has its own),
+ * and the buttons under it, when it has any.
+ */
+export function botMessage(message: object, components: object[] = []) {
+  const rest: Record<string, unknown> = { ...message }
+  delete rest.username
+  delete rest.avatar_url
+  return components.length ? { ...rest, components } : rest
+}
+
+/**
+ * The bot's message of a ranked game: the webhook's, with the first member's share card as its
+ * picture, and under it a GG button and a link to the game.
+ */
+export function botGameMessage(
+  groupId: string,
+  game: PostGame,
+  champions: Record<string, string>,
+  locale: PostLocale,
+  groupName: string
+) {
+  const message = gameMessage(game, champions, locale, groupName)
+  const first = game.players[0]
+  const [embed] = message.embeds
+  const card = `${accountOrigin()}/og/match/${encodeURIComponent(game.matchId)}/${encodeURIComponent(`${first.name}-${first.tag}`)}.jpg`
+  return botMessage({ ...message, embeds: [{ ...embed, image: { url: card } }] }, [
+    {
+      type: 1,
+      components: [
+        { type: 2, style: 2, label: ggLabel(0), custom_id: ggId(groupId, game.matchId) },
+        { type: 2, style: 5, label: WORDS[locale].seeGame, url: embed.url },
+      ],
+    },
+  ])
+}
+
+/** The bot's first message in a channel it was given. */
+export function helloMessage(groupName: string, members: number, locale: PostLocale) {
+  return {
+    allowed_mentions: { parse: [] },
+    content: WORDS[locale].hello(groupName, members).slice(0, 2000),
+  }
+}
+
+/** A message's buttons with one GG button's count changed (the others kept as they are). */
+export function withGgCount(components: unknown, customId: string, count: number) {
+  if (!Array.isArray(components)) return []
+  return components.map((row: any) => ({
+    ...row,
+    components: Array.isArray(row?.components)
+      ? row.components.map((c: any) =>
+          c?.custom_id === customId ? { ...c, label: ggLabel(count) } : c
+        )
+      : [],
+  }))
 }

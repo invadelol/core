@@ -7,6 +7,8 @@ import replayGuard from '#services/desktop/signing'
 import communityGames from '#services/community/games'
 import communityGroups, { MAX_MEMBERS } from '#services/community/groups'
 import groupPosts from '#services/community/group_posts'
+import groupDiscord from '#services/community/group_discord'
+import { ggId } from '#services/community/discord_webhooks'
 import type { Delivery } from '#services/community/discord_webhooks'
 import { AccountError } from '#services/accounts/errors'
 import Summoner from '#models/summoner'
@@ -500,6 +502,140 @@ test.group('Community groups', (group) => {
     cleared.assertStatus(200)
     assert.isNull(cleared.body().webhook)
     await expectStatus(ember.app.post(`${hook}/test`, {}), 404)
+  })
+
+  test('the owner adds Invade’s bot to a server, picks a channel, and games go there', async ({
+    client: http,
+    assert,
+  }) => {
+    const GUILD = '200000000000000001'
+    const SOLOQ = '200000000000000002'
+    const own = {
+      discord: groupDiscord.discord,
+      config: groupDiscord.config,
+      exchange: groupDiscord.exchange,
+      bot: groupPosts.bot,
+    }
+    const sent: { channel: string; body: any }[] = []
+    let answer: Delivery = { ok: true }
+    groupDiscord.config = () => ({ clientId: '200000000000000009', secret: 'secret' })
+    groupDiscord.exchange = async () => ({ id: GUILD, name: 'La Cave' })
+    groupDiscord.discord = {
+      channels: async () => [
+        { id: '200000000000000003', name: 'voice', type: 2 },
+        { id: SOLOQ, name: 'soloq', type: 0, position: 1 },
+      ],
+    } as never
+    groupPosts.bot = async (channel, body) => {
+      sent.push({ channel, body })
+      return answer
+    }
+    try {
+      const ember = await member(http, 'Ember')
+      const cinder = await member(http, 'Cinder')
+      const a = await league('Alpha')
+      const made = await create(ember, { name: 'La Cave', visibility: 'public' })
+      await expectStatus(add(ember, made.id, 'Alpha#EUW'), 200)
+      const base = `${API}/groups/${made.id}/discord`
+
+      await expectStatus(cinder.app.post(`${base}/install`, {}), 404)
+      const install = await bodyOf(ember.app.post(`${base}/install`, {}))
+      const url = new URL(install.url)
+      assert.equal(url.searchParams.get('scope'), 'identify bot')
+      const state = String(url.searchParams.get('state'))
+      assert.notInclude(state, made.id)
+
+      // Before the server: no channel to list, nothing to pick.
+      await expectStatus(ember.app.get(`${base}/channels`), 404)
+      assert.deepEqual(await groupDiscord.installed(state, 'code'), {
+        ok: true,
+        group: 'La Cave',
+        guild: 'La Cave',
+      })
+      const shown = await bodyOf(ember.app.get(`${API}/groups/${made.id}`))
+      assert.deepEqual(shown.discord, {
+        guildId: GUILD,
+        guildName: 'La Cave',
+        channelId: null,
+        channelName: null,
+      })
+      assert.isNull(shown.webhook)
+      assert.notProperty(await bodyOf(cinder.app.get(`${API}/groups/${made.id}`)), 'discord')
+
+      const listed = await bodyOf(ember.app.get(`${base}/channels`))
+      assert.deepEqual(listed.channels, [{ id: SOLOQ, name: 'soloq' }])
+      await expectStatus(ember.app.put(`${base}/channel`, { channelId: '200000000000000003' }), 422)
+      await expectStatus(cinder.app.put(`${base}/channel`, { channelId: SOLOQ }), 404)
+
+      // The bot may not post there: nothing is kept.
+      answer = { ok: false, gone: true }
+      await expectStatus(ember.app.put(`${base}/channel`, { channelId: SOLOQ }), 422)
+      answer = { ok: true }
+      const chosen = await bodyOf(
+        ember.app.put(`${base}/channel`, { channelId: SOLOQ, locale: 'fr' })
+      )
+      assert.equal(chosen.webhook.via, 'bot')
+      assert.equal(chosen.discord.channelName, 'soloq')
+      assert.equal(sent.at(-1)?.channel, SOLOQ)
+      assert.equal(
+        sent.at(-1)?.body.content,
+        'Salut La Cave. Je suis le seul membre, je poste ici.'
+      )
+
+      sent.length = 0
+      const now = Date.now()
+      stored = [{ matchId: 'EUW1_7', puuid: a, at: now + 3000, queueId: 420 }]
+      const round = await groupPosts.round(now + 10_000)
+      assert.equal(round.posted, 1)
+      assert.lengthOf(posts, 0)
+      const game = sent[0].body
+      assert.notProperty(game, 'username')
+      assert.equal(game.components[0].components[0].custom_id, ggId(made.id, 'EUW1_7'))
+
+      // A GG under it, then the same person again: counted once, then taken back.
+      const press = (user: string) =>
+        groupDiscord.gg({
+          type: 3,
+          channel_id: SOLOQ,
+          member: { user: { id: user } },
+          data: { custom_id: ggId(made.id, 'EUW1_7') },
+          message: { components: game.components },
+        })
+      assert.equal(
+        ((await press('300000000000000001')) as any).data.components[0].components[0].label,
+        'GG 1'
+      )
+      assert.equal(
+        ((await press('300000000000000002')) as any).data.components[0].components[0].label,
+        'GG 2'
+      )
+      assert.equal(
+        ((await press('300000000000000001')) as any).data.components[0].components[0].label,
+        'GG 1'
+      )
+      // From another channel: nothing changes.
+      assert.deepEqual(
+        await groupDiscord.gg({
+          type: 3,
+          channel_id: '200000000000000003',
+          member: { user: { id: '300000000000000003' } },
+          data: { custom_id: ggId(made.id, 'EUW1_7') },
+          message: { components: game.components },
+        }),
+        { type: 6 }
+      )
+
+      const cleared = await bodyOf(ember.app.delete(`${API}/groups/${made.id}/webhook`))
+      assert.isNull(cleared.webhook)
+      assert.isNull(cleared.discord)
+    } finally {
+      Object.assign(groupDiscord, {
+        discord: own.discord,
+        config: own.config,
+        exchange: own.exchange,
+      })
+      groupPosts.bot = own.bot
+    }
   })
 
   test('each new ranked game goes once to the channel, with every member in it', async ({

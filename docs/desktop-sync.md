@@ -1638,6 +1638,28 @@ Its look: `crest` a League profile icon id (shown through `/cdn`), `color` one o
   a link to the game on the site. A game core cannot read yet waits for the next round, Discord
   asking to wait stops that group's round, a webhook Discord no longer knows is marked broken.
   Production runs it; elsewhere `GROUP_WEBHOOKS_ENABLED=true`.
+- **Invade's bot instead of a webhook.** `POST /groups/:id/discord/install` (owner; 503
+  `E_DISCORD_UNAVAILABLE` when the bot is not set up) → `{ "url" }`: Discord's page that adds the
+  bot to one of the owner's servers (scopes `identify bot`; view channels, send messages, embed
+  links, attach files, read history). Its `state` is encrypted by core (the group and its owner,
+  ten minutes) and starts with `grp.`; Discord sends the owner back to the sign-in's callback
+  (`/auth/discord/callback`), which hands such a state to the group, not to the sign-in. The code
+  is exchanged at once and the server is the one Discord's answer names, never the address's
+  `guild_id`. The page says to go back to the app. The owner's `GET /groups/:id` then carries
+  `discord: { "guildId", "guildName", "channelId", "channelName" } | null`.
+  `GET /groups/:id/discord/channels` (owner; 404 without a server, or when the bot left it, which
+  forgets it) → `{ "channels": [{ "id", "name" }] }`, the text and announcement channels in the
+  server's order. `PUT /groups/:id/discord/channel` `{ "channelId", "locale", "timeZone"? }`
+  (owner; 422 for a channel not in the server, or one the bot may not post in): the bot says hello
+  there, and the group's posts go there from now on instead of any webhook (`webhook.via` is
+  `bot`; the settings, preview, test and recaps above are the channel's either way; a first channel
+  gets the same defaults). The bot's game posts add the first member's share card
+  (`/og/match/…`) and, under it, a GG button and a link to the game. A GG counts once per Discord
+  person and a second press takes it back; the button shows the count (`invade_group_gg`), only in
+  the group's own channel. `DELETE /groups/:id/webhook` drops the server and its channel too. The
+  bot is the sign-in's application: `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`, with
+  `DISCORD_BOT_TOKEN` of that same application, whose interactions come to
+  `/api/desktop/discord/interactions`.
 
 Per device and hour: 120 group changes (reads count with the community's), 20 webhook settings
 and tests (each posts to Discord).

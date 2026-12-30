@@ -395,6 +395,24 @@ export default class DesktopCommunityController {
     )
   }
 
+  async groupDiscordInstall(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.webhook, (user) =>
+      communityGroups.discordInstall(String(ctx.params.id), user.id)
+    )
+  }
+
+  async groupDiscordChannels(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.webhook, (user) =>
+      communityGroups.discordChannels(String(ctx.params.id), user.id)
+    )
+  }
+
+  async setGroupDiscordChannel(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.webhook, (user) =>
+      communityGroups.setDiscordChannel(String(ctx.params.id), user.id, ctx.request.body())
+    )
+  }
+
   async groupGames(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.read, (user) =>
       communityGroups.games(

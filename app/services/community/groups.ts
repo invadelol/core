@@ -11,9 +11,12 @@ import moderation from '#services/moderation/moderation'
 import communityPeople from '#services/community/people'
 import communityGames from '#services/community/games'
 import groupPosts from '#services/community/group_posts'
+import groupDiscord from '#services/community/group_discord'
 import encryption from '@adonisjs/core/services/encryption'
 import {
+  botMessage,
   dayMessage,
+  helloMessage,
   postLocale,
   recapMessage,
   testMessage,
@@ -120,8 +123,13 @@ export interface Group {
   at: number
 }
 
-/** A group's Discord webhook as its owner sees it (the address is never sent back). */
+/**
+ * A group's Discord channel as its owner sees it, through Invade's bot or a webhook (whose
+ * address is never sent back).
+ */
 export interface GroupWebhook {
+  /** `bot`: Invade's bot posts in the channel the owner picked (`discord`); else a webhook. */
+  via: 'bot' | 'webhook'
   /** Discord no longer knows it (deleted): nothing is posted until another is given. */
   broken: boolean
   since: number
@@ -525,7 +533,12 @@ class CommunityGroups {
       // Its owner, or someone who owns one of its accounts: they read and write its feed.
       insider: await this.insider(groupId, viewerId),
       // Only its owner learns whether it has one.
-      ...(group.mine ? { webhook: await this.webhookOf(groupId) } : {}),
+      ...(group.mine
+        ? {
+            webhook: await this.webhookOf(groupId),
+            discord: await groupDiscord.stateOf(groupId),
+          }
+        : {}),
     }
   }
 
@@ -544,6 +557,7 @@ class CommunityGroups {
       .where('id', groupId)
       .select(
         'webhook_encrypted',
+        'discord_channel_id',
         'webhook_since',
         'webhook_broken_at',
         'webhook_games',
@@ -552,8 +566,9 @@ class CommunityGroups {
         'webhook_tz'
       )
       .first()
-    if (!row?.webhook_encrypted) return null
+    if (!row?.webhook_encrypted && !row?.discord_channel_id) return null
     return {
+      via: row.discord_channel_id ? 'bot' : 'webhook',
       broken: Boolean(row.webhook_broken_at),
       since: new Date(row.webhook_since).getTime(),
       games: row.webhook_games !== false,
@@ -574,7 +589,7 @@ class CommunityGroups {
     const before = await db
       .from('invade_group')
       .where('id', groupId)
-      .select('webhook_encrypted')
+      .select('webhook_encrypted', 'discord_channel_id')
       .first()
     const url = webhookOf(body.url)
     if (!url) throw AccountError.invalid('This is not a Discord webhook address.')
@@ -586,11 +601,13 @@ class CommunityGroups {
       .where('id', groupId)
       .update({
         webhook_encrypted: encryption.encrypt(url),
+        discord_channel_id: null,
+        discord_channel_name: null,
         webhook_since: new Date(),
         webhook_locale: locale,
         webhook_broken_at: null,
         ...(zoneOf(body.timeZone) ? { webhook_tz: zoneOf(body.timeZone) } : {}),
-        ...(before?.webhook_encrypted
+        ...(before?.webhook_encrypted || before?.discord_channel_id
           ? {}
           : { webhook_games: true, webhook_day_hour: DAY_HOUR, webhook_week_day: 1 }),
         updated_at: new Date(),
@@ -609,10 +626,10 @@ class CommunityGroups {
     const stored = await db
       .from('invade_group')
       .where('id', groupId)
-      .select('webhook_encrypted', 'webhook_day_hour', 'webhook_week_day')
+      .select('webhook_encrypted', 'discord_channel_id', 'webhook_day_hour', 'webhook_week_day')
       .first()
-    if (!stored?.webhook_encrypted)
-      throw AccountError.notFound('This group has no Discord webhook.')
+    if (!stored?.webhook_encrypted && !stored?.discord_channel_id)
+      throw AccountError.notFound('This group has no Discord channel.')
     const changes: Row = {}
     const wrong = () => AccountError.invalid('These Discord settings are not valid.')
     const whole = (value: unknown, max: number) =>
@@ -651,10 +668,15 @@ class CommunityGroups {
     return this.show(groupId, viewerId)
   }
 
+  /** Nothing more goes to Discord: the webhook, and the bot's server and channel, dropped. */
   async clearWebhook(groupId: string, viewerId: string) {
     await this.owned(groupId, viewerId)
     await db.from('invade_group').where('id', groupId).update({
       webhook_encrypted: null,
+      discord_guild_id: null,
+      discord_guild_name: null,
+      discord_channel_id: null,
+      discord_channel_name: null,
       webhook_since: null,
       webhook_locale: null,
       webhook_broken_at: null,
@@ -663,18 +685,18 @@ class CommunityGroups {
     return this.show(groupId, viewerId)
   }
 
-  /** The owner sends a test message to the group's webhook; the group back (broken if it is). */
+  /** The owner sends a test message to the group's channel; the group back (broken if it is). */
   async testWebhook(groupId: string, viewerId: string) {
     const row = await this.owned(groupId, viewerId)
     const stored = await db
       .from('invade_group')
       .where('id', groupId)
-      .select('webhook_encrypted', 'webhook_locale')
+      .select('webhook_encrypted', 'discord_channel_id', 'webhook_locale')
       .first()
-    const url = groupPosts.urlOf(stored?.webhook_encrypted)
-    if (!url) throw AccountError.notFound('This group has no Discord webhook.')
-    const sent = await groupPosts.deliver(
-      url,
+    const channel = groupPosts.channelOf(stored)
+    if (!channel) throw AccountError.notFound('This group has no Discord channel.')
+    const sent = await groupPosts.send(
+      channel,
       testMessage(String(row.name), postLocale(stored?.webhook_locale))
     )
     if (!sent.ok && sent.gone) {
@@ -984,13 +1006,19 @@ class CommunityGroups {
     const group = await db
       .from('invade_group')
       .where('id', groupId)
-      .select('name', 'webhook_encrypted', 'webhook_locale', 'webhook_broken_at')
+      .select(
+        'name',
+        'webhook_encrypted',
+        'discord_channel_id',
+        'webhook_locale',
+        'webhook_broken_at'
+      )
       .first()
-    const url = group && !group.webhook_broken_at ? groupPosts.urlOf(group.webhook_encrypted) : null
-    if (!group || !url) return 'none' as const
+    const channel = group && !group.webhook_broken_at ? groupPosts.channelOf(group) : null
+    if (!group || !channel) return 'none' as const
     const names = await this.namesOf(groupId)
     const locale = postLocale(group.webhook_locale)
-    let message: unknown
+    let message: object
     if (kind === 'day') {
       const day = await this.dayOf(groupId, now)
       if (!day.games && !always) return 'empty' as const
@@ -999,7 +1027,7 @@ class CommunityGroups {
       const recap = await this.recapOf(groupId, now)
       message = recapMessage(recap, names, await groupPosts.champions(), locale, String(group.name))
     }
-    const sent = await groupPosts.deliver(url, message)
+    const sent = await groupPosts.send(channel, message)
     if (sent.ok) {
       await db
         .from('invade_group')
@@ -1029,21 +1057,25 @@ class CommunityGroups {
     const stored = await db
       .from('invade_group')
       .where('id', groupId)
-      .select('webhook_encrypted', 'webhook_locale')
+      .select('webhook_encrypted', 'discord_channel_id', 'webhook_locale')
       .first()
-    const lang = postLocale(stored?.webhook_encrypted ? stored.webhook_locale : locale)
+    const connected = Boolean(stored?.webhook_encrypted || stored?.discord_channel_id)
+    const lang = postLocale(connected ? stored?.webhook_locale : locale)
+    // As Invade's bot posts them, unless the group keeps a webhook.
+    const bot = !stored?.webhook_encrypted
     const name = String(row.name)
     const [names, game, day, week, champions] = await Promise.all([
       this.namesOf(groupId),
-      groupPosts.lastGame(groupId, lang, name),
+      groupPosts.lastGame(groupId, lang, name, bot),
       this.dayOf(groupId),
       this.recapOf(groupId),
       groupPosts.champions(),
     ])
+    const look = (message: object) => (bot ? botMessage(message) : message)
     return {
       game,
-      day: dayMessage(day, names, lang, name),
-      week: recapMessage(week, names, champions, lang, name),
+      day: look(dayMessage(day, names, lang, name)),
+      week: look(recapMessage(week, names, champions, lang, name)),
     }
   }
 
@@ -1051,8 +1083,77 @@ class CommunityGroups {
   async sendRecap(groupId: string, viewerId: string, kind: unknown = 'week') {
     await this.owned(groupId, viewerId)
     const done = await this.deliverRecap(groupId, Date.now(), kind === 'day' ? 'day' : 'week')
-    if (done === 'none') throw AccountError.notFound('This group has no Discord webhook.')
+    if (done === 'none') throw AccountError.notFound('This group has no Discord channel.')
     if (done === 'busy') throw AccountError.upstreamBusy('Discord is busy, try again in a minute.')
+    return this.show(groupId, viewerId)
+  }
+
+  /**
+   * The address of Discord's page that adds Invade's bot to a server of the owner's, for this
+   * group (docs/desktop-sync.md §15.7). Discord sends them back to the site, which keeps the
+   * server on the group; the app then lists its channels.
+   */
+  async discordInstall(groupId: string, viewerId: string) {
+    await this.owned(groupId, viewerId)
+    return { url: groupDiscord.installUrl(groupId, viewerId) }
+  }
+
+  /** The text channels of the server the group's bot is in, for its owner to pick one. */
+  async discordChannels(groupId: string, viewerId: string) {
+    await this.owned(groupId, viewerId)
+    return { channels: await groupDiscord.channels(groupId) }
+  }
+
+  /**
+   * The owner picks the channel the bot posts in (`channelId`, one of its server's): the bot says
+   * hello there at once, and from now on the group's posts go there instead of any webhook.
+   * `locale`, `timeZone`: as for a webhook. A first channel gets `DAY_HOUR`'s recap; a replaced
+   * one keeps its choices.
+   */
+  async setDiscordChannel(groupId: string, viewerId: string, body: Row) {
+    const row = await this.owned(groupId, viewerId)
+    const channelId = body.channelId
+    if (typeof channelId !== 'string') throw AccountError.invalid('Choose a channel.')
+    const channels = await groupDiscord.channels(groupId)
+    const channel = channels.find((c) => c.id === channelId)
+    if (!channel) throw AccountError.invalid('This channel is not in the server.')
+    const before = await db
+      .from('invade_group')
+      .where('id', groupId)
+      .select('webhook_encrypted', 'discord_channel_id')
+      .first()
+    const locale = postLocale(body.locale)
+    const members = await db
+      .from('invade_group_member')
+      .where('group_id', groupId)
+      .count('* as n')
+      .first()
+    const sent = await groupPosts.bot(
+      channel.id,
+      helloMessage(String(row.name), Number(members?.n ?? 0), locale)
+    )
+    if (!sent.ok && sent.gone) {
+      throw AccountError.invalid(
+        `Invade's bot cannot post in #${channel.name}. Let it send messages there, or pick another.`
+      )
+    }
+    if (!sent.ok) throw AccountError.upstreamBusy('Discord is busy, try again in a minute.')
+    await db
+      .from('invade_group')
+      .where('id', groupId)
+      .update({
+        discord_channel_id: channel.id,
+        discord_channel_name: channel.name,
+        webhook_encrypted: null,
+        webhook_since: new Date(),
+        webhook_locale: locale,
+        webhook_broken_at: null,
+        ...(zoneOf(body.timeZone) ? { webhook_tz: zoneOf(body.timeZone) } : {}),
+        ...(before?.webhook_encrypted || before?.discord_channel_id
+          ? {}
+          : { webhook_games: true, webhook_day_hour: DAY_HOUR, webhook_week_day: 1 }),
+        updated_at: new Date(),
+      })
     return this.show(groupId, viewerId)
   }
 

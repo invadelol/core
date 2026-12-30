@@ -6,7 +6,10 @@ import riotApiService from '#services/riot/api'
 import riotAssets from '#services/riot/assets'
 import communityGames from '#services/community/games'
 import { lastDue, RECAP_ZONE, WEEK_HOUR, zoneOf } from '#services/community/group_recap'
+import groupDiscord from '#services/community/group_discord'
 import {
+  botGameMessage,
+  botMessage,
   deliver,
   gameMessage,
   postLocale,
@@ -42,6 +45,17 @@ const SYNCS_PER_ROUND = 200
 
 type Row = Record<string, unknown>
 
+/** Where a group's posts go: a channel through Invade's bot, or a webhook. */
+export type GroupChannel = { bot: string } | { webhook: string }
+
+/** The groups that have a channel, either way (`webhook_*` columns are the channel's settings). */
+export const withChannel = (q: any) =>
+  q.where((w: any) =>
+    w
+      .whereNotNull('invade_group.discord_channel_id')
+      .orWhereNotNull('invade_group.webhook_encrypted')
+  )
+
 /** The rows of (match, member) of a group, newest first → its games, each with its members. */
 export function gamesOf(rows: { matchId: string; puuid: string; at: number; queueId: number }[]) {
   const games: { matchId: string; at: number; queueId: number; puuids: string[] }[] = []
@@ -71,6 +85,10 @@ export class GroupPosts {
     )
   }
 
+  /** Posts to a channel as Invade's bot. Tests stand it in. */
+  bot: (channelId: string, body: object) => Promise<Delivery> = (channelId, body) =>
+    groupDiscord.send(channelId, body)
+
   /** Champion names by id, for the messages. Tests stand it in. */
   champions = () => riotAssets.names('champion').catch(() => ({}) as Record<string, string>)
 
@@ -79,19 +97,36 @@ export class GroupPosts {
     return typeof stored === 'string' ? encryption.decrypt<string>(stored) : null
   }
 
+  /** Where a group's posts go, from its row (the bot's channel first), or null. */
+  channelOf(row: Row | undefined | null): GroupChannel | null {
+    if (!row) return null
+    if (typeof row.discord_channel_id === 'string' && row.discord_channel_id) {
+      return { bot: row.discord_channel_id }
+    }
+    const url = this.urlOf(row.webhook_encrypted)
+    return url ? { webhook: url } : null
+  }
+
+  /**
+   * A message to a group's channel: the webhook's as it is, the bot's without the webhook's name
+   * (`bot`, when the bot sends its own, with buttons).
+   */
+  send(channel: GroupChannel, message: object, bot?: object) {
+    return 'bot' in channel
+      ? this.bot(channel.bot, bot ?? botMessage(message))
+      : this.deliver(channel.webhook, message)
+  }
+
   /** A post of a group's feed, to its channel when it has a working one; whether it went. */
   async shared(groupId: string, post: SharedPost) {
-    const group = await db
-      .from('invade_group')
-      .where('id', groupId)
-      .whereNotNull('webhook_encrypted')
+    const group = await withChannel(db.from('invade_group').where('id', groupId))
       .whereNull('webhook_broken_at')
-      .select('name', 'webhook_encrypted', 'webhook_locale')
+      .select('name', 'webhook_encrypted', 'discord_channel_id', 'webhook_locale')
       .first()
-    const url = group ? this.urlOf(group.webhook_encrypted) : null
-    if (!group || !url) return false
-    const sent = await this.deliver(
-      url,
+    const channel = this.channelOf(group)
+    if (!group || !channel) return false
+    const sent = await this.send(
+      channel,
       postMessage(post, postLocale(group.webhook_locale), String(group.name))
     )
     if (!sent.ok && sent.gone) {
@@ -102,14 +137,13 @@ export class GroupPosts {
 
   /** One round: the members' new games asked of Riot, then each group's new ranked games posted. */
   async round(now = Date.now()) {
-    const groups = (await db
-      .from('invade_group')
-      .whereNotNull('webhook_encrypted')
+    const groups = (await withChannel(db.from('invade_group'))
       .whereNull('webhook_broken_at')
       .select(
         'id',
         'name',
         'webhook_encrypted',
+        'discord_channel_id',
         'webhook_since',
         'webhook_locale',
         'webhook_recap_at',
@@ -251,8 +285,8 @@ export class GroupPosts {
       communityGames.lpOf(refs),
     ])
     const who = new Map(members.map((m) => [String(m.puuid), m] as const))
-    const url = this.urlOf(group.webhook_encrypted)
-    if (!url) return 0
+    const channel = this.channelOf(group)
+    if (!channel) return 0
     const locale = postLocale(group.webhook_locale)
 
     let posted = 0
@@ -270,7 +304,12 @@ export class GroupPosts {
       )
       if (!claimed.rows.length) continue
 
-      const sent = await this.deliver(url, gameMessage(game, champions, locale, String(group.name)))
+      const name = String(group.name)
+      const sent = await this.send(
+        channel,
+        gameMessage(game, champions, locale, name),
+        botGameMessage(id, game, champions, locale, name)
+      )
       if (sent.ok) {
         posted++
         continue
@@ -290,9 +329,9 @@ export class GroupPosts {
 
   /**
    * The message of the group's last stored ranked game, as its channel would get it (the owner's
-   * preview), or null when it has none.
+   * preview; `bot`: as Invade's bot posts it), or null when it has none.
    */
-  async lastGame(groupId: string, locale: PostLocale, groupName: string) {
+  async lastGame(groupId: string, locale: PostLocale, groupName: string, bot = false) {
     const members = (await db
       .from('invade_group_member as gm')
       .join('riot_player as p', 'p.puuid', 'gm.puuid')
@@ -315,12 +354,11 @@ export class GroupPosts {
     const who = new Map(members.map((m) => [String(m.puuid), m] as const))
     const players = playersOf(g, summaries, lp, who)
     if (!players.length) return null
-    return gameMessage(
-      { matchId: g.matchId, queueId: g.queueId, players },
-      await this.champions(),
-      locale,
-      groupName
-    )
+    const game = { matchId: g.matchId, queueId: g.queueId, players }
+    const champions = await this.champions()
+    return bot
+      ? botGameMessage(groupId, game, champions, locale, groupName)
+      : gameMessage(game, champions, locale, groupName)
   }
 }
 

@@ -348,6 +348,18 @@ router
             ])
             router.post('/groups/:id/webhook/recap', [DesktopCommunityController, 'sendGroupRecap'])
             router.put('/groups/:id/webhook/posts', [DesktopCommunityController, 'setGroupPosts'])
+            router.post('/groups/:id/discord/install', [
+              DesktopCommunityController,
+              'groupDiscordInstall',
+            ])
+            router.get('/groups/:id/discord/channels', [
+              DesktopCommunityController,
+              'groupDiscordChannels',
+            ])
+            router.put('/groups/:id/discord/channel', [
+              DesktopCommunityController,
+              'setGroupDiscordChannel',
+            ])
             router.get('/groups/:id/webhook/preview', [
               DesktopCommunityController,
               'groupPostsPreview',
