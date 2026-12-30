@@ -31,6 +31,7 @@ import { UUID } from '#services/social/cards'
 import { SEASON_START_MS } from '#config/constants'
 import { latestPatch, patchStart } from '#services/ranked_games_service'
 import { titlesOf } from '#services/community/group_titles'
+import { LP_DAYS, membersOf, rhythmOf } from '#services/community/group_stats'
 import {
   BOARD_LAST,
   boardEvents,
@@ -688,10 +689,15 @@ class CommunityGroups {
     const members = await db.from('invade_group_member').where('group_id', groupId).select('puuid')
     const puuids = members.map((m) => String(m.puuid))
     const since = await this.periodStart(period)
-    const [found, forms] = await Promise.all([
+    const [found, forms, games] = await Promise.all([
       communityGames.duosOf(puuids, DUO_QUEUES[queue], since),
       communityGames.formOf(puuids, DUO_QUEUES[queue], since, offset),
+      communityGames.gamesOf(puuids, DUO_QUEUES[queue], since),
     ])
+    const lpFrom = Date.now() - LP_DAYS * 86_400_000
+    const lp = await communityGames.lpOf(
+      games.filter((g) => g.queueId === 420 && g.at >= lpFrom).slice(0, 2000)
+    )
     const rate = (d: { games: number; wins: number }) => d.wins / Math.max(1, d.games)
     const duos: GroupDuo[] = found.duos
       .map((d) => ({
@@ -713,6 +719,8 @@ class CommunityGroups {
       since: since || null,
       duos,
       titles: titlesOf(forms, duos),
+      members: membersOf(forms, games),
+      ...rhythmOf(games, offset, lp),
       stored: found.stored,
       oldest: found.oldest,
     }

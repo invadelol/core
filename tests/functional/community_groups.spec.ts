@@ -70,6 +70,7 @@ test.group('Community groups', (group) => {
     lpOf: communityGames.lpOf,
     duosOf: communityGames.duosOf,
     formOf: communityGames.formOf,
+    gamesOf: communityGames.gamesOf,
     championsOf: communityGames.championsOf,
     boardOf: communityGames.boardOf,
     deliver: groupPosts.deliver,
@@ -152,6 +153,7 @@ test.group('Community groups', (group) => {
       lpOf: stand.lpOf,
       duosOf: stand.duosOf,
       formOf: stand.formOf,
+      gamesOf: stand.gamesOf,
       championsOf: stand.championsOf,
       boardOf: stand.boardOf,
     })
@@ -685,8 +687,51 @@ test.group('Community groups', (group) => {
       }))
     }) as never
 
+    const at = Date.now() - 3_600_000
+    communityGames.gamesOf = (async () => [
+      {
+        matchId: 'EUW1_9',
+        puuid: a,
+        at,
+        win: true,
+        championId: 103,
+        minutes: 31,
+        queueId: 420,
+        kills: 6,
+        assists: 6,
+        teamKills: 24,
+        foes: [53, 1, 2, 3, 4],
+      },
+      {
+        matchId: 'EUW1_9',
+        puuid: c,
+        at,
+        win: true,
+        championId: 64,
+        minutes: 31,
+        queueId: 420,
+        kills: 3,
+        assists: 9,
+        teamKills: 24,
+        foes: [53, 1, 2, 3, 4],
+      },
+    ]) as never
+    communityGames.lpOf = (async () => new Map([[`EUW1_9:${a}`, 21]])) as never
+
     const stats = await bodyOf(
       ember.app.get(`${API}/groups/${made.id}/stats?period=week&queue=solo&offset=60`)
+    )
+    assert.equal(stats.members.find((m: any) => m.puuid === a).kp, 0.5)
+    assert.equal(
+      stats.hours.flat().reduce((x: number, y: number) => x + y, 0),
+      1
+    )
+    assert.deepEqual(stats.lengths[0].games, [0, 0, 0, 1, 0, 0])
+    assert.lengthOf(stats.champions, 2)
+    assert.isNull(stats.nemesis)
+    assert.deepEqual(
+      stats.days.find((d: any) => d.puuid === a),
+      { puuid: a, day: new Date(at + 3_600_000).toISOString().slice(0, 10), games: 1, lp: 21 }
     )
     assert.deepEqual(
       stats.duos.map((d: any) => [d.players, d.games]),

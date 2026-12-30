@@ -49,6 +49,23 @@ export interface PlayerForm {
   results: boolean[]
 }
 
+/** One League account's stored game, for a group's stats (`gamesOf`). */
+export interface StatGame {
+  matchId: string
+  puuid: string
+  at: number
+  win: boolean
+  championId: number
+  minutes: number
+  queueId: number
+  kills: number
+  assists: number
+  /** Its team's kills. */
+  teamKills: number
+  /** The champions it played against. */
+  foes: number[]
+}
+
 export interface GameRef {
   matchId: string
   puuid: string
@@ -265,6 +282,63 @@ class CommunityGames {
       night: Number(row[10]),
       oneChampion: Number(row[11]),
       results: (row[12] as unknown[]).map((w) => Number(w) === 1),
+    }))
+  }
+
+  /**
+   * These League accounts' stored games of some queues since `since` (epoch ms), remakes left out,
+   * newest first and `limit` rows at most: one row per account in a game, with its team's kills
+   * and the champions it played against (a group's stats, §15.9).
+   */
+  async gamesOf(
+    puuids: string[],
+    queueIds: readonly number[],
+    since: number,
+    limit = 4000
+  ): Promise<StatGame[]> {
+    if (!puuids.length || !queueIds.length) return []
+    const list = puuids.map((p) => `'${escapeClickhouseString(p)}'`).join(',')
+    const queues = queueIds.map((q) => Math.trunc(Number(q))).join(',')
+    const rows = await rawRows(`
+      WITH p AS (
+        SELECT match_id, puuid, team_id, win, champion_id, kills, assists, queue_id, game_start_ms
+        FROM participants
+        PREWHERE puuid IN (${list})
+        WHERE queue_id IN (${queues}) AND game_start_ms >= ${Math.max(0, Math.trunc(since))}
+        ORDER BY game_start_ms DESC, match_id DESC
+        LIMIT ${Math.max(1, Math.min(4000, Math.trunc(limit)))}
+      ),
+      d AS (
+        SELECT match_id, duration_sec FROM matches
+        WHERE match_id IN (SELECT match_id FROM p) AND duration_sec >= ${REMAKE_SECONDS}
+      ),
+      o AS (
+        SELECT match_id, team_id, champion_id, kills FROM participants
+        WHERE match_id IN (SELECT match_id FROM d)
+      )
+      SELECT p.match_id, p.puuid, p.game_start_ms, p.win, p.champion_id, d.duration_sec,
+             p.queue_id, p.kills, p.assists,
+             sumIf(o.kills, o.team_id = p.team_id),
+             groupArrayIf(o.champion_id, o.team_id != p.team_id)
+      FROM p
+      INNER JOIN d ON d.match_id = p.match_id
+      INNER JOIN o ON o.match_id = p.match_id
+      GROUP BY p.match_id, p.puuid, p.game_start_ms, p.win, p.champion_id, d.duration_sec,
+               p.queue_id, p.kills, p.assists
+      ORDER BY p.game_start_ms DESC, p.match_id DESC
+    `)
+    return rows.map((row) => ({
+      matchId: String(row[0]),
+      puuid: String(row[1]),
+      at: Number(row[2]),
+      win: Number(row[3]) === 1,
+      championId: Number(row[4]),
+      minutes: Number(row[5]) / 60,
+      queueId: Number(row[6]),
+      kills: Number(row[7]),
+      assists: Number(row[8]),
+      teamKills: Number(row[9]),
+      foes: (row[10] as unknown[]).map(Number),
     }))
   }
 

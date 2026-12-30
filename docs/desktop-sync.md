@@ -1654,7 +1654,8 @@ of its League accounts. They read it and post in it; anyone else gets 404, publi
 
 `GET /groups/:id/stats?period=week|patch|season|all&queue=all|solo|flex&offset=<minutes>` (whoever
 sees the group; 422 for another period or queue) → `{ "period", "queue", "since": <ms> | null,
-"duos", "titles", "stored", "oldest" }`, counted on the ranked games of the members that core
+"duos", "titles", "members", "hours", "lengths", "champions", "nemesis", "days", "stored",
+"oldest" }`, counted on the ranked games of the members that core
 stores (remakes left out). `week`: the last 7 days; `patch`: since the newest patch's first game;
 `season`: since the season's start; `all`: every stored game. `stored` is how many games of the
 members that is and `oldest` the first one's time: games core never fetched do not count.
@@ -1668,6 +1669,20 @@ members that is and `oldest` the first one's time: games core never fetched do n
   (longest win and loss streak, 4 or more), `nolife` (most games, 10), `insomniac` (games started
   between midnight and 6 a.m. at `offset` minutes from UTC, 3 or more), `onetrick` (share of one
   champion, 60 % of 8 games or more), `duo` (the two players of the best duo, 5 games, above 55 %).
+- `members`: `[{ "puuid", "games", "wins", "kills", "deaths", "assists", "damage", "cs", "vision",
+  "minutes", "kp" }]`, each member's sums over the period (the app divides), `kp` their kill
+  participation (0 to 1, null without their team's kills).
+- `hours`: 7 rows (Monday first) of 24 counts, the group's games (each once) by the viewer's
+  weekday and hour.
+- `lengths`: `[{ "puuid": <puuid> | null, "games": [6], "wins": [6] }]`, games and wins by length
+  (under 20 minutes, 20 to 25, 25 to 30, 30 to 35, 35 to 40, 40 and more): the group first (null,
+  each game once), then each member.
+- `champions`: `[{ "championId", "games", "wins" }]`, the 18 champions the members played most.
+- `nemesis`: the champion the group lost to most (8 games against it or more, under 45 %), or null.
+- `days`: `[{ "puuid", "day": "YYYY-MM-DD", "games", "lp" }]`, each member's Solo/Duo games of the
+  last 28 days by the viewer's day, `lp` the LP of those whose LP core accepted (null if none).
+
+These figures count on the period's latest 4,000 rows (a member in a game is a row).
 
 ### 15.10 A group's weekly recap
 
