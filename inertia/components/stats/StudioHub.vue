@@ -25,10 +25,14 @@ export interface Leader {
 }
 
 const props = defineProps<{
-  /** The champion at the top of a statistic's list: undefined while it loads, null without one. */
-  leader: (stat: StatDef) => Leader | null | undefined
+  /**
+   * The champion at the top of a statistic's list: undefined while it loads, null without one,
+   * false when its figures did not load (the tile says so, with a retry).
+   */
+  leader: (stat: StatDef) => Leader | null | undefined | false
   query: string
 }>()
+const emit = defineEmits<{ retry: [] }>()
 const href = (slug: string) => `/stats/${slug}${props.query ? `?${props.query}` : ''}`
 
 /**
@@ -126,7 +130,15 @@ const tiles = computed(() =>
         <h2 :id="`st-${t.key}`" class="h3 st-th">
           <Icon :name="t.icon" :size="16" tone="auto" />{{ t.label }}
         </h2>
-        <Link class="st-top" :href="href(t.first.slug)">
+        <div v-if="t.lead === false" class="st-top" role="alert">
+          <span class="meta">{{ t.first.label }}</span>
+          <span class="st-lead none st-fail"
+            >This figure did not load.<button type="button" class="btn sm" @click="emit('retry')">
+              <Icon name="refresh" />Try again
+            </button></span
+          >
+        </div>
+        <Link v-else class="st-top" :href="href(t.first.slug)">
           <span class="meta">{{ t.first.label }}</span>
           <span v-if="t.lead" class="st-lead">
             <b class="num">{{ fmtMetric(t.first.key, t.lead.value) }}</b>

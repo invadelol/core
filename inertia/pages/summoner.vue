@@ -31,8 +31,10 @@ import PerformanceCard from '../components/profile/PerformanceCard.vue'
 import SideCards from '../components/profile/SideCards.vue'
 import ChampionsTable from '../components/profile/ChampionsTable.vue'
 import LiveGame from '../components/profile/LiveGame.vue'
+import ProfileClips from '../components/clips/ProfileClips.vue'
 import { champIcon, championName } from '../lib/assets.js'
 import type { IconName } from '../lib/icons.js'
+import type { FollowState } from '../lib/account_types.js'
 import { profilePath } from '../lib/format.js'
 import { useStickyColumn } from '../lib/sticky_column.js'
 import '../css/profile.css'
@@ -69,6 +71,10 @@ const props = defineProps<{
   initialProfile?: Summoner | null
   /** Finished items and boots on the newest patch, for the main champion's core build. */
   items?: { legendary: number[]; boots: number[] } | null
+  /** Who follows this League account, and whether the signed-in visitor does. */
+  follow?: FollowState | null
+  /** The Invade profile that shows this account. */
+  owner?: { handle: string; name: string } | null
   /** The professional player behind this account, when there is one. */
   pro?: {
     slug: string
@@ -807,6 +813,8 @@ function clearFilters() {
               :pro="props.pro ?? null"
               :champion="mainChampion"
               :compare-href="`${base}/compare`"
+              :follow="props.follow ?? null"
+              :owner="props.owner ?? null"
               @sync="sync"
               @share="shareOpen = true"
             />
@@ -851,6 +859,7 @@ function clearFilters() {
                 :previous-stats="previousStats"
                 :puuid="profile.puuid"
               />
+              <ProfileClips :puuid="profile.puuid" />
             </template>
 
             <section id="matches" class="mh">

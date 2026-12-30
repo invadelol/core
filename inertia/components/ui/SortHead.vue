@@ -60,7 +60,9 @@ const state = computed(() =>
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 100%;
+  /* The cell's width plus the 4 px the negative margins reach past each side: with only 100 % the
+     button came out 8 px narrower than its words, which then spilled 4 px right of the column. */
+  max-width: calc(100% + 8px);
   margin: -6px -4px;
   padding: 6px 4px;
   border-radius: 6px;

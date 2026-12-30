@@ -6,6 +6,11 @@ export class SyncGuard {
   private inFlight = new Map<string, Promise<unknown>>()
   private cooldown = new ByteCache<number>(1024, 1024)
 
+  /** The run under `key` still going, if any. */
+  running<T>(key: string): Promise<T> | undefined {
+    return this.inFlight.get(key) as Promise<T> | undefined
+  }
+
   async run<T>(key: string, task: () => Promise<T>): Promise<T> {
     const until = this.cooldown.get(key)
     if (until && until > Date.now()) {

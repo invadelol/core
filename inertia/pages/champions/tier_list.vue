@@ -113,6 +113,7 @@ const moved = computed(() => {
     key: `${r.champion}:${r.position}`,
     name: props.position ? nameOf(r.champion) : `${nameOf(r.champion)} ${roleWord(r.position).toLowerCase()}`,
     d,
+    was: `#${r.before} → #${r.rank}`,
     href: href(r),
     img: champIconUrl(r.champion),
   })
@@ -163,13 +164,14 @@ const trend = (r: Row) => {
   const values = t?.lines?.[r.champion]
   return t && values ? { values, days: t.days } : null
 }
-const since = (r: Row) => {
+/** The places moved in the role: `text` is the figure or the word, `unit` the word after a figure. */
+const since = (r: Row): { cls: string; text: string; unit?: string } => {
   if (!props.previousPatch) return { cls: 'eq', text: '–' }
   if (!r.before || !r.rank) return { cls: 'eq', text: 'New' }
   const d = r.before - r.rank
   if (d === 0) return { cls: 'eq', text: 'Same' }
   const n = Math.abs(d)
-  return { cls: d > 0 ? 'up' : 'dn', text: `${n} place${n === 1 ? '' : 's'}` }
+  return { cls: d > 0 ? 'up' : 'dn', text: String(n), unit: n === 1 ? 'place' : 'places' }
 }
 </script>
 
@@ -217,7 +219,7 @@ const since = (r: Row) => {
             <template v-if="plotPoints.length">
               <WinPickPlot :points="plotPoints" />
               <div class="tl-axis">
-                <span>Picked less</span><span>Pick rate</span><span>Picked more</span>
+                <span>Picked less</span><b>Pick rate</b><span>Picked more</span>
               </div>
             </template>
           </article>
@@ -281,7 +283,8 @@ const since = (r: Row) => {
                   <span v-else class="spark" />
                 </Deferred>
                 <span class="tl-plc c" :class="since(r).cls"
-                  ><Icon v-if="since(r).cls !== 'eq'" name="arrow" :size="14" />{{ since(r).text }}</span
+                  ><Icon v-if="since(r).cls !== 'eq'" name="arrow" :size="14" />{{ since(r).text
+                  }}<span v-if="since(r).unit" class="tl-plc-u">{{ since(r).unit }}</span></span
                 >
               </Link>
             </template>

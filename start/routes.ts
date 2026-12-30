@@ -58,6 +58,20 @@ const ProsController = () => import('#controllers/pros_controller')
 const StatsController = () => import('#controllers/stats_controller')
 const LobbyGamesController = () => import('#controllers/lobby_games_controller')
 const TierListsController = () => import('#controllers/tier_lists_controller')
+const AccountController = () => import('#controllers/account_controller')
+const AccountAuthController = () => import('#controllers/account_auth_controller')
+const DesktopAccountController = () => import('#controllers/desktop_account_controller')
+const SocialController = () => import('#controllers/social_controller')
+const SharedBuildsController = () => import('#controllers/shared_builds_controller')
+const ClipsController = () => import('#controllers/clips_controller')
+const PlayerTiersController = () => import('#controllers/player_tiers_controller')
+const DesktopPlayerTiersController = () => import('#controllers/desktop_player_tiers_controller')
+const DesktopClipsController = () => import('#controllers/desktop_clips_controller')
+const DesktopCommunityController = () => import('#controllers/desktop_community_controller')
+const ProfilesController = () => import('#controllers/profiles_controller')
+const FeedController = () => import('#controllers/feed_controller')
+const SkinsController = () => import('#controllers/skins_controller')
+const DesktopCollectionController = () => import('#controllers/desktop_collection_controller')
 const DiscordInteractionsController = () => import('#controllers/discord_interactions_controller')
 
 // API routes group
@@ -213,6 +227,127 @@ router
         router
           .post('/reports', [DesktopReportsController, 'store'])
           .use(middleware.desktopAuth({ optional: true }))
+        /** The Invade account the app is connected to (§10), and its builds (§14). */
+        router
+          .post('/account/pair', [DesktopAccountController, 'pair'])
+          .use(middleware.desktopAuth())
+        router.get('/account', [DesktopAccountController, 'show']).use(middleware.desktopAuth())
+        router
+          .post('/account/changes', [DesktopAccountController, 'change'])
+          .use(middleware.desktopAuth())
+        router
+          .get('/account/favorites', [DesktopAccountController, 'favorites'])
+          .use(middleware.desktopAuth())
+        router
+          .post('/account/favorites', [DesktopAccountController, 'syncFavorites'])
+          .use(middleware.desktopAuth())
+        router
+          .post('/account/verify', [DesktopAccountController, 'verify'])
+          .use(middleware.desktopAuth())
+        router
+          .delete('/account', [DesktopAccountController, 'disconnect'])
+          .use(middleware.desktopAuth())
+        router
+          .delete('/account/accounts/:puuid', [DesktopAccountController, 'removeAccount'])
+          .use(middleware.desktopAuth())
+        router
+          .delete('/account/devices', [DesktopAccountController, 'signOutOtherApps'])
+          .use(middleware.desktopAuth())
+        router
+          .delete('/account/devices/:id', [DesktopAccountController, 'signOutApp'])
+          .use(middleware.desktopAuth())
+        router.get('/builds', [DesktopAccountController, 'builds']).use(middleware.desktopAuth())
+        router
+          .put('/builds', [DesktopAccountController, 'syncBuilds'])
+          .use(middleware.desktopAuth())
+        /** The skins a proven League account owns, as the app read them (§13). */
+        router
+          .put('/collection', [DesktopCollectionController, 'replace'])
+          .use(middleware.desktopAuth())
+        /**
+         * Clips posted from the app (§11): details, the files on signed addresses, complete; and
+         * what happened around them (§12).
+         */
+        router.get('/clips', [DesktopClipsController, 'index']).use(middleware.desktopAuth())
+        router.post('/clips', [DesktopClipsController, 'create']).use(middleware.desktopAuth())
+        router
+          .post('/clips/:id/complete', [DesktopClipsController, 'complete'])
+          .use(middleware.desktopAuth())
+        router
+          .delete('/clips/:id', [DesktopClipsController, 'destroy'])
+          .use(middleware.desktopAuth())
+        router
+          .get('/notifications', [DesktopClipsController, 'notifications'])
+          .use(middleware.desktopAuth())
+        /**
+         * The community (§15): the feed, posts, comments and GGs, notifications, people,
+         * search, the rail, privacy, League friends and presence. Signed, connected accounts.
+         */
+        router
+          .group(() => {
+            router.get('/me', [DesktopCommunityController, 'me'])
+            router.get('/feed', [DesktopCommunityController, 'feed'])
+            router.get('/people/:id/items', [DesktopCommunityController, 'personItems'])
+            router.post('/items', [DesktopCommunityController, 'post'])
+            router.get('/items/:id', [DesktopCommunityController, 'item'])
+            router.delete('/items/:id', [DesktopCommunityController, 'removeItem'])
+            router.get('/comments', [DesktopCommunityController, 'comments'])
+            router.post('/comments', [DesktopCommunityController, 'comment'])
+            router.delete('/comments/:id', [DesktopCommunityController, 'removeComment'])
+            router.post('/gg', [DesktopCommunityController, 'gg'])
+            router.post('/reports', [DesktopCommunityController, 'report'])
+            router.get('/games/:matchId', [DesktopCommunityController, 'game'])
+            router.put('/follows/:id', [DesktopCommunityController, 'follow'])
+            router.delete('/follows/:id', [DesktopCommunityController, 'follow'])
+            router.put('/requests/:id', [DesktopCommunityController, 'request'])
+            router.delete('/requests/:id', [DesktopCommunityController, 'request'])
+            router.get('/blocks', [DesktopCommunityController, 'blocks'])
+            router.put('/blocks/:id', [DesktopCommunityController, 'block'])
+            router.delete('/blocks/:id', [DesktopCommunityController, 'block'])
+            router.get('/people', [DesktopCommunityController, 'people'])
+            router.get('/people/:id/card', [DesktopCommunityController, 'card'])
+            router.get('/people/:id/profile', [DesktopCommunityController, 'profile'])
+            router.post('/league-friends', [DesktopCommunityController, 'matchLeague'])
+            router.delete('/league-friends', [DesktopCommunityController, 'forgetLeague'])
+            router.get('/notifications', [DesktopCommunityController, 'notifications'])
+            router.get('/notifications/unread', [DesktopCommunityController, 'unread'])
+            router.post('/notifications/read', [DesktopCommunityController, 'markRead'])
+            router.post('/notifications/:id/read', [DesktopCommunityController, 'markOneRead'])
+            router.get('/search', [DesktopCommunityController, 'search'])
+            router.get('/rail', [DesktopCommunityController, 'rail'])
+            router.get('/privacy', [DesktopCommunityController, 'privacy'])
+            router.put('/privacy', [DesktopCommunityController, 'setPrivacy'])
+            router.get('/mentionable', [DesktopCommunityController, 'mentionable'])
+            router.get('/my/clips', [DesktopCommunityController, 'myClips'])
+            router.get('/my/games', [DesktopCommunityController, 'myGames'])
+            router.get('/clips', [DesktopCommunityController, 'clips'])
+            router.get('/clips/:id/thread', [DesktopCommunityController, 'clipThread'])
+            router.get('/clips/:id/media', [DesktopCommunityController, 'clipMedia'])
+            router.put('/clips/:id/audience', [DesktopCommunityController, 'clipAudience'])
+            router.put('/presence', [DesktopCommunityController, 'presence'])
+            router.delete('/presence', [DesktopCommunityController, 'presence'])
+          })
+          .prefix('/community')
+          .use(middleware.desktopAuth())
+        /**
+         * Player tier lists (§16): the account's own, and the one another person pinned. Not the
+         * statistics of `/tier-list`. Signed, connected accounts.
+         */
+        router
+          .group(() => {
+            router.get('/', [DesktopPlayerTiersController, 'index'])
+            router.post('/', [DesktopPlayerTiersController, 'create'])
+            router.get('/pinned/:person', [DesktopPlayerTiersController, 'pinned'])
+            router.get('/:id', [DesktopPlayerTiersController, 'show'])
+            router.put('/:id', [DesktopPlayerTiersController, 'save'])
+            router.put('/:id/visibility', [DesktopPlayerTiersController, 'visibility'])
+            router.put('/:id/pin', [DesktopPlayerTiersController, 'pin'])
+            router.delete('/:id/pin', [DesktopPlayerTiersController, 'pin'])
+            router.delete('/:id', [DesktopPlayerTiersController, 'destroy'])
+            router.post('/:id/report', [DesktopPlayerTiersController, 'report'])
+          })
+          .prefix('/player-tier-lists')
+          .use(middleware.desktopAuth())
         // Draft advice, forwarded to the draft server with its key (docs/draft-advice.md).
         router.get('/draft/health', [DesktopDraftController, 'health'])
         router
@@ -339,6 +474,124 @@ router.get('/new-dawn/posts', [NewDawnController, 'posts'])
 router.get('/new-dawn/rumours', [NewDawnController, 'rumours'])
 router.post('/api/new-dawn/votes/:rumour', [NewDawnController, 'vote'])
 
+/**
+ * Invade accounts: sign-in with Discord, the account's Favorites and settings, the page a desktop
+ * app's link opens, and the JSON routes the pages use. Before the summoner catch-all below.
+ */
+router.get('/signin', [AccountAuthController, 'page'])
+router.get('/auth/:provider', [AccountAuthController, 'redirect'])
+router.get('/auth/:provider/callback', [AccountAuthController, 'callback'])
+router.post('/signout', [AccountAuthController, 'signout'])
+router.get('/account', [AccountController, 'favorites'])
+router.get('/account/settings', [AccountController, 'settings'])
+router.get('/account/link/:code', [AccountController, 'linkPage'])
+router.get('/api/account', [AccountController, 'show'])
+router.post('/api/account/changes', [AccountController, 'change'])
+router.post('/api/account/link', [AccountController, 'approve'])
+router.delete('/api/account', [AccountController, 'destroy'])
+
+/**
+ * Follows and Favorites from the site's buttons, and a person's followers and following. Before
+ * the summoner catch-all below.
+ */
+router
+  .put('/api/follows/:kind/:id', [SocialController, 'follow'])
+  .where('kind', /^(user|player|pro)$/)
+router
+  .delete('/api/follows/:kind/:id', [SocialController, 'unfollow'])
+  .where('kind', /^(user|player|pro)$/)
+router.put('/api/saved/:kind/:id', [SocialController, 'save']).where('kind', /^(clip|match)$/)
+router.delete('/api/saved/:kind/:id', [SocialController, 'unsave']).where('kind', /^(clip|match)$/)
+router.get('/api/saved', [SocialController, 'savedKeys'])
+router
+  .get('/api/users/:handle/:list', [SocialController, 'list'])
+  .where('list', /^(followers|following)$/)
+router
+  .get('/u/:handle/:list', [SocialController, 'listPage'])
+  .where('list', /^(followers|following)$/)
+
+/** A build kept on an Invade account, and Save to my builds. Before the summoner catch-all below. */
+router.get('/build/:id', [SharedBuildsController, 'account'])
+router.put('/api/builds/:id/save', [SharedBuildsController, 'save'])
+router.delete('/api/builds/:id/save', [SharedBuildsController, 'unsave'])
+
+/**
+ * Clips: a clip's page, its files and link preview, the lists of a match and a League account,
+ * comments and GGs, reports to the team, its owner's controls, and the local stand-in for signed
+ * upload addresses.
+ */
+router.get('/clip/:id', [ClipsController, 'page'])
+router.get('/clips/:file', [ClipsController, 'file'])
+router.get('/og/clip/:file', [ClipsController, 'cover'])
+router.get('/api/clips', [ClipsController, 'list'])
+router.put('/api/clips/upload', [ClipsController, 'upload'])
+router.patch('/api/clips/:id', [ClipsController, 'update'])
+router.delete('/api/clips/:id', [ClipsController, 'destroy'])
+router.put('/api/clips/:id/pin', [ClipsController, 'pin'])
+router.delete('/api/clips/:id/pin', [ClipsController, 'pin'])
+router.post('/api/clips/:id/comments', [ClipsController, 'comment'])
+router.delete('/api/clips/:id/comments/:comment', [ClipsController, 'uncomment'])
+router.put('/api/clips/:id/gg', [ClipsController, 'gg'])
+router.delete('/api/clips/:id/gg', [ClipsController, 'gg'])
+router.put('/api/clips/:id/comments/:comment/gg', [ClipsController, 'gg'])
+router.delete('/api/clips/:id/comments/:comment/gg', [ClipsController, 'gg'])
+router.post('/api/clips/:id/report', [ClipsController, 'report'])
+router.post('/api/clips/:id/comments/:comment/report', [ClipsController, 'report'])
+
+/**
+ * Player tier lists: the champions a person says they play. A list's page, a person's lists, a
+ * new one, the link preview, and the owner's writes. Not the statistics of `/tier-list`. Before
+ * the profile's tabs and the summoner catch-all below.
+ */
+router
+  .get('/u/:handle/tierlist/:id', [PlayerTiersController, 'page'])
+  .where('handle', /^[A-Za-z0-9_]{2,24}$/)
+router
+  .get('/u/:handle/tier-lists', [PlayerTiersController, 'index'])
+  .where('handle', /^[A-Za-z0-9_]{2,24}$/)
+router.get('/account/tier-lists/new', [PlayerTiersController, 'fresh'])
+router.get('/og/player-tiers/:file', [PlayerTiersController, 'preview'])
+router.post('/api/player-tier-lists', [PlayerTiersController, 'create'])
+router.get('/api/player-tier-lists/:id', [PlayerTiersController, 'show'])
+router.put('/api/player-tier-lists/:id', [PlayerTiersController, 'save'])
+router.put('/api/player-tier-lists/:id/visibility', [PlayerTiersController, 'visibility'])
+router.put('/api/player-tier-lists/:id/pin', [PlayerTiersController, 'pin'])
+router.delete('/api/player-tier-lists/:id/pin', [PlayerTiersController, 'pin'])
+router.delete('/api/player-tier-lists/:id', [PlayerTiersController, 'destroy'])
+router.post('/api/player-tier-lists/:id/report', [PlayerTiersController, 'report'])
+
+/**
+ * Invade profiles (`/u/<handle>` and its tabs) and the owner's Customize saves, before the
+ * summoner catch-all below.
+ */
+router.get('/u/:handle/:tab?', [ProfilesController, 'page']).where('handle', /^[A-Za-z0-9_]{2,24}$/)
+
+/** The feed: the signed-in person's Friends and Recommended, GGs and posts. Before the catch-all. */
+router.get('/feed', [FeedController, 'page'])
+router.get('/api/feed', [FeedController, 'list'])
+router.post('/api/feed/gg', [FeedController, 'gg'])
+router.post('/api/feed/posts', [FeedController, 'post'])
+router.put('/api/profile', [ProfilesController, 'save'])
+
+/**
+ * Skins as players rate them: the hub, a skin's page, a list, and the signed-in person's marks,
+ * reviews, likes and lists. Before the summoner catch-all below.
+ */
+router.get('/skins', [SkinsController, 'hub'])
+router.get('/skins/lists/:id', [SkinsController, 'list'])
+router.get('/skins/:id', [SkinsController, 'show']).where('id', /^\d{4,6}$/)
+router.get('/api/skins/search', [SkinsController, 'search'])
+router.put('/api/skins/:id/rating', [SkinsController, 'rate'])
+router.put('/api/skins/:id/like', [SkinsController, 'like'])
+router.put('/api/skins/:id/wish', [SkinsController, 'wish'])
+router.put('/api/skins/:id/review', [SkinsController, 'review'])
+router.put('/api/skin-reviews/:id/like', [SkinsController, 'likeReview'])
+router.post('/api/skin-lists', [SkinsController, 'createList'])
+router.patch('/api/skin-lists/:id', [SkinsController, 'updateList'])
+router.delete('/api/skin-lists/:id', [SkinsController, 'deleteList'])
+router.put('/api/skin-lists/:id/skins/:skin', [SkinsController, 'listSkin'])
+router.put('/api/skin-lists/:id/like', [SkinsController, 'likeList'])
+
 /** The community server, before the summoner catch-all below. */
 router.get('/discord', ({ response }) => response.redirect(DISCORD_URL, false, 302))
 
@@ -395,14 +648,8 @@ router.get('/og/app/changelog/:file', [
 ])
 
 /** A build shared from the desktop app, and its link preview (`build_link`). */
-router.get('/desktop/build/:version/:champion/:role/:groups', [
-  () => import('#controllers/shared_builds_controller'),
-  'show',
-])
-router.get('/og/build/:version/:champion/:role/:file', [
-  () => import('#controllers/shared_builds_controller'),
-  'image',
-])
+router.get('/desktop/build/:version/:champion/:role/:groups', [SharedBuildsController, 'show'])
+router.get('/og/build/:version/:champion/:role/:file', [SharedBuildsController, 'image'])
 
 /** The desktop app's Discord presence picture; its badge is the static `/presence/invade.png`. */
 router.get('/presence/:file', [() => import('#controllers/presence_cards_controller'), 'show'])
@@ -454,7 +701,7 @@ router.get('/:summoner/match/:matchId', async ({ inertia, params }) => {
   })
 })
 
-router.get('/:summoner/:section?', async ({ inertia, params, request, response }) => {
+router.get('/:summoner/:section?', async ({ inertia, params, request, response, invadeUser }) => {
   const section = params.section ?? 'overview'
   if (section === 'history')
     return response.redirect(`/${encodeURIComponent(params.summoner)}/matches`)
@@ -487,6 +734,18 @@ router.get('/:summoner/:section?', async ({ inertia, params, request, response }
   // A beta tester's profile says so.
   const { default: betaService } = await import('#services/desktop/beta_service')
   const betaTester = initialProfile ? await betaService.isTester(initialProfile.puuid) : false
+  // The Follow button beside the Riot ID: how many follow this League account, and the visitor.
+  const { default: followService } = await import('#services/social/follows')
+  const follow = initialProfile
+    ? await followService
+        .state(invadeUser?.id ?? null, 'player', initialProfile.puuid)
+        .catch(() => null)
+    : null
+  // The Invade profile that shows this account: its page links to its owner.
+  const { default: profileService } = await import('#services/profiles/profile_service')
+  const owner = initialProfile
+    ? await profileService.ownerOf(initialProfile.puuid).catch(() => null)
+    : null
 
   return inertia.render('summoner', {
     summoner: params.summoner,
@@ -503,6 +762,8 @@ router.get('/:summoner/:section?', async ({ inertia, params, request, response }
     preload,
     pro,
     betaTester,
+    follow,
+    owner,
     items: kinds?.legendary.size
       ? { legendary: [...kinds.legendary], boots: [...kinds.boots] }
       : null,

@@ -48,6 +48,13 @@
     padding: 20px;
     border-radius: 14px;
   }
+  /* Follow this League account, in the card's top-right corner, over the champion's art. */
+  .vb .pl-follow {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 2;
+  }
   .vb .pl-art {
     position: absolute;
     right: 0;
@@ -178,6 +185,14 @@
   }
   [data-theme='light'] .vb .pl-tag.pro {
     color: var(--v700);
+  }
+  /* The Invade profile behind the account: a quiet link to the person. */
+  .vb .pl-tag.owner {
+    color: var(--t1);
+    text-decoration: none;
+  }
+  .vb .pl-tag.owner:hover {
+    background: var(--s3);
   }
   .vb .pl-last {
     position: relative;
@@ -761,6 +776,15 @@
   .vb .mh-it .iv-mr.loss {
     --tint: rgb(var(--loss-rgb) / 0.2);
     --tint-end: rgb(var(--loss-rgb) / 0.065);
+  }
+  /* The result word (Win / Loss, or the LP) in the result's colour; remakes stay grey. */
+  .vb .mh-it .iv-mr.win .iv-mr-outcome {
+    color: var(--win);
+    font-weight: 600;
+  }
+  .vb .mh-it .iv-mr.loss .iv-mr-outcome {
+    color: var(--loss);
+    font-weight: 600;
   }
   .vb .mh-it .iv-mr:focus-visible {
     box-shadow: var(--d-row), var(--focus);

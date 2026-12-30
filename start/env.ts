@@ -139,6 +139,45 @@ export default await Env.create(new URL('../', import.meta.url), {
   /** When the privacy policy last changed, as it should read, e.g. "14 October 2026". */
   LEGAL_UPDATED: Env.schema.string.optional(),
 
+  /*
+  |----------------------------------------------------------
+  | Invade accounts (app/services/accounts)
+  |----------------------------------------------------------
+  | The site's own origin: browser account requests must come from it, and the
+  | OAuth redirect URLs are built on it (`<origin>/auth/discord/callback`,
+  | `<origin>/auth/google/callback`). Unset: https://invade.lol. A provider
+  | without its id and secret is not offered; without any, nobody can sign in.
+  */
+  ACCOUNT_ORIGIN: Env.schema.string.optional(),
+  DISCORD_CLIENT_ID: Env.schema.string.optional(),
+  DISCORD_CLIENT_SECRET: Env.schema.string.optional(),
+  GOOGLE_CLIENT_ID: Env.schema.string.optional(),
+  GOOGLE_CLIENT_SECRET: Env.schema.string.optional(),
+  /** Local only: both providers answered by scripts/oauth_mock.mjs at this origin. Ignored in production. */
+  OAUTH_MOCK_ORIGIN: Env.schema.string.optional(),
+
+  /*
+  |----------------------------------------------------------
+  | Clips (app/services/clips)
+  |----------------------------------------------------------
+  | Where videos live: `local` (default, under CLIPS_DIR, default ./storage)
+  | or `drive` (R2's CLIPS_BUCKET, default invade-clips, on the R2 key and
+  | endpoint). The largest clip, in MB.
+  */
+  CLIPS_STORAGE: Env.schema.enum.optional(['local', 'drive'] as const),
+  CLIPS_DIR: Env.schema.string.optional(),
+  CLIPS_BUCKET: Env.schema.string.optional(),
+  CLIPS_MAX_MB: Env.schema.number.optional(),
+  /*
+  | Posted clips encoded again smaller with ffmpeg (app/services/clips/compression.ts), one at a
+  | time at the lowest priority. On one server is enough: the claim is in the database.
+  */
+  CLIPS_ENCODE: Env.schema.boolean.optional(),
+  /*
+  | Days a game's timeline and events are kept in ClickHouse: the same number as the TTL of
+  | `match_timeline` and `match_events` (app/services/timeline_retention.ts). Unset, for ever.
+  */
+  TIMELINE_KEEP_DAYS: Env.schema.number.optional(),
   /**
    * IndexNow (app/services/indexnow.ts): the key served at `/<key>.txt`, 8 to 128 letters, digits
    * or dashes. Set on the production site only; unset, nothing is submitted.

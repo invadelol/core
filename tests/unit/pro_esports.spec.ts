@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { FALLBACK_LEAGUES, LeagueCatalog, type League } from '#services/pro_leagues'
+import { FALLBACK_LEAGUES, LeagueCatalog, keepTeams, type League } from '#services/pro_leagues'
 import { isLive, isNext, matchOf, split, type ProMatch } from '#services/pro_match_service'
 import sharp from 'sharp'
 import { isCutout, photoSize, photoVersion } from '#services/pro_photo_service'
@@ -34,6 +34,37 @@ test.group('Pro leagues', () => {
     assert.equal(c.ofTeam('karmine-corp-blue')?.slug, 'lfl')
     assert.isNull(c.ofTeam('nobody'))
     assert.equal(c.bySlug('LEC')?.slug, 'lec')
+  })
+
+  test('a league whose next split has no teams yet keeps the ones it had', ({ assert }) => {
+    // The newest LEC season was listed before its teams: its row came back with none.
+    const read = [
+      league('worlds', [], { tier: 0, priority: 1 }),
+      league('lec', [], { priority: 10 }),
+      league('lck', ['t1', 'gen-g'], { priority: 11 }),
+      league('lfl', ['karmine-corp-blue', 'fnatic'], { tier: 2, priority: 20 }),
+    ]
+    const before = new LeagueCatalog(
+      [league('lec', ['g2-esports', 'fnatic', 'team-heretics'], { priority: 10 })],
+      true
+    )
+    const kept = new LeagueCatalog(keepTeams(read, before), true)
+    // Last read's teams, but not one another league holds now; an event stays without teams.
+    assert.deepEqual(kept.bySlug('lec')!.teams, ['g2-esports', 'team-heretics'])
+    assert.deepEqual(
+      kept.listed.map((l) => l.code),
+      ['LEC', 'LCK', 'LFL']
+    )
+    assert.equal(kept.ofTeam('g2-esports')!.slug, 'lec')
+    // A process that never read it (just started) takes the built-in list.
+    const fresh = new LeagueCatalog(keepTeams(read, new LeagueCatalog([], true)), true)
+    const builtIn = FALLBACK_LEAGUES.find((l) => l.slug === 'lec')!.teams
+    assert.deepEqual(
+      fresh.bySlug('lec')!.teams,
+      builtIn.filter((t) => t !== 'fnatic')
+    )
+    // A league with teams is left as read.
+    assert.deepEqual(fresh.bySlug('lck')!.teams, ['t1', 'gen-g'])
   })
 
   test('an old league address goes where its teams play now', ({ assert }) => {

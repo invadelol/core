@@ -71,11 +71,19 @@ import { SHOW_RUNES } from '../../inertia/lib/features.js'
  * there. The warmer queues the common filters (`warmTierLists`).
  */
 
-/** A read stays bounded on a busy server. */
-const LIMITS: ClickHouseSettings = {
+/**
+ * A read stays bounded on a busy server. It may run longer than the client's 30 s request
+ * timeout: progress headers keep the connection alive meanwhile. Without them the client gave up
+ * at 30 s while ClickHouse ran the read to its end, so a patch's duo blob that takes longer was
+ * never kept and was read again, in full, at each try.
+ */
+export const TIER_LIST_LIMITS: ClickHouseSettings = {
   max_execution_time: 300,
   max_threads: 2,
+  send_progress_in_http_headers: 1,
+  http_headers_progress_interval_ms: '10000',
 }
+const LIMITS = TIER_LIST_LIMITS
 
 /** A champion as the pages link it. */
 export interface ChampionRef {

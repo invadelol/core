@@ -243,7 +243,12 @@ test.group('CORS', () => {
   test('the site, its preview and the desktop app may call the API with credentials', async ({
     client: http,
   }) => {
-    for (const origin of ['https://invade.lol', 'https://pp.invade.lol', 'tauri://localhost']) {
+    for (const origin of [
+      'https://invade.lol',
+      'https://nightly.invade.lol',
+      'https://pp.invade.lol',
+      'tauri://localhost',
+    ]) {
       const response = await preflight(http, origin)
       response.assertStatus(204)
       response.assertHeader('access-control-allow-origin', origin)

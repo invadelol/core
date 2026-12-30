@@ -13,6 +13,9 @@ export interface Moved {
   name: string
   /** The change, in the unit `digits` prints. */
   d: number
+  /** Where it stood before and now ("#40 → #6"), under the name: the change alone reads the same
+   * for a pick that climbed into the top and one that is still at the bottom. */
+  was?: string | null
   href?: string | null
   img?: string | null
 }
@@ -45,7 +48,10 @@ const width = (d: number) => `${Math.min(50, (Math.abs(d) / scale()) * 50).toFix
       :href="m.href ?? undefined"
     >
       <slot name="face" :m="m"><img class="pic sm" :src="m.img ?? ''" alt="" /></slot>
-      <span class="h5 ell">{{ m.name }}</span>
+      <span class="mv-nm"
+        ><span class="h5 ell">{{ m.name }}</span
+        ><span v-if="m.was" class="meta ell num">{{ m.was }}</span></span
+      >
       <span class="ax"><i :style="{ left: '50%', width: width(m.d) }" /></span>
       <span class="n vi">{{ sgn(m.d, digits) }}</span>
     </component>
@@ -59,7 +65,10 @@ const width = (d: number) => `${Math.min(50, (Math.abs(d) / scale()) * 50).toFix
       :href="m.href ?? undefined"
     >
       <slot name="face" :m="m"><img class="pic sm" :src="m.img ?? ''" alt="" /></slot>
-      <span class="h5 ell">{{ m.name }}</span>
+      <span class="mv-nm"
+        ><span class="h5 ell">{{ m.name }}</span
+        ><span v-if="m.was" class="meta ell num">{{ m.was }}</span></span
+      >
       <span class="ax"><i class="dn" :style="{ right: '50%', width: width(m.d) }" /></span>
       <span class="n t3">{{ sgn(m.d, digits) }}</span>
     </component>

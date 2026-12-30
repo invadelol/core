@@ -17,6 +17,7 @@ import identityService, {
 } from '#services/desktop/identity_service'
 import deviceService, { isTrusted, profileUrl } from '#services/desktop/device_service'
 import lpService from '#services/desktop/lp_service'
+import communityGenerator from '#services/community/generator'
 import { RetryScheduler } from '#services/desktop/retry_scheduler'
 import { MATCH_AUDIT_ONE_IN, OBSERVED_CHECK_ONE_IN, oneIn } from '#services/desktop/sampling'
 import { DEFAULT_DESKTOP_RIOT_BUDGET, RiotBudget } from '#services/desktop/riot_budget'
@@ -267,6 +268,10 @@ export class PublicationService {
             : 'none'
       await this.finish(matchId, device.id, outcome.status, lp)
       await this.invalidate(observed ? [] : [`summoner:${link.puuid}`], matchId)
+      // The feed's sitting and promotion, in the background (never holds the app's answer).
+      if (!observed && outcome.status !== 'deferred' && outcome.status !== 'skipped') {
+        void communityGenerator.onGame(link.puuid, matchId)
+      }
       return { matchId, status: outcome.status, lp, url }
     } catch (error) {
       // Leave nothing behind, so the app's retry is processed from scratch.

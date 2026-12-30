@@ -40,6 +40,8 @@ server.use([
    * (cached analytics, static assets) pass straight through.
    */
   () => import('#middleware/compression_middleware'),
+  // The preview's old address: visits go to the new one, installed desktop builds are answered.
+  () => import('#middleware/moved_host_middleware'),
   () => import('@adonisjs/inertia/inertia_middleware'),
   () => import('@adonisjs/vite/vite_middleware'),
   () => import('@adonisjs/static/static_middleware'),
@@ -53,4 +55,6 @@ server.use([
 router.use([
   // The framework's parser, with a 2 MB JSON limit for desktop game uploads only.
   () => import('#middleware/body_parser_middleware'),
+  // The signed-in person, before any route's own middleware (the page cache skips them).
+  () => import('#middleware/account_middleware'),
 ])

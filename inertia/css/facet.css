@@ -313,13 +313,6 @@
 .vb .hx-ic .i { width: 19px; height: 19px; }
 .vb .hx-ic .dot { position: absolute; right: 9px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--v400); box-shadow: 0 0 0 2px var(--ink-0); }
 .vb .hx-ic .cnt { position: absolute; right: 3px; top: 4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--v600); font-size: 10px; font-weight: 800; color: #fff; display: grid; place-items: center; }
-.vb .hx-me { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 4px; white-space: nowrap; border-radius: 10px; margin-left: 4px; }
-.vb .hx-me:hover, .vb .hx-me.open { background: var(--s1); }
-.vb .hx-me .av { position: relative; width: 32px; height: 32px; border-radius: 8px; overflow: hidden; }
-.vb .hx-me .av img { width: 100%; height: 100%; }
-.vb .hx-me b { display: block; font-size: 13px; font-weight: 700; line-height: 1.15; }
-.vb .hx-me span { display: block; font-size: 11.5px; font-weight: 600; color: var(--emerald); line-height: 1.2; }
-.vb .hx-me .i { width: 13px; height: 13px; color: var(--t3); }
 .vb .hx-sub { border-bottom: 1px solid var(--line); background: var(--ink-1); }
 .vb .hx-sub .wrap { display: flex; align-items: center; gap: 4px; height: 46px; }
 .vb .hx-sub a { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13.5px; font-weight: 650; color: var(--t3); }
@@ -358,7 +351,6 @@
 .vb .reg a.on { color: var(--t1); background: var(--s2); }
 .vb .reg a .i { width: 15px; height: 15px; color: var(--v300); }
 
-.vb .hx-me .av .lv { position: absolute; left: 50%; bottom: -1px; transform: translateX(-50%); padding: 0 4px; border-radius: 4px; background: var(--ink-0); font-size: 9.5px; font-weight: 800; line-height: 13px; color: var(--t2); }
 
 /* ===================== home (kdx layout, Facet look) ===================== */
 .vb .hm-hero { text-align: center; padding: 76px 0 44px; }

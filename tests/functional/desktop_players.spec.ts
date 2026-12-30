@@ -9,6 +9,7 @@ import playerInsightsService from '#services/player_insights_service'
 import playerSnapshotService from '#services/desktop/player_snapshot_service'
 import rateLimiter from '#services/desktop/rate_limiter'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
+import { apiPuuid } from '#tests/fixtures/desktop'
 import { desktopClient } from '#tests/fixtures/desktop_http'
 import { forceSwitches } from '#services/desktop/switches'
 
@@ -215,6 +216,65 @@ test.group('Desktop player snapshots API', (group) => {
 
     // Everything above came from the app: Riot was never asked.
     assert.deepEqual(riotCalls, [])
+  })
+
+  test('a verified alias of a player core has no row of yet waits, then applies', async ({
+    client: http,
+    assert,
+  }) => {
+    const { token, secret } = await seed.device({ verifiedUploads: 5, verifiedDays: 3, ageDays: 4 })
+    const app = desktopClient(http, { token, secret })
+    // match-v5 proved this raw PUUID, but the game's players are not written yet.
+    const puuid = apiPuuid()
+    seed.puuids.push(puuid)
+    const solo = {
+      queue: 'RANKED_SOLO_5x5',
+      tier: 'GOLD',
+      division: 'I',
+      lp: 12,
+      wins: 30,
+      losses: null,
+      provisional: false,
+    }
+    const report = player({ gameName: 'Later', tagLine: 'LATE', ranks: [solo] })
+    await db.table('riot_puuid_alias').insert({
+      raw_puuid: report.rawPuuid,
+      puuid,
+      game_name: 'Later',
+      tag_line: 'LATE',
+      status: 'verified',
+    })
+
+    const response = await app.post('/api/desktop/players', batch([report]))
+    response.assertStatus(200)
+    assert.deepEqual(response.body().results, [{ rawPuuid: report.rawPuuid, status: 'staged' }])
+    // The upload's hook finds it still without a row: nothing written, nothing thrown.
+    await playerSnapshotService.applyStagedByRawPuuid([report.rawPuuid])
+    assert.lengthOf(await db.from('riot_rank').where('puuid', puuid), 0)
+
+    // The game's players are written: the report applies.
+    await db.table('riot_player').insert({
+      puuid,
+      platform: 'EUW1',
+      game_name: 'Later',
+      tag_line: 'LATE',
+      profile_icon_id: 1,
+      summoner_level: 100,
+    })
+    await playerSnapshotService.applyStagedByRiotId([
+      { gameName: 'Later', tagLine: 'LATE', platform: 'EUW1' },
+    ])
+    const ranks = await db.from('riot_rank').where('puuid', puuid)
+    assert.deepEqual(
+      ranks.map((r) => [r.queue_type, r.tier, r.league_points, r.source]),
+      [['RANKED_SOLO_5x5', 'GOLD', 12, 'desktop']]
+    )
+    const observation = await db
+      .from('player_observation')
+      .where('raw_puuid', report.rawPuuid)
+      .first()
+    assert.equal(observation.status, 'applied')
+    assert.equal(observation.puuid, puuid)
   })
 
   test('a malformed batch is 422 as a whole', async ({ client: http, assert }) => {

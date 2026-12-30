@@ -18,6 +18,7 @@ import {
 import {
   COMPUTERS,
   HOURS,
+  PREPRODUCTION,
   declineDm,
   removedDm,
   say,
@@ -245,7 +246,7 @@ function contextFields(context: ApplicantContext | null) {
     {
       name: 'Invade account',
       value: context.handle
-        ? `[@${context.handle}](https://pp.invade.lol/u/${context.handle})`
+        ? `[@${context.handle}](${PREPRODUCTION}/u/${context.handle})`
         : 'Linked',
       inline: true,
     },

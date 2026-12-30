@@ -1,7 +1,12 @@
 import app from '@adonisjs/core/services/app'
 
-/** The site, its preview, and `www` (which only redirects to the site). */
-const SITE = new Set(['https://invade.lol', 'https://www.invade.lol', 'https://pp.invade.lol'])
+/** The site, its preview (and the preview's old address), and `www` (which only redirects). */
+const SITE = new Set([
+  'https://invade.lol',
+  'https://www.invade.lol',
+  'https://nightly.invade.lol',
+  'https://pp.invade.lol',
+])
 
 /**
  * The desktop app's webviews (Tauri 2): `tauri://localhost` on macOS, `http://tauri.localhost` on

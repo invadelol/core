@@ -21,7 +21,12 @@ test.group('Tier list stats', (group) => {
     championStatsService.filter = async (input) => {
       asked.push(input)
       const patch = PATCHES.some((p) => p.patch === input.patch) ? String(input.patch) : '16.21'
-      return { patch, bracket: input.rank, region: input.region ?? null } as Filter
+      return {
+        patch,
+        patches: [patch],
+        bracket: input.rank,
+        region: input.region ?? null,
+      } as Filter
     }
     championStatsService.tierList = async (f) =>
       tierListReport(

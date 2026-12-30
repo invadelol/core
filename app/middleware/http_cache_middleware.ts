@@ -54,6 +54,9 @@ export default class HttpCacheMiddleware {
   async handle(ctx: HttpContext, next: () => Promise<void>, options: HttpCacheOptions = {}) {
     const { request, response } = ctx
     if (env.get('NODE_ENV') === 'development' || request.method() !== 'GET') return next()
+    // A signed-in page carries the person's header: never served from the shared cache, never
+    // stored in it.
+    if (options.page && ctx.invadeUser) return next()
     if (options.page) return this.page(ctx, next)
 
     const url = request.url(true)
@@ -96,6 +99,9 @@ export default class HttpCacheMiddleware {
       await next()
       const body = response.getBody()
       if (response.getStatus() !== 200 || body === null || body === undefined) return
+      // A held answer ("ask again in n s", e.g. a page of older games still being stored) is
+      // for now only: a stored copy would be replayed without its Retry-After.
+      if (response.getHeader('retry-after') !== undefined) return
       try {
         const compressed = await compressResponse(body)
         const saved = await saveResponseCache(key, resource, generation, compressed)

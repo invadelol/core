@@ -5,7 +5,7 @@ import '../styles/profile.css';
 /**
  * The people this player queues with: teammates seen in at least two of their latest full games,
  * on the page ground. A row links to that player's profile. Renders nothing until the host has
- * the list.
+ * the list. Titled "Teammates", so it does not repeat a "Played with" tab beside it.
  */
 type __VLS_Props = {
     data: PlayedWith | null;

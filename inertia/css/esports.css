@@ -481,6 +481,12 @@
       mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
       padding-right: 28px;
     }
+    /* Each tab keeps its width and its label on one line ("Solo queue" broke in two), so the
+       row scrolls instead. */
+    .vb .pg-es .tabs > a {
+      flex: none;
+      white-space: nowrap;
+    }
     .vb .pg-es .pp-hero .btn {
       max-width: 100%;
       overflow: hidden;

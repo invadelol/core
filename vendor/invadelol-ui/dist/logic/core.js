@@ -1,6 +1,6 @@
 import { roleSlot as os, SCORE_CATEGORIES as ls, PINGS as rs } from "./detail.js";
 import { rankValue as ds } from "./labels.js";
-const us = Object.keys(rs), j = { TOP: "TOP", JUNGLE: "JUNGLE", MIDDLE: "MID", BOTTOM: "ADC", UTILITY: "SUPPORT" }, cs = /* @__PURE__ */ new Set(["carry_damage", "tank", "vision", "cc", "objectives", "first_blood", "triple", "quadra", "penta", "deathless", "lane_won"]), $ = 300, ms = 900 * 1e3, hs = (e) => j[e ?? ""] ?? null, Q = (e, u) => !!e && !!u && Object.hasOwn(e, u) && !!e[u], ps = (e) => Number(e.slice(e.lastIndexOf("_") + 1)) || 0, V = (e) => {
+const us = Object.keys(rs), j = { TOP: "TOP", JUNGLE: "JUNGLE", MIDDLE: "MID", BOTTOM: "ADC", UTILITY: "SUPPORT" }, cs = /* @__PURE__ */ new Set(["carry_damage", "tank", "vision", "cc", "objectives", "first_blood", "triple", "quadra", "penta", "deathless", "lane_won"]), $ = 300, ms = 900 * 1e3, hs = (e) => j[e ?? ""] ?? null, Q = (e, u) => !!e && !!u && Object.prototype.hasOwnProperty.call(e, u) && !!e[u], ps = (e) => Number(e.slice(e.lastIndexOf("_") + 1)) || 0, V = (e) => {
   const u = Object.keys(j).indexOf(e.position);
   return u < 0 ? 5 : u;
 };

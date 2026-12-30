@@ -113,6 +113,8 @@
   --lit: inset 0 1px 0 rgb(255 255 255 / 0.075), inset 0 0 0 1px rgb(255 255 255 / 0.028);
   /* A row (match rows): its lit top edge and a short shadow. */
   --row: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.3);
+  /* A match row's result tint at its edge, as an alpha of the win or loss colour. */
+  --row-tint: 0.15;
   /* Contact shadow: what sits on a surface (buttons, rows, media). Tight, so it costs nothing to paint. */
   --contact: 0 1px 2px rgb(0 0 0 / 0.45);
   /* Portraits sit in a lit ring with a contact shadow. */

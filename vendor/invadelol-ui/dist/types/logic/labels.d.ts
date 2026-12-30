@@ -17,7 +17,10 @@ export declare const kda: (x: Pick<Totals, "kills" | "deaths" | "assists">) => n
 export declare const UNKNOWN_QUEUE = 65535;
 /** Queue id → display name ("Ranked Solo/Duo"). */
 export declare const queueName: (id: number, t?: Translate) => string;
-/** Queue filters of match lists: queue ids per filter (`null`: every queue). */
+/**
+ * Queue filters of match lists: queue ids per filter (`null`: every queue). "Other" takes every
+ * queue the others leave, unknown ones included, so the filters' counts add up to All.
+ */
 export declare const QUEUE_FILTERS: readonly [{
     readonly id: "all";
     readonly label: "All queues";
@@ -37,12 +40,20 @@ export declare const QUEUE_FILTERS: readonly [{
 }, {
     readonly id: "aram";
     readonly label: "ARAM";
-    readonly queues: readonly [450, 720, 2400];
+    readonly queues: readonly [450, 720, 2400, 2410];
 }, {
     readonly id: "arena";
     readonly label: "Arena";
-    readonly queues: readonly [1700, 1710, 1750];
+    readonly queues: readonly [1700, 1710, 1740, 1750];
+}, {
+    readonly id: "other";
+    readonly label: "Other";
+    readonly queues: null;
 }];
+/** The filter a queue falls in, besides All: its group, else "other". */
+export declare const queueFilterOf: (id: number) => QueueFilter;
+/** Whether a game of this queue shows under that filter. */
+export declare const inQueueFilter: (id: number, filter: QueueFilter) => boolean;
 /** Shorter names of the filters, where the context already says "queue" (a filter bar, a narrow row). */
 export declare const QUEUE_SHORT: Partial<Record<QueueFilter, string>>;
 /** A queue's short name for narrow rows: its filter's ("Solo/Duo", "Normal", "ARAM"…), else its own. */

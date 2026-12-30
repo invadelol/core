@@ -55,7 +55,7 @@ const PRO_CACHE = { freshMs: 30 * 60_000, keepMs: 86_400_000 }
  * deploys and serves a stale one while its refresh runs, so a release that changes what a page
  * reads must bump it: otherwise the pages get the previous release's answers for up to a day.
  */
-export const PRO_SHAPE = 9
+export const PRO_SHAPE = 10
 /** How far back a pro's games are read. */
 const GAMES_DAYS = 30
 /** The games one player's page reads at most; a team reads this many per player, up to `TEAM_GAMES`. */
@@ -1091,8 +1091,9 @@ export class ProService {
            WHERE a.player_id = p.id AND a.tier IS NOT NULL
            ORDER BY ${RANK_SCORE_SQL} DESC NULLS LAST LIMIT 1
          ) a ON true
-         WHERE ${leagues.fromTable ? 't.league_slug = ?' : 't.slug = ANY(?)'}`,
-        [leagues.fromTable ? league.slug : league.teams]
+         WHERE t.slug = ANY(?)`,
+        // The catalog's teams: a league between seasons keeps last season's (pro_leagues.ts).
+        [league.teams]
       )
       const players = found.map((r: Record<string, any>) => ({
         ...tagOf(r),

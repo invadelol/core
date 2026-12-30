@@ -213,6 +213,24 @@ let current = FALLBACK
 let readAt = 0
 let loading: Promise<LeagueCatalog> | null = null
 
+/**
+ * A league whose newest season lists no teams yet in the esports data (a split announced before
+ * its teams are, like the LEC's Winter 2027 a month and a half ahead) keeps the teams it had: those
+ * of the catalog read before, else the built-in list. International events have no teams of their
+ * own; a team another league holds now stays there.
+ */
+export function keepTeams(leagues: League[], before: LeagueCatalog): League[] {
+  const held = new Set(leagues.flatMap((l) => l.teams))
+  return leagues.map((l) => {
+    if (l.teams.length || l.tier === 0) return l
+    const had = before.bySlug(l.slug)?.teams ?? []
+    const kept = (
+      had.length ? had : (FALLBACK_LEAGUES.find((f) => f.slug === l.slug)?.teams ?? [])
+    ).filter((t) => !held.has(t))
+    return kept.length ? { ...l, teams: kept } : l
+  })
+}
+
 async function read(): Promise<LeagueCatalog> {
   const { rows } = await db.rawQuery(
     `SELECT l.slug, l.code, l.name, l.region, l.tier, l.priority,
@@ -223,15 +241,18 @@ async function read(): Promise<LeagueCatalog> {
   )
   if (!rows.length) return FALLBACK
   return new LeagueCatalog(
-    rows.map((r: Record<string, any>) => ({
-      slug: String(r.slug),
-      code: String(r.code),
-      name: String(r.name),
-      region: r.region ?? null,
-      tier: Number(r.tier ?? 1),
-      priority: Number(r.priority ?? 100),
-      teams: (r.teams ?? []) as string[],
-    })),
+    keepTeams(
+      rows.map((r: Record<string, any>) => ({
+        slug: String(r.slug),
+        code: String(r.code),
+        name: String(r.name),
+        region: r.region ?? null,
+        tier: Number(r.tier ?? 1),
+        priority: Number(r.priority ?? 100),
+        teams: (r.teams ?? []) as string[],
+      })),
+      current
+    ),
     true
   )
 }

@@ -12,6 +12,7 @@ export * from './detail.js';
 export * from './shop.js';
 export * from './story.js';
 export * from './lp.js';
+export * from './profile.js';
 export * from './pager.js';
 export * from './core.js';
 export * from './runes.js';

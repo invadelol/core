@@ -7,8 +7,12 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  BadgeCheck,
   Ban,
   Bell,
+  Bookmark,
+  BookmarkCheck,
+  BookmarkPlus,
   ChartLine,
   Check,
   ChevronDown,
@@ -22,19 +26,27 @@ import {
   Crown,
   Download,
   Droplet,
+  Ellipsis,
   ExternalLink,
   Eye,
   FileText,
   Film,
   Flag,
   Flame,
+  FlaskConical,
   Globe,
+  GripVertical,
   Heart,
   House,
+  Image,
   Keyboard,
+  Laptop,
   Layers,
   LayoutGrid,
+  Link,
   List,
+  ListPlus,
+  Lock,
   LogOut,
   Map as MapIcon,
   Menu,
@@ -43,6 +55,8 @@ import {
   Monitor,
   Moon,
   Newspaper,
+  Pause,
+  Pencil,
   Play,
   Plus,
   Radio,
@@ -63,7 +77,11 @@ import {
   TrendingUp,
   Trophy,
   User,
+  UserCheck,
+  UserPlus,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-vue-next'
 
@@ -100,6 +118,14 @@ export const ICONS = {
   layers: Layers,
   user: User,
   users: Users,
+  /** Follow someone; once followed, the check. */
+  follow: UserPlus,
+  following: UserCheck,
+  /** Save a build to one's own; once saved, the check. */
+  save: BookmarkPlus,
+  saved: BookmarkCheck,
+  /** A link to copy. */
+  link: Link,
   sliders: SlidersHorizontal,
   download: Download,
   arrow: ArrowRight,
@@ -132,6 +158,21 @@ export const ICONS = {
   /** The Enter key, on the search's highlighted row. */
   enter: CornerDownLeft,
   check: Check,
+  /** An Invade profile's edit, a review's. */
+  pencil: Pencil,
+  /** A skin on the wishlist. */
+  bookmark: Bookmark,
+  /** Add a skin to a list. */
+  listPlus: ListPlus,
+  /** A beta tester. */
+  flask: FlaskConical,
+  /** A verified pro's Invade profile. */
+  verified: BadgeCheck,
+  /** A row that drags into another place. */
+  grip: GripVertical,
+  image: Image,
+  /** A clip only its owner sees, one only its link opens. */
+  lock: Lock,
   minimap: MapIcon,
   scroll: ScrollText,
   keyboard: Keyboard,
@@ -148,11 +189,17 @@ export const ICONS = {
   max: Square,
   fwd: ChevronRight,
   menu: Menu,
+  /** More actions, in a small menu. */
+  more: Ellipsis,
   sun: Sun,
   moon: Moon,
   monitor: Monitor,
-  /** A video to start (a play triangle on its own). */
+  laptop: Laptop,
+  /** A video to start (a play triangle on its own), to stop, its sound on and off. */
   triangle: Play,
+  pause: Pause,
+  sound: Volume2,
+  mute: VolumeX,
   /** An article or a web page. */
   page: FileText,
   film: Film,
@@ -203,6 +250,15 @@ export const ICONS = {
       { d: 'M10 7.5c3.6 0 6.5 2 6.5 4.5S13.6 16.5 10 16.5 3.5 14.5 3.5 12 6.4 7.5 10 7.5Z' },
       { d: 'M10 7.5 11 3.5l3 .8' },
       { d: 'M7.5 11.5h.01M12.5 11.5h.01M8 14c1.2.7 2.8.7 4 0' },
+    ],
+  },
+  /** A tier list: its tiers, each shorter than the one above. */
+  tiers: {
+    paths: [
+      {
+        d: 'M3.5 2.5h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1ZM3.5 8h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM3.5 13.5h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z',
+      },
+      { d: 'M10 4.5h7.5M10 10h5.5M10 15.5h3.5' },
     ],
   },
   /** Half right: a disc, its right half filled (the first path takes the fill). */

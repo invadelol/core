@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { errors as vineErrors } from '@vinejs/vine'
 import env from '#start/env'
 import deviceService from '#services/desktop/device_service'
+import invadeMark from '#services/desktop/invade_mark'
 import publicationService from '#services/desktop/publication_service'
 import resolveService from '#services/desktop/resolve_service'
 import playerSnapshotService from '#services/desktop/player_snapshot_service'
@@ -111,9 +112,9 @@ export default class DesktopController {
   }
 
   /**
-   * The app's daily ping: the version and system it runs, and nothing else
+   * The app's daily ping: the version and system it runs, and whether it shows that it uses Invade
    * @tag Desktop
-   * @requestBody {"app": "0.3.9", "os": "windows"}
+   * @requestBody {"app": "0.3.9", "os": "windows", "mark": true}
    * @responseBody 204 - Seen
    * @responseBody 401 - Unknown or revoked token
    */
@@ -121,8 +122,9 @@ export default class DesktopController {
     const current = device(ctx)
     await limit(DESKTOP_LIMITS.seenDevice, current.id)
     await limit(DESKTOP_LIMITS.seenIp, ctx.request.ip())
-    const { app, os } = await ctx.request.validateUsing(seenValidator)
+    const { app, os, mark } = await ctx.request.validateUsing(seenValidator)
     await deviceService.seen(current, app, os)
+    await invadeMark.said(current.id, mark)
     return ctx.response.noContent()
   }
 

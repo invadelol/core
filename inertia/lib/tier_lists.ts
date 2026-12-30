@@ -16,10 +16,12 @@ export function withQuery(url: string, changes: Record<string, string | null | u
 }
 
 /** A share as a percent with one decimal: `0.5234` is "52.3". */
-export const p1 = (x: number | null | undefined) => (x === null || x === undefined ? '–' : (x * 100).toFixed(1))
+export const p1 = (x: number | null | undefined) =>
+  x === null || x === undefined ? '–' : (x * 100).toFixed(1)
 
 /** A share as a whole percent: `0.5234` is "52". */
-export const p0 = (x: number | null | undefined) => (x === null || x === undefined ? '–' : (x * 100).toFixed(0))
+export const p0 = (x: number | null | undefined) =>
+  x === null || x === undefined ? '–' : (x * 100).toFixed(0)
 
 /** A signed figure with a true minus sign: "+1.2", "−0.4". */
 export function sgn(value: number, digits = 1) {
@@ -75,7 +77,9 @@ export function sparkPaths(values: (number | null)[], w = 160, h = 30, pivot = 0
   let run: [number, number][] = []
   const flush = () => {
     if (run.length > 1) {
-      line += run.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join(' ')
+      line += run
+        .map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`)
+        .join(' ')
       area +=
         `M${run[0][0].toFixed(1)} ${h} ` +
         run.map(([px, py]) => `L${px.toFixed(1)} ${py.toFixed(1)}`).join(' ') +

@@ -1,191 +1,296 @@
 import '../styles/base.css';
 import '../styles/primitives.css';
 import '../styles/profile.css';
-import { defineComponent as G, computed as v, shallowRef as H, onBeforeUnmount as O, openBlock as n, createElementBlock as o, normalizeStyle as R, normalizeClass as P, createCommentVNode as p, createElementVNode as l, unref as e, toDisplayString as a, createVNode as h, createTextVNode as c, Fragment as y, renderList as j } from "vue";
-import { useInvadeUi as q, useFormat as A } from "../context.js";
-import { tierRgb as J, positionName as K, tierColor as V, rankLabel as S, count as Q } from "../logic/labels.js";
-import { tk as B } from "../logic/i18n.js";
-import D from "./Icon.vue.js";
-import E from "./RankCrest.vue.js";
+import { defineComponent as ee, computed as m, shallowRef as O, onBeforeUnmount as ae, openBlock as t, createElementBlock as n, normalizeStyle as P, normalizeClass as N, createCommentVNode as c, createElementVNode as i, unref as e, toDisplayString as a, createVNode as k, createTextVNode as v, Fragment as b, renderList as F, createBlock as le } from "vue";
+import { useInvadeUi as te, useFormat as se, useNames as ne } from "../context.js";
+import { positionName as W, tierRgb as ie, tierColor as Y, rankLabel as V, count as oe } from "../logic/labels.js";
+import { tk as z } from "../logic/i18n.js";
+import { mainRole as ue, mainChampions as re } from "../logic/profile.js";
+import C from "./Icon.vue.js";
+import A from "./RankCrest.vue.js";
 /* empty css               */
-import X from "./RoleIcon.vue.js";
+import H from "./RoleIcon.vue.js";
 /* empty css                 */
 /* empty css                       */
 /* empty css                    */
-const Z = ["src"], ee = { class: "iv-pf-id" }, ae = ["title"], se = ["src"], le = { class: "iv-pf-who" }, te = { class: "iv-pf-name" }, ne = ["title", "aria-label"], oe = { class: "iv-pf-chips" }, ie = {
+const ce = ["src"], ve = { class: "iv-pf-id" }, pe = ["title"], me = ["src"], de = { class: "iv-pf-name" }, fe = ["title", "aria-label"], he = {
   key: 0,
   class: "iv-pf-chip brand"
-}, re = {
+}, ke = {
   key: 1,
   class: "iv-pf-chip brand"
-}, ce = {
+}, ye = {
   key: 2,
   class: "iv-pf-chip"
-}, ue = {
+}, be = {
   key: 3,
   class: "iv-pf-chip"
-}, ve = {
+}, ge = {
+  key: 4,
+  class: "iv-pf-mains-t"
+}, _e = {
   key: 0,
+  class: "iv-pf-social"
+}, we = {
+  key: 1,
   class: "iv-pf-meta"
-}, pe = ["title"], de = { class: "iv-pf-emb" }, me = { class: "iv-pf-rank-t" }, fe = { key: 0 }, _e = { class: "iv-pf-lp" }, ke = { class: "iv-unit" }, he = { key: 1 }, ye = { class: "iv-pf-tier iv-pf-unranked" }, ge = {
+}, ze = {
+  key: 2,
+  class: "iv-pf-acts"
+}, Ce = ["title"], Le = { class: "iv-pf-emb" }, xe = { class: "iv-pf-rank-t" }, Te = { key: 0 }, Ue = { class: "iv-pf-lp" }, Ne = { class: "iv-unit" }, Be = { key: 1 }, $e = { class: "iv-pf-tier iv-pf-unranked" }, Re = {
   key: 2,
   class: "iv-pf-rec"
-}, be = { class: "w" }, we = { class: "l" }, Le = { class: "iv-pf-standing" }, xe = ["title"], Ve = /* @__PURE__ */ G({
+}, Se = { class: "w" }, Ie = { class: "l" }, Pe = { class: "iv-pf-standing" }, Fe = ["title"], Ve = ["title"], De = { class: "iv-pf-accts-pics" }, Ee = ["src"], Xe = /* @__PURE__ */ ee({
   __name: "PlayerHeader",
   props: {
     profile: {},
     games: {},
-    badges: {},
-    standing: {}
+    badges: { default: () => [] },
+    standing: { default: null },
+    mains: { type: Boolean, default: !1 },
+    lastGame: { type: Boolean, default: !0 },
+    social: { default: null },
+    shareUrl: { default: null },
+    editable: { type: Boolean, default: !1 },
+    accounts: { default: null }
   },
-  setup(m) {
-    const g = m, L = q(), { t: s } = L, { ago: M, num: _, pct: W } = A(), r = v(() => g.profile.card), b = v(() => r.value.solo), w = v(() => r.value.flex), U = v(() => {
-      const i = g.games[0];
-      return i ? M(Math.min(Date.now(), i.creation + i.duration * 1e3)) : "";
-    }), x = v(() => {
-      const i = g.profile.lanes, d = i.reduce((N, [, T]) => N + T, 0), f = [...i].sort((N, T) => T[1] - N[1])[0];
-      return f && d >= 3 && f[1] / d >= 0.4 ? f[0] : null;
-    }), $ = v(() => {
-      const i = g.profile.champions[0]?.championId ?? r.value.mastery[0]?.championId;
-      return i ? L.assetUrl("splash", i) : void 0;
-    }), t = v(
-      () => b.value || !w.value ? { rank: b.value, label: B("Ranked Solo/Duo") } : { rank: w.value, label: B("Ranked Flex") }
-    ), u = v(() => b.value && w.value ? w.value : null), z = v(() => J(t.value.rank?.tier)), F = (i) => i?.previous ? s("Last season: {tier}", { tier: S({ ...i, tier: i.previous, division: "" }, !1, s) }) : void 0, I = (i) => i.losses > 0, k = H(!1);
-    let C;
-    async function Y() {
+  emits: ["share", "edit", "accounts"],
+  setup(r, { emit: q }) {
+    const p = r, B = q, L = te(), { t: l } = L, { ago: J, num: g, pct: K } = se(), { champName: Q } = ne(), d = m(() => p.profile.card), x = m(() => d.value.solo), T = m(() => d.value.flex), D = m(() => {
+      const s = p.games[0];
+      return s ? J(Math.min(Date.now(), s.creation + s.duration * 1e3)) : "";
+    }), y = m(() => ue(p.profile.lanes)), E = m(() => {
+      if (!p.mains) return "";
+      const s = re(p.profile).map((u) => Q(u)), f = s.length > 1 ? l("{a} and {b}", { a: s[0], b: s[1] }) : s[0] ?? "";
+      return [y.value ? W(y.value, l) : "", f].filter(Boolean).join(", ");
+    }), $ = m(() => {
+      const s = p.social;
+      return s ? [
+        { n: s.followers, label: z("followers") },
+        { n: s.following, label: z("following") },
+        { n: s.friends, label: z("friends") }
+      ].filter((u) => typeof u.n == "number") : [];
+    }), _ = m(() => p.accounts && p.accounts.length > 1 ? p.accounts : []), j = m(() => {
+      const s = p.profile.champions[0]?.championId ?? d.value.mastery[0]?.championId;
+      return s ? L.assetUrl("splash", s) : void 0;
+    }), o = m(
+      () => x.value || !T.value ? { rank: x.value, label: z("Ranked Solo/Duo") } : { rank: T.value, label: z("Ranked Flex") }
+    ), h = m(() => x.value && T.value ? T.value : null), R = m(() => ie(o.value.rank?.tier)), G = (s) => s?.previous ? l("Last season: {tier}", { tier: V({ ...s, tier: s.previous, division: "" }, !1, l) }) : void 0, M = (s) => s.losses > 0, w = O(!1);
+    let S;
+    async function X() {
       try {
-        await navigator.clipboard?.writeText(`${r.value.gameName}#${r.value.tagLine}`), k.value = !0, clearTimeout(C), C = setTimeout(() => k.value = !1, 1400);
+        await navigator.clipboard?.writeText(`${d.value.gameName}#${d.value.tagLine}`), w.value = !0, clearTimeout(S), S = setTimeout(() => w.value = !1, 1400);
       } catch {
       }
     }
-    return O(() => clearTimeout(C)), (i, d) => (n(), o("section", {
-      class: P(["iv-pf-head", { lit: !!z.value }]),
-      style: R(z.value ? { "--iv-pf-tier": z.value } : void 0)
+    const U = O(!1);
+    let I;
+    async function Z() {
+      const s = p.shareUrl;
+      if (s) {
+        B("share", s);
+        try {
+          await navigator.clipboard?.writeText(s), U.value = !0, clearTimeout(I), I = setTimeout(() => U.value = !1, 1400);
+        } catch {
+        }
+      }
+    }
+    return ae(() => {
+      clearTimeout(S), clearTimeout(I);
+    }), (s, f) => (t(), n("section", {
+      class: N(["iv-pf-head", { lit: !!R.value }]),
+      style: P(R.value ? { "--iv-pf-tier": R.value } : void 0)
     }, [
-      $.value ? (n(), o("img", {
+      j.value ? (t(), n("img", {
         key: 0,
         class: "iv-pf-splash",
-        src: $.value,
+        src: j.value,
         alt: "",
         loading: "lazy",
         decoding: "async"
-      }, null, 8, Z)) : p("", !0),
-      l("div", ee, [
-        l("span", {
+      }, null, 8, ce)) : c("", !0),
+      i("div", ve, [
+        i("span", {
           class: "iv-pf-icon",
-          title: e(s)("Level {n}", { n: r.value.level })
+          title: e(l)("Level {n}", { n: d.value.level })
         }, [
-          l("img", {
-            src: e(L).assetUrl("profileIcon", r.value.icon),
+          i("img", {
+            src: e(L).assetUrl("profileIcon", d.value.icon),
             alt: ""
-          }, null, 8, se),
-          l("b", null, a(e(_)(r.value.level)), 1)
-        ], 8, ae),
-        l("div", le, [
-          l("h2", null, [
-            l("span", te, a(r.value.gameName), 1),
-            l("small", null, "#" + a(r.value.tagLine), 1),
-            l("button", {
+          }, null, 8, me),
+          i("b", null, a(e(g)(d.value.level)), 1)
+        ], 8, pe),
+        i("div", {
+          class: N(["iv-pf-who", { more: r.mains || $.value.length || r.shareUrl || r.editable }])
+        }, [
+          i("h2", null, [
+            i("span", de, a(d.value.gameName), 1),
+            i("small", null, "#" + a(d.value.tagLine), 1),
+            i("button", {
               type: "button",
               class: "iv-pf-copy",
-              title: k.value ? e(s)("Copied") : e(s)("Copy"),
-              "aria-label": k.value ? e(s)("Copied") : e(s)("Copy"),
-              onClick: Y
+              title: w.value ? e(l)("Copied") : e(l)("Copy"),
+              "aria-label": w.value ? e(l)("Copied") : e(l)("Copy"),
+              onClick: X
             }, [
-              h(D, {
-                name: k.value ? "check" : "copy",
+              k(C, {
+                name: w.value ? "check" : "copy",
                 size: 14
               }, null, 8, ["name"])
-            ], 8, ne)
+            ], 8, fe)
           ]),
-          l("p", oe, [
-            m.profile.isSelf ? (n(), o("span", ie, a(e(s)("You")), 1)) : m.profile.isOwn ? (n(), o("span", re, a(e(s)("Your account")), 1)) : p("", !0),
-            x.value ? (n(), o("span", ce, [
-              h(X, {
-                lane: x.value,
+          i("p", {
+            class: N(["iv-pf-chips", { "iv-pf-mains": r.mains }])
+          }, [
+            r.profile.isSelf ? (t(), n("span", he, a(e(l)("You")), 1)) : r.profile.isOwn ? (t(), n("span", ke, a(e(l)("Your account")), 1)) : c("", !0),
+            y.value && !r.mains ? (t(), n("span", ye, [
+              k(H, {
+                lane: y.value,
                 size: 14
               }, null, 8, ["lane"]),
-              c(a(e(K)(x.value, e(s))), 1)
-            ])) : p("", !0),
-            (n(!0), o(y, null, j(m.badges, (f) => (n(), o("span", {
-              key: f,
+              v(a(e(W)(y.value, e(l))), 1)
+            ])) : c("", !0),
+            (t(!0), n(b, null, F(r.badges, (u) => (t(), n("span", {
+              key: u,
               class: "iv-pf-chip"
-            }, a(f), 1))), 128)),
-            r.value.private ? (n(), o("span", ue, [
-              h(D, {
+            }, a(u), 1))), 128)),
+            d.value.private ? (t(), n("span", be, [
+              k(C, {
                 name: "eye",
                 size: 13
               }),
-              c(a(e(s)("Private profile")), 1)
-            ])) : p("", !0)
-          ]),
-          U.value ? (n(), o("p", ve, a(e(s)("Last game {when}", { when: U.value })), 1)) : p("", !0)
-        ])
+              v(a(e(l)("Private profile")), 1)
+            ])) : c("", !0),
+            E.value ? (t(), n("span", ge, [
+              y.value ? (t(), le(H, {
+                key: 0,
+                lane: y.value,
+                size: 14
+              }, null, 8, ["lane"])) : c("", !0),
+              v(a(E.value), 1)
+            ])) : c("", !0)
+          ], 2),
+          $.value.length ? (t(), n("p", _e, [
+            (t(!0), n(b, null, F($.value, (u) => (t(), n("span", {
+              key: u.label
+            }, [
+              i("b", null, a(e(g)(u.n)), 1),
+              v(" " + a(e(l)(u.label)), 1)
+            ]))), 128))
+          ])) : c("", !0),
+          p.lastGame && D.value ? (t(), n("p", we, a(e(l)("Last game {when}", { when: D.value })), 1)) : c("", !0),
+          r.shareUrl || r.editable ? (t(), n("p", ze, [
+            r.shareUrl ? (t(), n("button", {
+              key: 0,
+              type: "button",
+              class: "iv-btn sm",
+              onClick: Z
+            }, [
+              k(C, {
+                name: U.value ? "check" : "link",
+                size: 13
+              }, null, 8, ["name"]),
+              v(a(U.value ? e(l)("Link copied") : e(l)("Share profile")), 1)
+            ])) : c("", !0),
+            r.editable ? (t(), n("button", {
+              key: 1,
+              type: "button",
+              class: "iv-btn sm",
+              onClick: f[0] || (f[0] = (u) => B("edit"))
+            }, [
+              k(C, {
+                name: "pencil",
+                size: 13
+              }),
+              v(a(e(l)("Edit")), 1)
+            ])) : c("", !0)
+          ])) : c("", !0)
+        ], 2)
       ]),
-      l("div", {
-        class: P(["iv-pf-rank", { none: !t.value.rank }]),
-        title: F(t.value.rank)
+      i("div", {
+        class: N(["iv-pf-rank", { none: !o.value.rank }]),
+        title: G(o.value.rank)
       }, [
-        l("span", de, [
-          h(E, {
-            tier: t.value.rank?.tier,
-            size: t.value.rank ? 72 : 36,
+        i("span", Le, [
+          k(A, {
+            tier: o.value.rank?.tier,
+            size: o.value.rank ? 72 : 36,
             emblem: ""
           }, null, 8, ["tier", "size"])
         ]),
-        l("div", me, [
-          l("small", null, a(e(s)(t.value.label)), 1),
-          t.value.rank ? (n(), o("p", fe, [
-            l("b", {
+        i("div", xe, [
+          i("small", null, a(e(l)(o.value.label)), 1),
+          o.value.rank ? (t(), n("p", Te, [
+            i("b", {
               class: "iv-pf-tier",
-              style: R({ color: e(V)(t.value.rank.tier) })
-            }, a(e(S)(t.value.rank, !1, e(s))), 5),
-            l("span", _e, [
-              c(a(e(_)(t.value.rank.lp)), 1),
-              l("span", ke, a(e(s)("LP")), 1)
+              style: P({ color: e(Y)(o.value.rank.tier) })
+            }, a(e(V)(o.value.rank, !1, e(l))), 5),
+            i("span", Ue, [
+              v(a(e(g)(o.value.rank.lp)), 1),
+              i("span", Ne, a(e(l)("LP")), 1)
             ])
-          ])) : (n(), o("p", he, [
-            l("b", ye, a(e(s)("Unranked")), 1)
+          ])) : (t(), n("p", Be, [
+            i("b", $e, a(e(l)("Unranked")), 1)
           ])),
-          t.value.rank ? (n(), o("span", ge, [
-            I(t.value.rank) ? (n(), o(y, { key: 0 }, [
-              l("b", be, a(e(_)(t.value.rank.wins)) + a(e(s)("W")), 1),
-              d[0] || (d[0] = c()),
-              l("b", we, a(e(_)(t.value.rank.losses)) + a(e(s)("L")), 1),
-              c(" · " + a(e(W)(t.value.rank.wins / Math.max(1, t.value.rank.wins + t.value.rank.losses))), 1)
-            ], 64)) : (n(), o(y, { key: 1 }, [
-              c(a(e(Q)(t.value.rank.wins, "wins", e(s))), 1)
+          o.value.rank ? (t(), n("span", Re, [
+            M(o.value.rank) ? (t(), n(b, { key: 0 }, [
+              i("b", Se, a(e(g)(o.value.rank.wins)) + a(e(l)("W")), 1),
+              f[2] || (f[2] = v()),
+              i("b", Ie, a(e(g)(o.value.rank.losses)) + a(e(l)("L")), 1),
+              v(" · " + a(e(K)(o.value.rank.wins / Math.max(1, o.value.rank.wins + o.value.rank.losses))), 1)
+            ], 64)) : (t(), n(b, { key: 1 }, [
+              v(a(e(oe)(o.value.rank.wins, "wins", e(l))), 1)
             ], 64)),
-            t.value.rank === b.value && m.standing ? (n(), o(y, { key: 2 }, [
-              d[1] || (d[1] = c(" · ", -1)),
-              l("span", Le, a(m.standing), 1)
-            ], 64)) : p("", !0)
-          ])) : p("", !0),
-          u.value ? (n(), o("span", {
+            o.value.rank === x.value && r.standing ? (t(), n(b, { key: 2 }, [
+              f[3] || (f[3] = v(" · ", -1)),
+              i("span", Pe, a(r.standing), 1)
+            ], 64)) : c("", !0)
+          ])) : c("", !0),
+          h.value ? (t(), n("span", {
             key: 3,
             class: "iv-pf-flex",
-            title: F(u.value)
+            title: G(h.value)
           }, [
-            c(a(e(s)("Flex")), 1),
-            h(E, {
-              tier: u.value.tier,
+            v(a(e(l)("Flex")), 1),
+            k(A, {
+              tier: h.value.tier,
               size: 16
             }, null, 8, ["tier"]),
-            l("b", {
-              style: R({ color: e(V)(u.value.tier) })
-            }, a(e(S)(u.value, !1, e(s))), 5),
-            l("span", null, [
-              c(a(e(_)(u.value.lp)) + " " + a(e(s)("LP")), 1),
-              I(u.value) ? (n(), o(y, { key: 0 }, [
-                c(" · " + a(e(s)("{w}W {l}L", { w: u.value.wins, l: u.value.losses })), 1)
-              ], 64)) : p("", !0)
+            i("b", {
+              style: P({ color: e(Y)(h.value.tier) })
+            }, a(e(V)(h.value, !1, e(l))), 5),
+            i("span", null, [
+              v(a(e(g)(h.value.lp)) + " " + a(e(l)("LP")), 1),
+              M(h.value) ? (t(), n(b, { key: 0 }, [
+                v(" · " + a(e(l)("{w}W {l}L", { w: h.value.wins, l: h.value.losses })), 1)
+              ], 64)) : c("", !0)
             ])
-          ], 8, xe)) : p("", !0)
+          ], 8, Fe)) : c("", !0),
+          _.value.length ? (t(), n("button", {
+            key: 4,
+            type: "button",
+            class: "iv-pf-accts",
+            title: _.value.map((u) => u.name).join(", "),
+            onClick: f[1] || (f[1] = (u) => B("accounts"))
+          }, [
+            i("span", De, [
+              (t(!0), n(b, null, F(_.value.slice(0, 3), (u) => (t(), n("img", {
+                key: u.name,
+                src: e(L).assetUrl("profileIcon", u.icon),
+                alt: ""
+              }, null, 8, Ee))), 128))
+            ]),
+            v(" " + a(r.profile.isOwn ? e(l)("{n} accounts on your profile", { n: _.value.length }) : e(l)("{n} accounts on this profile", { n: _.value.length })) + " ", 1),
+            k(C, {
+              name: "down",
+              size: 12
+            })
+          ], 8, Ve)) : c("", !0)
         ])
-      ], 10, pe)
+      ], 10, Ce)
     ], 6));
   }
 });
 export {
-  Ve as default
+  Xe as default
 };
