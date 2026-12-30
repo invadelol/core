@@ -16,7 +16,7 @@ import clipService from '#services/clips/clip_service'
 import { AccountSeed, type Person } from '#tests/fixtures/accounts'
 import { TeamDecisions, moderationSchema } from '#tests/fixtures/moderation'
 import type { MatchSummary } from '@invadelol/ui/logic'
-import { recapDue } from '#services/community/group_recap'
+import { lastDue, recapDue } from '#services/community/group_recap'
 
 const API = '/api/desktop/community'
 
@@ -959,5 +959,98 @@ test.group('Community groups', (group) => {
     const early = await groupPosts.round(due - 60_000)
     assert.equal(early.recaps, 0)
     await db.from('riot_rank').whereIn('puuid', [a, b]).delete()
+  })
+
+  test('the owner chooses what the channel gets; the day’s recap goes at its hour', async ({
+    client: http,
+    assert,
+  }) => {
+    const ember = await member(http, 'Ember')
+    const cinder = await member(http, 'Cinder')
+    const a = await league('Alpha')
+    const made = await create(ember, { name: 'Cave' })
+    await expectStatus(add(ember, made.id, 'Alpha#EUW'), 200)
+    const hook = `${API}/groups/${made.id}/webhook`
+    await expectStatus(ember.app.put(`${hook}/posts`, { games: false }), 404)
+    const set = await ember.app.put(hook, { url: HOOK, locale: 'fr', timeZone: 'Europe/Paris' })
+    set.assertStatus(200)
+    assert.deepInclude(set.body().webhook, {
+      games: true,
+      dayHour: 23,
+      weekDay: 1,
+      timeZone: 'Europe/Paris',
+    })
+
+    await expectStatus(ember.app.put(`${hook}/posts`, { dayHour: 25 }), 422)
+    await expectStatus(ember.app.put(`${hook}/posts`, { games: 'yes' }), 422)
+    await expectStatus(ember.app.put(`${hook}/posts`, { timeZone: 'Mars/Olympus' }), 422)
+    await expectStatus(cinder.app.put(`${hook}/posts`, { games: false }), 404)
+    const chosen = await ember.app.put(`${hook}/posts`, {
+      games: false,
+      dayHour: 10,
+      weekDay: null,
+      timeZone: 'America/New_York',
+    })
+    chosen.assertStatus(200)
+    assert.deepInclude(chosen.body().webhook, {
+      games: false,
+      dayHour: 10,
+      weekDay: null,
+      timeZone: 'America/New_York',
+    })
+
+    // Games off: none posted.
+    const now = Date.now()
+    stored = [{ matchId: 'EUW1_9', puuid: a, at: now + 1000, queueId: 420 }]
+    posts = []
+    const off = await groupPosts.round(now + 10_000)
+    assert.equal(off.posted, 0)
+
+    // The day's recap, at 10:00 in New York, once.
+    const due = lastDue(now, 'America/New_York', 10)
+    const played = (matchId: string) => ({
+      matchId,
+      puuid: a,
+      at: due - 3_600_000,
+      win: true,
+      championId: 103,
+      minutes: 30,
+      queueId: 420,
+      kills: 5,
+      assists: 5,
+      teamKills: 20,
+      foes: [],
+    })
+    communityGames.gamesOf = (async () => [played('EUW1_7'), played('EUW1_8')]) as never
+    await db
+      .from('invade_group')
+      .where('id', made.id)
+      .update({ webhook_since: new Date(due - 86_400_000), webhook_day_at: null })
+    posts = []
+    const daily = await groupPosts.round(due + 60_000)
+    assert.equal(daily.recaps, 1)
+    assert.equal(posts.at(-1)?.body.embeds[0].title, "Le joueur du jour, c'est Alpha")
+    const twice = await groupPosts.round(due + 120_000)
+    assert.equal(twice.recaps, 0)
+
+    // A day without games posts nothing.
+    communityGames.gamesOf = (async () => []) as never
+    await db.from('invade_group').where('id', made.id).update({ webhook_day_at: null })
+    posts = []
+    const quiet = await groupPosts.round(due + 60_000)
+    assert.equal(quiet.recaps, 0)
+    assert.isFalse(posts.some((p) => p.body.embeds?.[0]?.title?.includes('jour')))
+
+    // The owner's preview: the last game, the day and the week, as Discord gets them.
+    communityGames.gamesOf = (async () => [played('EUW1_7')]) as never
+    communityGames.duosOf = (async () => ({ duos: [], stored: 0, oldest: null })) as never
+    communityGames.formOf = (async () => []) as never
+    communityGames.championsOf = (async () => []) as never
+    const preview = await ember.app.get(`${hook}/preview?locale=en`)
+    preview.assertStatus(200)
+    assert.equal(preview.body().game.embeds[0].footer.text.split(' · ')[0], 'Cave')
+    assert.property(preview.body().day.embeds[0], 'title')
+    assert.equal(preview.body().week.embeds[0].title, 'La semaine de Cave')
+    await expectStatus(cinder.app.get(`${hook}/preview`), 404)
   })
 })

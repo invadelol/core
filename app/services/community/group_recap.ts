@@ -144,3 +144,57 @@ export function recapDue(now: number) {
   )
   return monday - offset
 }
+
+/** The time zone a group's recaps follow when its owner gave none. */
+export const RECAP_ZONE = 'Europe/Paris'
+/** The hour the week's recap goes, on its day. */
+export const WEEK_HOUR = 10
+
+/** An IANA time zone this server knows (`Europe/Paris`), or null. */
+export function zoneOf(value: unknown) {
+  if (typeof value !== 'string' || !value || value.length > 64) return null
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value })
+    return value
+  } catch {
+    return null
+  }
+}
+
+/** The wall clock in `zone` at `now`, and the zone's offset from UTC then (ms). */
+function wallClock(now: number, zone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    weekday: 'short',
+    hour: 'numeric',
+    hourCycle: 'h23',
+    minute: 'numeric',
+  }).formatToParts(new Date(now))
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  const year = Number(get('year'))
+  const month = Number(get('month')) - 1
+  const day = Number(get('day'))
+  const at = Date.UTC(year, month, day, Number(get('hour')), Number(get('minute')))
+  return {
+    year,
+    month,
+    day,
+    weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday')),
+    offset: at - Math.floor(now / 60_000) * 60_000,
+  }
+}
+
+/**
+ * The last time, `now` or before, the clock in `zone` showed `hour`:00, on `weekday` (0 Sunday to
+ * 6 Saturday) when one is given: when a group's daily or weekly recap was due (epoch ms).
+ */
+export function lastDue(now: number, zone: string, hour: number, weekday: number | null = null) {
+  const w = wallClock(now, zone)
+  const back = weekday === null ? 0 : (w.weekday - weekday + 7) % 7
+  const at = (days: number) => Date.UTC(w.year, w.month, w.day - days, hour) - w.offset
+  const due = at(back)
+  return due <= now ? due : at(back + (weekday === null ? 1 : 7))
+}

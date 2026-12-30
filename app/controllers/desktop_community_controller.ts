@@ -379,7 +379,19 @@ export default class DesktopCommunityController {
 
   async sendGroupRecap(ctx: HttpContext) {
     return run(ctx, COMMUNITY_RATES.webhook, (user) =>
-      communityGroups.sendRecap(String(ctx.params.id), user.id)
+      communityGroups.sendRecap(String(ctx.params.id), user.id, ctx.request.input('kind'))
+    )
+  }
+
+  async setGroupPosts(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.group, (user) =>
+      communityGroups.setPosts(String(ctx.params.id), user.id, ctx.request.body())
+    )
+  }
+
+  async groupPostsPreview(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.webhook, (user) =>
+      communityGroups.preview(String(ctx.params.id), user.id, ctx.request.input('locale'))
     )
   }
 

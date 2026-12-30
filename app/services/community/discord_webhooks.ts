@@ -1,3 +1,4 @@
+import type { GroupDay } from '#services/community/group_day'
 import type { GroupRecap } from '#services/community/group_recap'
 import type { MatchSummary } from '@invadelol/ui/logic'
 import { accountOrigin } from '#services/accounts/session_service'
@@ -101,6 +102,17 @@ const WORDS = {
     wins: (w: number, g: number) => `${w} wins out of ${g} games`,
     losses: (n: number) => `${n} losses in a row`,
     games: (n: number) => (n === 1 ? '1 game' : `${n} games`),
+    dayStar: (who: string) => `Player of the day: ${who}`,
+    dayTitle: (group: string) => `${group}'s day`,
+    dayGames: (n: number) => (n === 1 ? '1 ranked game today' : `${n} ranked games today`),
+    dayNone: 'No ranked game today.',
+    dayGame: 'Game of the day',
+    dayStreak: 'Worst streak',
+    dayCheer: 'Hang in there.',
+    dayRanking: 'The day',
+    record: (w: number, g: number) => `${w} won out of ${g}`,
+    gameWon: 'won',
+    gameLost: 'lost',
   },
   fr: {
     won: (who: string) => `${who} ${who.includes(' et ') ? 'ont gagné' : 'a gagné'}`,
@@ -142,6 +154,18 @@ const WORDS = {
     wins: (w: number, g: number) => `${w} victoires sur ${g} parties`,
     losses: (n: number) => `${n} défaites d'affilée`,
     games: (n: number) => (n === 1 ? '1 partie' : `${n} parties`),
+    dayStar: (who: string) => `Le joueur du jour, c'est ${who}`,
+    dayTitle: (group: string) => `La journée de ${group}`,
+    dayGames: (n: number) =>
+      n === 1 ? "1 partie classée aujourd'hui" : `${n} parties classées aujourd'hui`,
+    dayNone: "Aucune partie classée aujourd'hui.",
+    dayGame: 'Partie du jour',
+    dayStreak: 'Pire série',
+    dayCheer: 'Courage.',
+    dayRanking: 'La journée',
+    record: (w: number, g: number) => `${w} gagnée${w > 1 ? 's' : ''} sur ${g}`,
+    gameWon: 'gagnée',
+    gameLost: 'perdue',
   },
 }
 
@@ -381,6 +405,83 @@ export function recapMessage(
         fields: fields.slice(0, 25),
         footer: { text: groupName.slice(0, 2048) },
         timestamp: new Date(recap.until).toISOString(),
+      },
+    ],
+  }
+}
+
+/**
+ * The message of a group's day (docs/desktop-sync.md §15.10): the player of the day in the title,
+ * the game of the day, the worst losing streak, then each member who played with the day's LP.
+ * A day without games says so.
+ */
+export function dayMessage(
+  day: GroupDay,
+  people: Map<string, { name: string; tag: string }>,
+  locale: PostLocale,
+  groupName: string
+) {
+  const w = WORDS[locale]
+  const nameOf = (puuid: string) => people.get(puuid)?.name ?? '?'
+  const who = (puuid: string) => {
+    const n = people.get(puuid)
+    return n ? `[${n.name}](${playerUrl(n.name, n.tag)})` : '?'
+  }
+  const lp = (value: number) =>
+    `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value)} ${w.lp}`
+  const star = day.star ? people.get(day.star.puuid) : undefined
+
+  const lines: string[] = [day.games ? w.dayGames(day.games) : w.dayNone]
+  if (day.star) {
+    const s = day.star
+    lines.push(
+      [s.lp !== null && s.lp > 0 ? `**${lp(s.lp)}**` : '', w.record(s.wins, s.games)]
+        .filter(Boolean)
+        .join(' · ')
+    )
+  }
+  const fields: { name: string; value: string; inline: boolean }[] = []
+  if (day.game) {
+    const g = day.game
+    fields.push({
+      name: `🎮 ${w.dayGame}`,
+      value: `${names(g.players.map(who), w.and)}\n${g.minutes} min · ${w.queue[g.queueId] ?? ''} · ${g.win ? w.gameWon : w.gameLost}`,
+      inline: false,
+    })
+  }
+  if (day.streak) {
+    fields.push({
+      name: `🥶 ${w.dayStreak}`,
+      value: `${who(day.streak.puuid)}, ${w.losses(day.streak.losses)}. ${w.dayCheer}`,
+      inline: false,
+    })
+  }
+  if (day.ranking.length) {
+    fields.push({
+      name: `📊 ${w.dayRanking}`,
+      value: day.ranking
+        .slice(0, 15)
+        .map(
+          (r, i) =>
+            `${i + 1}. ${nameOf(r.puuid)} ${r.lp === null ? '' : `**${lp(r.lp)}** · `}${w.record(r.wins, r.games)}`
+        )
+        .join('\n')
+        .slice(0, 1024),
+      inline: false,
+    })
+  }
+  return {
+    username: 'Invade',
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: (star ? w.dayStar(star.name) : w.dayTitle(groupName)).slice(0, 256),
+        ...(star ? { url: playerUrl(star.name, star.tag) } : {}),
+        description: lines.join('\n').slice(0, 4000),
+        color: 0x8b5cf6,
+        fields,
+        footer: { text: groupName.slice(0, 2048) },
+        timestamp: new Date(day.until).toISOString(),
       },
     ],
   }

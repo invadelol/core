@@ -5,7 +5,7 @@ import matchService from '#services/matches_service'
 import riotApiService from '#services/riot/api'
 import riotAssets from '#services/riot/assets'
 import communityGames from '#services/community/games'
-import { recapDue } from '#services/community/group_recap'
+import { lastDue, RECAP_ZONE, WEEK_HOUR, zoneOf } from '#services/community/group_recap'
 import {
   deliver,
   gameMessage,
@@ -13,6 +13,8 @@ import {
   postMessage,
   type Delivery,
   type PostGame,
+  type PostLocale,
+  type PostPlayer,
   type SharedPost,
 } from '#services/community/discord_webhooks'
 
@@ -33,6 +35,8 @@ const QUEUES = [420, 440] as const
 export const POST_LOOKBACK_MS = 6 * 3_600_000
 /** Games posted to one channel in one round at most (the rest follow next round). */
 export const POSTS_PER_ROUND = 5
+/** A day's recap later than this after its hour is skipped (core was down): the next one goes. */
+export const DAY_LATE_MS = 3 * 3_600_000
 /** League accounts asked of Riot in one round at most. */
 const SYNCS_PER_ROUND = 200
 
@@ -108,7 +112,12 @@ export class GroupPosts {
         'webhook_encrypted',
         'webhook_since',
         'webhook_locale',
-        'webhook_recap_at'
+        'webhook_recap_at',
+        'webhook_games',
+        'webhook_day_hour',
+        'webhook_day_at',
+        'webhook_week_day',
+        'webhook_tz'
       )) as Row[]
     if (!groups.length) return { posted: 0, recaps: 0 }
     const members = (await db
@@ -134,7 +143,7 @@ export class GroupPosts {
     let posted = 0
     for (const group of groups) {
       const own = members.filter((m) => String(m.group_id) === String(group.id))
-      if (!own.length) continue
+      if (!own.length || group.webhook_games === false) continue
       champions ??= await this.champions()
       posted += await this.post(group, own, champions, now)
     }
@@ -142,46 +151,68 @@ export class GroupPosts {
     return { posted, recaps }
   }
 
-  /** Sends a group's recap. Tests stand it in (the groups service imports this one). */
-  recap = async (groupId: string, now: number) => {
+  /** Sends a group's recap (the week's or the day's). Tests stand it in (groups imports this). */
+  recap = async (groupId: string, now: number, kind: 'week' | 'day' = 'week') => {
     const { default: groups } = await import('#services/community/groups')
-    return groups.deliverRecap(groupId, now)
+    return groups.deliverRecap(groupId, now, kind, kind === 'week')
   }
 
   /**
-   * Once Monday 10:00 (Paris) has passed, each group whose webhook was given before then and has
-   * had no recap since gets this week's. A group that just got one by hand is left alone.
+   * Each group's recaps once their time has passed, in its owner's time zone: the week's on its
+   * weekday at 10:00, the day's at its hour (not when more than `DAY_LATE_MS` late). A group gets
+   * one when its webhook was given before that time and none went since (one sent by hand
+   * counts). A day without games posts nothing.
    */
   private async recaps(groups: Row[], now: number) {
-    const due = recapDue(now)
-    if (now < due) return 0
     let sent = 0
     for (const group of groups) {
-      const last = group.webhook_recap_at ? new Date(group.webhook_recap_at as string).getTime() : 0
+      const zone = zoneOf(group.webhook_tz) ?? RECAP_ZONE
       const since = new Date(group.webhook_since as string).getTime()
-      if (last >= due || since >= due) continue
-      // Claimed first, so two servers do not both send it; given back when it did not go.
-      const claimed = await db
-        .from('invade_group')
-        .where('id', String(group.id))
-        .where((q) =>
-          q.whereNull('webhook_recap_at').orWhere('webhook_recap_at', '<', new Date(due))
-        )
-        .update({ webhook_recap_at: new Date(now) })
-      if (!Number(claimed)) continue
-      const done = await this.recap(String(group.id), now).catch((error) => {
-        logger.warn({ err: error, group: group.id }, 'group recap failed')
-        return 'busy' as const
-      })
-      if (done === 'ok') sent++
-      else {
-        await db
-          .from('invade_group')
-          .where('id', String(group.id))
-          .update({ webhook_recap_at: group.webhook_recap_at ?? null })
+      if (group.webhook_week_day !== null && group.webhook_week_day !== undefined) {
+        const due = lastDue(now, zone, WEEK_HOUR, Number(group.webhook_week_day))
+        if (await this.recapDue(group, 'webhook_recap_at', due, since, now, 'week')) sent++
+      }
+      if (group.webhook_day_hour !== null && group.webhook_day_hour !== undefined) {
+        const due = lastDue(now, zone, Number(group.webhook_day_hour))
+        if (now - due <= DAY_LATE_MS) {
+          if (await this.recapDue(group, 'webhook_day_at', due, since, now, 'day')) sent++
+        }
       }
     }
     return sent
+  }
+
+  /** One recap when it is due and was not sent: whether it went. */
+  private async recapDue(
+    group: Row,
+    column: 'webhook_recap_at' | 'webhook_day_at',
+    due: number,
+    since: number,
+    now: number,
+    kind: 'week' | 'day'
+  ) {
+    const last = group[column] ? new Date(group[column] as string).getTime() : 0
+    if (last >= due || since >= due) return false
+    // Claimed first, so two servers do not both send it; given back when it did not go.
+    const claimed = await db
+      .from('invade_group')
+      .where('id', String(group.id))
+      .where((q) => q.whereNull(column).orWhere(column, '<', new Date(due)))
+      .update({ [column]: new Date(now) })
+    if (!Number(claimed)) return false
+    const done = await this.recap(String(group.id), now, kind).catch((error) => {
+      logger.warn({ err: error, group: group.id, kind }, 'group recap failed')
+      return 'busy' as const
+    })
+    if (done === 'ok') return true
+    // A day without games stays claimed: nothing to tell, nothing to send again.
+    if (done !== 'empty') {
+      await db
+        .from('invade_group')
+        .where('id', String(group.id))
+        .update({ [column]: group[column] ?? null })
+    }
+    return false
   }
 
   /** A group's new ranked games, oldest first, to its channel; how many were posted. */
@@ -226,20 +257,7 @@ export class GroupPosts {
 
     let posted = 0
     for (const g of todo) {
-      const players = g.puuids.flatMap((puuid) => {
-        const game = summaries.get(`${g.matchId}:${puuid}`)
-        const m = who.get(puuid)
-        if (!game || !m) return []
-        return [
-          {
-            puuid,
-            name: String(m.game_name),
-            tag: String(m.tag_line),
-            game,
-            lp: lp.get(`${g.matchId}:${puuid}`) ?? null,
-          },
-        ]
-      })
+      const players = playersOf(g, summaries, lp, who)
       // Not readable yet (being stored): next round.
       if (!players.length) continue
       const game: PostGame = { matchId: g.matchId, queueId: g.queueId, players }
@@ -269,6 +287,64 @@ export class GroupPosts {
     }
     return posted
   }
+
+  /**
+   * The message of the group's last stored ranked game, as its channel would get it (the owner's
+   * preview), or null when it has none.
+   */
+  async lastGame(groupId: string, locale: PostLocale, groupName: string) {
+    const members = (await db
+      .from('invade_group_member as gm')
+      .join('riot_player as p', 'p.puuid', 'gm.puuid')
+      .where('gm.group_id', groupId)
+      .select('gm.puuid', 'p.game_name', 'p.tag_line')) as Row[]
+    if (!members.length) return null
+    const rows = await communityGames.rankedOf(
+      members.map((m) => String(m.puuid)),
+      QUEUES,
+      null,
+      20
+    )
+    const g = gamesOf(rows)[0]
+    if (!g) return null
+    const refs = g.puuids.map((puuid) => ({ matchId: g.matchId, puuid }))
+    const [summaries, lp] = await Promise.all([
+      communityGames.summaries(refs),
+      communityGames.lpOf(refs),
+    ])
+    const who = new Map(members.map((m) => [String(m.puuid), m] as const))
+    const players = playersOf(g, summaries, lp, who)
+    if (!players.length) return null
+    return gameMessage(
+      { matchId: g.matchId, queueId: g.queueId, players },
+      await this.champions(),
+      locale,
+      groupName
+    )
+  }
+}
+
+/** A game's members as its message tells them (those core can read). */
+function playersOf(
+  g: { matchId: string; puuids: string[] },
+  summaries: Map<string, PostPlayer['game']>,
+  lp: Map<string, number>,
+  who: Map<string, Row>
+): PostPlayer[] {
+  return g.puuids.flatMap((puuid) => {
+    const game = summaries.get(`${g.matchId}:${puuid}`)
+    const m = who.get(puuid)
+    if (!game || !m) return []
+    return [
+      {
+        puuid,
+        name: String(m.game_name),
+        tag: String(m.tag_line),
+        game,
+        lp: lp.get(`${g.matchId}:${puuid}`) ?? null,
+      },
+    ]
+  })
 }
 
 const groupPosts = new GroupPosts()

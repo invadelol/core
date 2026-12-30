@@ -1611,11 +1611,22 @@ Its look: `crest` a League profile icon id (shown through `/cdn`), `color` one o
   members who played it. With `player` (one of the members, else 404), only the games that member
   played, still listing the other members who were in them.
 
-- `PUT /groups/:id/webhook` `{ "url", "locale" }` (owner): the group's Discord channel. `url` is a
-  Discord webhook address (`https://discord.com/api/webhooks/<id>/<token>`, else 422); a test
-  message is posted to it at once (422 when Discord does not know it). Kept encrypted, never sent
-  back: the owner's `GET /groups/:id` carries `webhook: { "broken", "since" } | null` instead (no
-  one else's has the key). `locale` picks the posts' language (French for `fr…`, else English).
+- `PUT /groups/:id/webhook` `{ "url", "locale", "timeZone"? }` (owner): the group's Discord
+  channel. `url` is a Discord webhook address (`https://discord.com/api/webhooks/<id>/<token>`,
+  else 422); a test message is posted to it at once (422 when Discord does not know it). Kept
+  encrypted, never sent back: the owner's `GET /groups/:id` carries `webhook: { "broken", "since",
+  "games", "dayHour", "weekDay", "timeZone" } | null` instead (no one else's has the key).
+  `locale` picks the posts' language (French for `fr…`, else English); `timeZone` (IANA, the
+  app's) the recaps' hours (Paris without one). A first channel gets the games, the day's recap at
+  23:00 and the week's on Monday; a replaced one keeps its choices.
+- `PUT /groups/:id/webhook/posts` `{ "games"?, "dayHour"?, "weekDay"?, "timeZone"? }` (owner; 404
+  without a webhook, 422 for a wrong value): what the channel gets. `games` true or false (each
+  ranked game); `dayHour` 0 to 23 or null (the day's recap, §15.10); `weekDay` 0 (Sunday) to 6 or
+  null (the week's, at 10:00); `timeZone` an IANA zone. Only the keys given change; a new hour or
+  day counts from now (no recap at once for a time already past). The group back.
+- `GET /groups/:id/webhook/preview?locale=` (owner, with or without a webhook) → `{ "game",
+  "day", "week" }`: the messages the channel would get now, as Discord gets them (`game` the last
+  stored ranked game's, null without one), in the channel's language (else `locale`'s).
 - `DELETE /groups/:id/webhook` (owner): no channel any more. `POST /groups/:id/webhook/test`
   (owner): a test message again; the group back, `broken` when Discord no longer knows it, 502
   `E_UPSTREAM_BUSY` when Discord asks to wait.
@@ -1684,19 +1695,28 @@ members that is and `oldest` the first one's time: games core never fetched do n
 
 These figures count on the period's latest 4,000 rows (a member in a game is a row).
 
-### 15.10 A group's weekly recap
+### 15.10 A group's recaps
 
-A group with a working webhook (§15.7) gets its week in its Discord channel every Monday from 10:00
-(Paris time), once a week whichever server runs the round (`invade_group.webhook_recap_at`), and
-only for a webhook given before that Monday. The recap covers the last 7 days of the members'
+A group with a working webhook (§15.7) gets its week in its Discord channel on its owner's weekday
+(`weekDay`, Monday by default) from 10:00 in their time zone (Paris without one), once a week
+whichever server runs the round (`invade_group.webhook_recap_at`), and only for a webhook given
+before then. The recap covers the last 7 days of the members'
 ranked games that core stores (remakes left out), ranks refreshed first: the games played, the
 best player (best win rate, 5 games or more), the biggest climb (Solo/Duo LP won, tiers and
 divisions counted, from the rank snapshots core keeps: the last one against the last one before
 the week), the worst losing streak (3 or more), who played most, the group's most played champion
 and its best duo (3 games or more). A week without games says so.
 
-`POST /groups/:id/webhook/recap` (owner only; 404 without a webhook, 503 when Discord asks to wait)
-sends it now and answers the group; it counts as that week's recap.
+The day's recap goes at the owner's hour (`dayHour`, in their time zone; `invade_group.webhook_day_at`
+the last one), once, not when core is more than 3 hours late, and only when the members played: it
+covers the 24 hours before, ranks refreshed first. The player of the day (most Solo/Duo LP won,
+else most wins over 2 games or more) is its title; then the game of the day (the one the most
+members played together, the longest first), the worst losing streak (3 or more) and each member
+who played with the day's LP and record, best first.
+
+`POST /groups/:id/webhook/recap` `{ "kind"?: "week" | "day" }` (owner only; 404 without a webhook,
+503 when Discord asks to wait) sends the week's (or the day's, even without games) now and answers
+the group; it counts as that week's (or day's) recap.
 
 ### 15.11 A group's board
 
