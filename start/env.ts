@@ -149,6 +149,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   | without its id and secret is not offered; without any, nobody can sign in.
   */
   ACCOUNT_ORIGIN: Env.schema.string.optional(),
+  /** The feed on the site (app/services/community/feed_switch.ts). Unset: off on invade.lol only. */
+  FEED_ENABLED: Env.schema.boolean.optional(),
   DISCORD_CLIENT_ID: Env.schema.string.optional(),
   DISCORD_CLIENT_SECRET: Env.schema.string.optional(),
   GOOGLE_CLIENT_ID: Env.schema.string.optional(),

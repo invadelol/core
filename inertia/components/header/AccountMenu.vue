@@ -47,7 +47,7 @@ const rows = computed(() => {
   if (!v) return []
   const own = `/u/${v.handle}`
   return [
-    { icon: 'news', label: 'Feed', href: '/feed', count: 0 },
+    ...(v.feed ? [{ icon: 'news', label: 'Feed', href: '/feed', count: 0 } as const] : []),
     { icon: 'star', label: 'Favorites', href: '/account', count: v.saved },
     { icon: 'users', label: 'Following', href: `${own}/following`, count: v.following },
     { icon: 'tiers', label: 'Tier lists', href: `${own}/tier-lists`, count: v.tierLists },

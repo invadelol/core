@@ -1,4 +1,5 @@
-import type { HttpContext } from '@adonisjs/core/http'
+import { errors, type HttpContext } from '@adonisjs/core/http'
+import { feedEnabled } from '#services/community/feed_switch'
 import communityItems from '#services/community/items'
 import communityActions from '#services/community/actions'
 import communityPeople from '#services/community/people'
@@ -15,6 +16,11 @@ const READS_PER_HOUR = 1800
 const tabOf = (value: unknown): FeedTab =>
   FEED_TABS.includes(value as FeedTab) ? (value as FeedTab) : 'friends'
 
+/** Where the feed is off (feed_switch.ts), its routes do not exist. */
+function feedOnly({ request }: HttpContext) {
+  if (!feedEnabled()) throw new errors.E_ROUTE_NOT_FOUND([request.method(), request.url()])
+}
+
 /**
  * The feed on invade.lol (`/feed`): the signed-in person's Friends and Recommended tabs, the same
  * items, GGs and posts as the desktop app's (the community services of docs/desktop-sync.md §15),
@@ -22,6 +28,7 @@ const tabOf = (value: unknown): FeedTab =>
  */
 export default class FeedController {
   async page(ctx: HttpContext) {
+    feedOnly(ctx)
     const user = ctx.invadeUser
     if (!user) {
       return ctx.response.redirect(`/signin?next=${encodeURIComponent(ctx.request.url(true))}`)
@@ -50,6 +57,7 @@ export default class FeedController {
 
   /** `GET /api/feed?tab=&filter=&cursor=`: the next page of a tab. */
   async list(ctx: HttpContext) {
+    feedOnly(ctx)
     const user = ctx.invadeUser
     if (!user) throw AccountError.signedOut()
     const hit = await writeLimiter.hit('feed:reads:user', user.id, READS_PER_HOUR)
@@ -64,12 +72,14 @@ export default class FeedController {
 
   /** `POST /api/feed/gg`: `{ item, comment?, on }`, a GG given or taken back. */
   async gg(ctx: HttpContext) {
+    feedOnly(ctx)
     const user = await browserWriter(ctx)
     return communityActions.gg(user, ctx.request.body())
   }
 
   /** `POST /api/feed/posts`: `{ text, audience }`, a few words to the feed. */
   async post(ctx: HttpContext) {
+    feedOnly(ctx)
     const user = await browserWriter(ctx)
     const body = ctx.request.body()
     const item = await communityItems.post(user, { text: body.text, audience: body.audience })
