@@ -1,0 +1,97 @@
+name: Tests
+
+# Types, lint, build and the whole Japa suite on throwaway databases, before a release branch goes to main.
+# No secret is used: Riot and the sign-in providers are stubbed by the tests.
+on:
+  push:
+    branches: ['release/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['npm run typecheck', 'npm run lint', 'node ace build']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: ${{ matrix.run }}
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [unit, 0, 1, 2]
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_USER: root, POSTGRES_PASSWORD: root, POSTGRES_DB: app }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U root -d app" --health-interval 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+      clickhouse:
+        image: clickhouse/clickhouse-server:25.11
+        env: { CLICKHOUSE_USER: default, CLICKHOUSE_PASSWORD: password, CLICKHOUSE_DB: default }
+        ports: ['8123:8123']
+        options: --ulimit nofile=262144:262144
+    env:
+      TZ: UTC
+      PORT: 3333
+      HOST: 127.0.0.1
+      LOG_LEVEL: error
+      NODE_ENV: test
+      APP_KEY: throwaway-key-for-tests-only-0000
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_DATABASE: app
+      CLICKHOUSE_URL: http://127.0.0.1:8123
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: password
+      CLICKHOUSE_DB: default
+      DRIVE_DISK: r2
+      R2_KEY: minioadmin
+      R2_SECRET: minioadmin
+      R2_BUCKET: invade-dev
+      R2_ENDPOINT: http://127.0.0.1:9000
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ''
+      RIOT_API_KEY: RGAPI-test
+      DESKTOP_UPLOADS_ENABLED: true
+      DESKTOP_RESOLVE_ENABLED: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: oven-sh/setup-bun@v2
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: bun install --frozen-lockfile
+      - run: node ace migration:run --force
+      - run: node ace clickhouse:migration:run
+      - name: Unit tests
+        if: matrix.part == 'unit'
+        run: node ace test unit
+      - name: Functional tests
+        if: matrix.part != 'unit'
+        run: |
+          files=$(cd tests/functional && ls *.spec.ts | awk -v p=${{ matrix.part }} 'NR % 3 == p { printf "--files=%s ", $0 }')
+          node ace test functional $files
