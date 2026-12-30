@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.4.0 - 2026-12-30
+
+### New
+
+- **Invade accounts.** Sign in with Google or Discord from the app. Everything works as before without an account. <!-- highlight -->
+- **Your favorites follow you.** Champions, builds, runes, matchups, games and clips you star are kept on your account and come back on your other computers. <!-- highlight -->
+- **Clips with a link.** Share a clip on invade.lol, choose who can see it, and read its comments and GGs in the app. <!-- highlight -->
+- **A profile you arrange.** Choose what your profile puts forward and in which order: your best game, clips, skins, champions.
+- **Your own tier lists.** Rank the champions you play, share the list with a link, pin it on your profile.
+- **Overlays for ARAM, ARAM: Mayhem and Arena.** Augment tiers on their cards, a setup in champ select, what to buy and which skill to level. The scouting overlay (Alt+X) opens in ARAM and ARAM: Mayhem too.
+- **Your priorities for the draft model.** Drag them on the Live page during champ select, and its picks follow.
+- **Told before the game, not after.** Invade says when it cannot record and why, or when League runs as administrator and hides the overlays.
+- **Simple or Detailed.** Settings choose how much a game's scoreboard shows.
+- **A strip of the whole game on the clip page,** with its moments.
+
+### Changed
+
+- **Lighter.** Fewer requests, less work while the window is minimized or a game loads.
+- **The window opens where you closed it:** same place, size and screen.
+- **The Games tab shows the players' ranks** while the League client is open.
+- **Posted clips and clip notifications open in the app.**
+
+### Fixed
+
+- **The Objectives overlay announces the first Baron at 20:00.**
+- **The post-game tabs** no longer flash the first time you open them.
+- **Your champ select build stays** when the game's connection drops and comes back.
+- **Clips recorded with Windows HDR on** are no longer far too bright.
+- **The overlays come back** once League leaves exclusive fullscreen.
+- **The Live page asks again** when a game's players do not come, instead of loading for ever.
+
 ## 0.3.13 - 2026-12-16
 
 ### New
