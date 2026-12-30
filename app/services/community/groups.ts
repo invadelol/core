@@ -12,6 +12,7 @@ import communityPeople from '#services/community/people'
 import communityGames from '#services/community/games'
 import groupPosts from '#services/community/group_posts'
 import groupDiscord from '#services/community/group_discord'
+import groupChallenges from '#services/community/group_challenges'
 import encryption from '@adonisjs/core/services/encryption'
 import {
   botMessage,
@@ -141,6 +142,8 @@ export interface GroupWebhook {
   weekDay: number | null
   /** The time zone of those hours. */
   timeZone: string
+  /** The group's SoloQ challenges go there (§15.12). */
+  challenge: boolean
 }
 
 /** The hour a new channel's daily recap goes. */
@@ -563,7 +566,8 @@ class CommunityGroups {
         'webhook_games',
         'webhook_day_hour',
         'webhook_week_day',
-        'webhook_tz'
+        'webhook_tz',
+        'webhook_challenge'
       )
       .first()
     if (!row?.webhook_encrypted && !row?.discord_channel_id) return null
@@ -575,6 +579,7 @@ class CommunityGroups {
       dayHour: row.webhook_day_hour === null ? null : Number(row.webhook_day_hour),
       weekDay: row.webhook_week_day === null ? null : Number(row.webhook_week_day),
       timeZone: zoneOf(row.webhook_tz) ?? RECAP_ZONE,
+      challenge: row.webhook_challenge !== false,
     }
   }
 
@@ -618,7 +623,7 @@ class CommunityGroups {
   /**
    * The owner chooses what the channel gets: `games` (each ranked game), `dayHour` (the day's
    * recap, 0 to 23, null for none), `weekDay` (the week's, 0 Sunday to 6 Saturday, null for none),
-   * `timeZone` (of those hours). Only the keys given change. A new hour or day counts from now:
+   * `timeZone` (of those hours), `challenge` (its SoloQ challenges). Only the keys given change. A new hour or day counts from now:
    * no recap goes at once for a time already past.
    */
   async setPosts(groupId: string, viewerId: string, body: Row) {
@@ -641,6 +646,10 @@ class CommunityGroups {
     if ('games' in body) {
       if (typeof body.games !== 'boolean') throw wrong()
       changes.webhook_games = body.games
+    }
+    if ('challenge' in body) {
+      if (typeof body.challenge !== 'boolean') throw wrong()
+      changes.webhook_challenge = body.challenge
     }
     if ('dayHour' in body) {
       const hour = whole(body.dayHour, 23)
@@ -1155,6 +1164,36 @@ class CommunityGroups {
         updated_at: new Date(),
       })
     return this.show(groupId, viewerId)
+  }
+
+  /**
+   * The group's latest SoloQ challenge with its standings (§15.12), or null: whoever sees the
+   * group. `offset`: the viewer's minutes from UTC ("today" counts from last evening there).
+   */
+  async challenge(groupId: string, viewerId: string, offset = 0, now = Date.now()) {
+    await this.row(groupId, viewerId)
+    return { challenge: await groupChallenges.latest(groupId, now, offset) }
+  }
+
+  /** The owner starts a challenge between members of the group (see `draftOf`). */
+  async createChallenge(groupId: string, viewerId: string, body: Row, offset = 0) {
+    await this.owned(groupId, viewerId)
+    const members = await db.from('invade_group_member').where('group_id', groupId).select('puuid')
+    return {
+      challenge: await groupChallenges.create(
+        groupId,
+        body,
+        members.map((m) => String(m.puuid)),
+        Date.now(),
+        offset
+      ),
+    }
+  }
+
+  /** The owner calls off the challenge going on, or to come. */
+  async cancelChallenge(groupId: string, viewerId: string, offset = 0) {
+    await this.owned(groupId, viewerId)
+    return { challenge: await groupChallenges.cancel(groupId, Date.now(), offset) }
   }
 
   /** When a period starts (epoch ms; 0 for all the games). */

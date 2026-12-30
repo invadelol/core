@@ -135,7 +135,16 @@ export class GroupPosts {
     return sent.ok
   }
 
-  /** One round: the members' new games asked of Riot, then each group's new ranked games posted. */
+  /** Looks after the groups' challenges (§15.12). Tests stand it in (it imports this). */
+  challenges = async (now: number) => {
+    const { default: challenges } = await import('#services/community/group_challenges')
+    return challenges.round(now)
+  }
+
+  /**
+   * One round: the members' new games asked of Riot, then each group's new ranked games posted,
+   * its recaps, and its challenges.
+   */
   async round(now = Date.now()) {
     const groups = (await withChannel(db.from('invade_group'))
       .whereNull('webhook_broken_at')
@@ -153,7 +162,9 @@ export class GroupPosts {
         'webhook_week_day',
         'webhook_tz'
       )) as Row[]
-    if (!groups.length) return { posted: 0, recaps: 0 }
+    if (!groups.length) {
+      return { posted: 0, recaps: 0, challenges: await this.challenges(now) }
+    }
     const members = (await db
       .from('invade_group_member as gm')
       .join('riot_player as p', 'p.puuid', 'gm.puuid')
@@ -182,7 +193,7 @@ export class GroupPosts {
       posted += await this.post(group, own, champions, now)
     }
     const recaps = await this.recaps(groups, now)
-    return { posted, recaps }
+    return { posted, recaps, challenges: await this.challenges(now) }
   }
 
   /** Sends a group's recap (the week's or the day's). Tests stand it in (groups imports this). */
@@ -397,7 +408,8 @@ export function startGroupPosts() {
     groupPosts
       .round()
       .then((done) => {
-        if (done.posted || done.recaps) logger.info(done, 'group games posted to Discord')
+        if (done.posted || done.recaps || done.challenges)
+          logger.info(done, 'group games posted to Discord')
       })
       .catch((error) => logger.warn({ err: error }, 'group posts round failed'))
       .finally(() => {

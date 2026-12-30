@@ -4,6 +4,8 @@ import env from '#start/env'
 import betaProgram from '#services/discord/beta_program'
 import groupDiscord from '#services/community/group_discord'
 import { ggOf } from '#services/community/discord_webhooks'
+import groupChallenges from '#services/community/group_challenges'
+import { watchOf } from '#services/community/challenge_messages'
 import { publicKeyFrom, signedByDiscord } from '#services/discord/signature'
 
 /** The Invade application's public key (its `verify_key`); `DISCORD_PUBLIC_KEY` overrides it. */
@@ -44,6 +46,10 @@ export default class DiscordInteractionsController {
     // A GG under a group's game (a button of a message the bot posted in a group's channel).
     if (interaction?.type === 3 && ggOf(interaction.data?.custom_id)) {
       return response.ok(await groupDiscord.gg(interaction))
+    }
+    // "Notify me" under a group's challenge.
+    if (interaction?.type === 3 && watchOf(interaction.data?.custom_id)) {
+      return response.ok(await groupChallenges.watch(interaction))
     }
     return response.ok(await betaProgram.handle(interaction))
   }

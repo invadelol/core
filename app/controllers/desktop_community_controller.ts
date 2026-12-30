@@ -74,6 +74,15 @@ function timeOf(value: unknown) {
   return Number.isInteger(n) && n > 1_600_000_000_000 && n < 4_000_000_000_000 ? n : null
 }
 
+/** The viewer's minutes from UTC (`offset`, 14 hours at most either way). */
+function offsetOf(ctx: HttpContext) {
+  const offset = Number(ctx.request.input('offset', 0))
+  if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60) {
+    throw AccountError.invalid('Give your time offset in minutes.')
+  }
+  return offset
+}
+
 /** A member's PUUID to show only their games of a group, or none. */
 function playerOf(value: unknown) {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{40,100}$/.test(value) ? value : null
@@ -454,6 +463,30 @@ export default class DesktopCommunityController {
       }
       return communityGroups.board(String(ctx.params.id), user.id, period, offset)
     })
+  }
+
+  async groupChallenge(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.read, (user) =>
+      communityGroups.challenge(String(ctx.params.id), user.id, offsetOf(ctx))
+    )
+  }
+
+  async createGroupChallenge(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.webhook, async (user) => {
+      const made = await communityGroups.createChallenge(
+        String(ctx.params.id),
+        user.id,
+        ctx.request.body(),
+        offsetOf(ctx)
+      )
+      return ctx.response.created(made)
+    })
+  }
+
+  async cancelGroupChallenge(ctx: HttpContext) {
+    return run(ctx, COMMUNITY_RATES.group, (user) =>
+      communityGroups.cancelChallenge(String(ctx.params.id), user.id, offsetOf(ctx))
+    )
   }
 
   async groupFeed(ctx: HttpContext) {

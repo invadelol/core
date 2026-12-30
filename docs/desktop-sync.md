@@ -1760,6 +1760,41 @@ UTC); `week`: the last 7 days (the default); `season`: since the season's start.
   or more wins or losses in a row, still going, the newest since then) and `{ "kind": "passed",
   "puuid", "at", "other" }` (below `other` on the ladder last evening, above now).
 
+### 15.12 A group's SoloQ challenge
+
+Its owner starts a challenge between members of the group: over some days, each player's Solo/Duo
+LP won (Riot's LP, tiers and divisions counted, from the rank snapshots core keeps), alone or in
+two teams. No points, no bets, no entry, no rating of Invade's own.
+
+- `GET /groups/:id/challenge?offset=<minutes>` (whoever sees the group) → `{ "challenge": <c> |
+  null }`, its latest one (a cancelled one left out).
+- `POST /groups/:id/challenge?offset=` `{ "start", "end" ("YYYY-MM-DD", both days in, in
+  "timeZone"), "timeZone", "maxGames" (1 to 500, null for no limit), "teams" (boolean), "teamA",
+  "teamB" (names, 24 characters at most, with teams), "players": [{ "puuid", "team": "a" | "b" |
+  null }] }` (owner; 422 for a day past, a start more than 31 days ahead, more than 62 days, fewer
+  than two players, a player not a member, an empty team, or a challenge already going on) → 201,
+  `{ "challenge" }`. It starts at once when its first day is today, the players' ranks asked of
+  Riot first; else at that midnight. Teams are the app's to make.
+- `DELETE /groups/:id/challenge` (owner; 404 without one going on or to come) calls it off →
+  `{ "challenge" }`, the latest one left.
+
+`<c>`: `{ "id", "status": "upcoming" | "live" | "done", "startsAt", "endsAt", "timeZone",
+"maxGames", "teams": { "a": <t>, "b": <t> } | null, "evening", "ends", "players", "finished" }`,
+`<t>` `{ "name", "gain", "today" }` (its players' LP won, and since `evening`, last evening at
+`offset`). `ends`: each midnight after the start up to the end. `players`, best first: `{
+"puuid", "name", "tag", "icon", "team", "gain", "today" (null without a rank), "from", "to"
+({ "tier", "division", "lp" } | null), "played", "done", "championId", "days" }`. Only a
+player's first `maxGames` Solo/Duo games started in the challenge count (remakes left out):
+their LP is read from the last snapshot before the first one, to the last one before the next
+game (or the end). `days`: their LP won by each of `ends` passed. `done`: all their games played.
+
+In the group's Discord channel, when it takes challenges (`PUT …/webhook/posts { "challenge" }`,
+on by default; `webhook.challenge`): a message as soon as the challenge is made; through Invade's
+bot it is brought up to date every 30 minutes, with a "Notify me" button (`grp:ch:<id>`: the
+presser, told only to them, gets the podium in a direct message, or no longer). 30 minutes after
+the end, once, the ranks asked of Riot again: the podium (the first three, the others, the teams'
+result) and those direct messages.
+
 ## 16. Player tier lists
 
 The champions a person says they play, in rows they name and order: their opinion, made on the

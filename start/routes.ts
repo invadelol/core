@@ -360,6 +360,15 @@ router
               DesktopCommunityController,
               'setGroupDiscordChannel',
             ])
+            router.get('/groups/:id/challenge', [DesktopCommunityController, 'groupChallenge'])
+            router.post('/groups/:id/challenge', [
+              DesktopCommunityController,
+              'createGroupChallenge',
+            ])
+            router.delete('/groups/:id/challenge', [
+              DesktopCommunityController,
+              'cancelGroupChallenge',
+            ])
             router.get('/groups/:id/webhook/preview', [
               DesktopCommunityController,
               'groupPostsPreview',

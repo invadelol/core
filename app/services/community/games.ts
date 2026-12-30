@@ -343,6 +343,46 @@ class CommunityGames {
   }
 
   /**
+   * The games of some queues these League accounts started between `since` and `until` (epoch
+   * ms), remakes left out, oldest first: when, and the champion (a group's challenge, §15.12).
+   */
+  async startsOf(
+    puuids: string[],
+    queueIds: readonly number[],
+    since: number,
+    until: number,
+    limit = 12_000
+  ): Promise<{ puuid: string; matchId: string; at: number; championId: number }[]> {
+    if (!puuids.length || !queueIds.length || until < since) return []
+    const list = puuids.map((p) => `'${escapeClickhouseString(p)}'`).join(',')
+    const queues = queueIds.map((q) => Math.trunc(Number(q))).join(',')
+    const from = Math.max(0, Math.trunc(since))
+    const to = Math.max(from, Math.trunc(until))
+    const rows = await rawRows(`
+      WITH p AS (
+        SELECT match_id, puuid, champion_id, game_start_ms
+        FROM participants
+        PREWHERE puuid IN (${list})
+        WHERE queue_id IN (${queues}) AND game_start_ms >= ${from} AND game_start_ms <= ${to}
+      )
+      SELECT p.puuid, p.match_id, p.game_start_ms, p.champion_id
+      FROM p
+      INNER JOIN (
+        SELECT match_id FROM matches
+        WHERE match_id IN (SELECT match_id FROM p) AND duration_sec >= ${REMAKE_SECONDS}
+      ) d ON d.match_id = p.match_id
+      ORDER BY p.game_start_ms, p.match_id
+      LIMIT ${Math.max(1, Math.min(20_000, Math.trunc(limit)))}
+    `)
+    return rows.map((row) => ({
+      puuid: String(row[0]),
+      matchId: String(row[1]),
+      at: Number(row[2]),
+      championId: Number(row[3]),
+    }))
+  }
+
+  /**
    * The champions these League accounts played most in their stored games of some queues since
    * `since` (epoch ms), remakes left out: each with its games and wins, most played first.
    */
