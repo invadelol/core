@@ -46,6 +46,7 @@ const JSON_LIMITS = new Map([
   ['/api/desktop/reports', 16 * 1024 * 1024],
   // Draft advice (docs/draft-advice.md): a champ select session is a few KB, a player two fields.
   ['/api/desktop/draft/advice', 256 * 1024],
+  ['/api/desktop/draft/learn', 4 * 1024],
   ['/api/desktop/draft/player', 4 * 1024],
   ['/api/desktop/draft/player/refresh', 4 * 1024],
 ])

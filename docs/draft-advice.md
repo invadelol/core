@@ -34,9 +34,14 @@ the draft server's own, field names included; core reads none of it and logs non
 | `GET /settings`                      | `GET /api/reglages`           | reads; kept `DRAFT_API_CACHE_SECONDS` |
 | `POST /advice`                       | `POST /api/conseil`           | advices; body at most 256 KB          |
 | `POST /lane`                         | `POST /api/lane`              | reads; body at most 256 KB            |
+| `POST /learn`                        | `POST /api/apprendre`         | advices; body at most 4 KB            |
 | `GET /player?riot_id=…&plateforme=…` | `GET /api/joueur`             | reads                                 |
 | `POST /player`                       | `POST /api/joueur`            | history loads                         |
 | `POST /player/refresh`               | `POST /api/joueur/rafraichir` | history loads                         |
+
+A new field of the draft server's (in `/advice`, the bans, the worst answers and the mastery
+slider) needs nothing here. A new route of its own does: until the draft server has it, the route
+answers its 404.
 
 ## Errors
 
