@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import Icon from '../ui/Icon.vue'
+import { skinSplash } from '../../lib/assets.js'
 import { FACES, ndImage, type Post } from '../../lib/new_dawn.js'
 
 /**
- * A Riot post's picture: its still (with the video's length, and a play mark on the big rows), or
- * the post itself drawn as a card when it is words only (a post on X, a Reddit comment). `small`
- * is the overview's list: the card shows the handle and the words alone.
+ * A Riot post's picture: its still (with the video's length, and a play mark on the big rows), a
+ * skin's splash, or the post itself drawn as a card when it is words only (a post on X, a Reddit
+ * comment). `small` is the overview's list: the card shows the handle and the words alone.
  */
 defineProps<{ post: Post; small?: boolean }>()
 </script>
 
 <template>
   <span class="nw-pic">
-    <template v-if="post.pic"
+    <template v-if="post.pic || post.splash"
       ><img
-        :src="ndImage(post.pic)"
+        :src="post.splash ? skinSplash(post.splash.champion, post.splash.skin) : ndImage(post.pic!)"
         alt=""
         loading="lazy"
         decoding="async"

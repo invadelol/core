@@ -225,7 +225,7 @@ onBeforeUnmount(() => observer?.disconnect())
   <section id="january" class="nw-sec" aria-label="Coming in January">
     <div class="sec-h">
       <h2 class="h2">Coming in January</h2>
-      <span class="meta">From the 16 Nov dev update</span>
+      <span class="meta">From Riot's posts of 16 Nov and 18 Dec</span>
       <a class="more" :href="TLDW_2027_URL" target="_blank" rel="noreferrer"
         >Riot's TL;DW<Icon name="external" :size="13"
       /></a>
