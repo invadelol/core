@@ -10,7 +10,7 @@ import betaProgram, {
   snowflakeAt,
 } from '#services/discord/beta_program'
 import { publicKeyFrom } from '#services/discord/signature'
-import { interactionKey } from '#controllers/discord_interactions_controller'
+import { forwardGroupButton, interactionKey } from '#controllers/discord_interactions_controller'
 import {
   FakeApplicants,
   FakeDiscord,
@@ -646,5 +646,46 @@ test.group('Discord interactions: the beta program', (group) => {
       assert.isAtMost(field.value.length, 1024)
     }
     assert.equal(post.embeds[0].fields.find((f) => f.name === 'Invade account')!.value, 'Unknown')
+  })
+})
+
+test.group('Discord interactions: groups’ buttons', (group) => {
+  group.tap((t) => t.tags(['@discord']))
+  const keys = discordKeys()
+  const own = { send: forwardGroupButton.send, origin: env.get('ACCOUNT_ORIGIN') }
+  group.each.setup(() => {
+    interactionKey.current = publicKeyFrom(keys.hex)
+    return () => {
+      interactionKey.current = undefined
+      forwardGroupButton.send = own.send
+      env.set('ACCOUNT_ORIGIN', own.origin as never)
+    }
+  })
+
+  test('go to the site that has groups, as Discord signed them; only from invade.lol', async ({
+    client,
+    assert,
+  }) => {
+    const passed: { raw: string; signature: string; timestamp: string }[] = []
+    forwardGroupButton.send = async (raw, signature, timestamp) => {
+      passed.push({ raw, signature, timestamp })
+      return { type: 7, data: { components: [] } }
+    }
+    const press = interaction(3, member(APPLICANT), { component_type: 2, custom_id: 'grp:gg:x' })
+
+    env.set('ACCOUNT_ORIGIN', 'https://invade.lol' as never)
+    const answer = await postInteraction(client, keys.privateKey, press)
+    answer.assertStatus(200)
+    assert.equal(answer.body().type, 7)
+    assert.lengthOf(passed, 1)
+    assert.deepEqual(JSON.parse(passed[0].raw), press)
+    assert.match(passed[0].signature, /^[0-9a-f]{128}$/)
+
+    // A forged one goes nowhere; the site that has groups never sends them on.
+    const forged = await postInteraction(client, discordKeys().privateKey, press)
+    forged.assertStatus(401)
+    env.set('ACCOUNT_ORIGIN', 'https://nightly.invade.lol' as never)
+    await postInteraction(client, keys.privateKey, press)
+    assert.lengthOf(passed, 1)
   })
 })
