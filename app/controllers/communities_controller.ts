@@ -4,7 +4,8 @@ import riotAssets from '#services/riot/assets'
 import communityPages from '#services/community_page_service'
 import { FixedWindowLimiter } from '#services/desktop/rate_limiter'
 import { challengeCard, communityCard } from '#services/og/community_cards'
-import { meta } from '#services/page_meta'
+import { meta, ORIGIN } from '#services/page_meta'
+import { accountOrigin } from '#services/accounts/session_service'
 import { UUID } from '#services/social/cards'
 import { ByteCache } from '#utils/byte_cache'
 import {
@@ -33,6 +34,21 @@ const art = async (kind: 'centered' | 'profile-icon', id: number | null) => {
   if (id === null) return null
   const asset = await riotAssets.get(kind, String(id)).catch(() => null)
   return asset && !asset.placeholder ? asset.body : null
+}
+
+/** The page's share tags on the host that serves it, as a clip's: the nightly site has its own. */
+function preview(opts: Parameters<typeof meta>[0]) {
+  const { social: tags, description } = meta(opts)
+  const here = (address: string) => address.replace(ORIGIN, accountOrigin())
+  return {
+    description,
+    social: {
+      ...tags,
+      url: here(tags.url),
+      canonical: here(tags.canonical),
+      image: here(tags.image),
+    },
+  }
 }
 
 const periodOf = (value: unknown): BoardPeriod | null =>
@@ -83,7 +99,7 @@ export default class CommunitiesController {
       ...props,
       robots: 'noindex',
       ...(open
-        ? meta({
+        ? preview({
             title: group.name,
             description: communityLine(props),
             path,
@@ -107,7 +123,7 @@ export default class CommunitiesController {
       ...props,
       robots: 'noindex',
       ...(open
-        ? meta({
+        ? preview({
             title: `${group.name}, SoloQ challenge`,
             description: challengeLine(c),
             path,

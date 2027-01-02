@@ -5,6 +5,7 @@ import db from '@adonisjs/lucid/services/db'
 import communityGames from '#services/community/games'
 import communityGroups from '#services/community/groups'
 import { communityViews } from '#controllers/communities_controller'
+import { accountOrigin } from '#services/accounts/session_service'
 import { AccountSeed, pageProps, site, type Person } from '#tests/fixtures/accounts'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
 import { TeamDecisions, moderationSchema } from '#tests/fixtures/moderation'
@@ -217,7 +218,7 @@ test.group('Community pages', (group) => {
       assert.include(html, made.name)
       assert.include(html, 'noindex')
       assert.include(response.header('cache-control')!, 'private')
-      assert.include(html, `/og${path.split('?')[0]}.jpg`)
+      assert.include(html, `content="${accountOrigin()}/og${path.split('?')[0]}.jpg`)
       for (const secret of [
         ...made.players.map((p) => p.puuid),
         GUILD,
