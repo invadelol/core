@@ -2,6 +2,7 @@ import {
   botMessage,
   fitLines,
   playerUrl,
+  withPage,
   type PostLocale,
 } from '#services/community/discord_webhooks'
 import type { ChallengeRank, ChallengeView } from '#services/community/group_challenge'
@@ -60,6 +61,7 @@ const WORDS = {
     titleSolo: (group: string) => `SoloQ Challenge, ${group}`,
     starts: (at: string) => `Starts ${at}.`,
     ends: (at: string) => `Ends ${at}.`,
+    ended: (at: string) => `Ended ${at}.`,
     games: (max: number | null) => (max === null ? 'No game limit' : `${max} games at most`),
     ranking: 'The race',
     left: (list: string) => `${list} left.`,
@@ -72,7 +74,7 @@ const WORDS = {
     podium: (who: string) => `${who} wins the SoloQ Challenge`,
     podiumNone: 'The SoloQ Challenge is over',
     climb: (from: string, to: string) => `From ${from} to ${to}`,
-    teamWon: (team: string, by: number) => `${team} win by ${by} LP.`,
+    teamWon: (team: string, by: number) => `${team} won by ${by} LP.`,
     tie: 'The teams are tied.',
     watchOn: 'You will get a message when the challenge ends.',
     watchOff: 'You will not get a message when it ends.',
@@ -84,6 +86,7 @@ const WORDS = {
     titleSolo: (group: string) => `SoloQ Challenge, ${group}`,
     starts: (at: string) => `Début ${at}.`,
     ends: (at: string) => `Fin ${at}.`,
+    ended: (at: string) => `Terminé ${at}.`,
     games: (max: number | null) => (max === null ? 'Sans limite de parties' : `${max} parties max`),
     ranking: 'La course',
     left: (list: string) => `Il reste ${list}.`,
@@ -96,7 +99,7 @@ const WORDS = {
     podium: (who: string) => `${who} gagne le SoloQ Challenge`,
     podiumNone: 'Le SoloQ Challenge est fini',
     climb: (from: string, to: string) => `De ${from} à ${to}`,
-    teamWon: (team: string, by: number) => `${team} gagnent, pour ${by} LP.`,
+    teamWon: (team: string, by: number) => `Victoire de ${team}, avec ${by} LP d'avance.`,
     tie: 'Égalité entre les deux équipes.',
     watchOn: 'Tu auras un message à la fin du challenge.',
     watchOff: "Tu n'auras pas de message à la fin.",
@@ -140,11 +143,13 @@ function titleOf(c: ChallengeView, locale: PostLocale, groupName: string) {
   return (c.teams ? w.title(c.teams.a.name, c.teams.b.name) : w.titleSolo(groupName)).slice(0, 256)
 }
 
-/** The message of a challenge going on (or about to start): the scores and the race. */
+/** The message of a challenge: when it ends (or starts, or ended), the scores and the race. */
 export function challengeMessage(c: ChallengeView, locale: PostLocale, groupName: string) {
   const w = WORDS[locale]
   const lines = [
-    c.status === 'upcoming' ? w.starts(when(c.startsAt)) : w.ends(when(c.endsAt)),
+    c.status === 'upcoming'
+      ? w.starts(when(c.startsAt))
+      : (c.status === 'done' ? w.ended : w.ends)(when(c.endsAt)),
     w.games(c.maxGames),
   ]
   if (c.teams) {
@@ -153,7 +158,7 @@ export function challengeMessage(c: ChallengeView, locale: PostLocale, groupName
       `**${c.teams.a.name}** ${signed(c.teams.a.gain)} · **${c.teams.b.name}** ${signed(c.teams.b.gain)}`
     )
   }
-  const left = leftLine(c, locale)
+  const left = c.status === 'done' ? null : leftLine(c, locale)
   if (left) lines.push('', left)
   const teamOf = (team: string | null) =>
     c.teams && team ? ` · ${team === 'a' ? c.teams.a.name : c.teams.b.name}` : ''
@@ -224,14 +229,16 @@ export function offMessage(c: ChallengeView, locale: PostLocale, groupName: stri
 export function challengePreview(
   c: ChallengeView,
   locale: PostLocale,
-  groupName: string,
+  group: { id: string; name: string; visibility: unknown },
   bot: boolean
 ) {
+  const look = { challenge: true, bot }
   if (c.status === 'done') {
-    const podium = podiumMessage(c, locale, groupName)
-    return bot ? botMessage(podium) : podium
+    const podium = podiumMessage(c, locale, group.name)
+    return withPage(bot ? botMessage(podium) : podium, group, locale, look)
   }
-  return (bot ? botChallengeMessage : challengeMessage)(c, locale, groupName)
+  const message = (bot ? botChallengeMessage : challengeMessage)(c, locale, group.name)
+  return withPage(message, group, locale, look)
 }
 
 /** The podium, once it is over: the first three, the rest, and the teams' result. */

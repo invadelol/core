@@ -774,7 +774,7 @@ test.group('Community groups', (group) => {
       const podiums = sent.slice(before).filter((m) => /wins the SoloQ/.test(m.embeds[0].title))
       assert.lengthOf(podiums, 1)
       assert.equal(podiums[0].embeds[0].title, 'Alpha wins the SoloQ Challenge')
-      assert.include(podiums[0].embeds[0].description, 'Krugs win by 70 LP.')
+      assert.include(podiums[0].embeds[0].description, 'Krugs won by 70 LP.')
       assert.isTrue(asked.at(-1)!.all)
       assert.deepEqual(
         told.map((t) => t.user),

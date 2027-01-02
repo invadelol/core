@@ -6,7 +6,12 @@ import groupPosts from '#services/community/group_posts'
 import { inBackground } from '#services/riot/client'
 import groupDiscord, { deliveryOf } from '#services/community/group_discord'
 import { eveningBefore } from '#services/community/group_board'
-import { postLocale, type Delivery } from '#services/community/discord_webhooks'
+import {
+  botMessage,
+  postLocale,
+  withPage,
+  type Delivery,
+} from '#services/community/discord_webhooks'
 import type { RankSnapshot } from '#services/community/group_recap'
 import { AccountError } from '#services/accounts/errors'
 import {
@@ -297,6 +302,7 @@ export class GroupChallenges {
       .select(
         'c.*',
         'g.name as group_name',
+        'g.visibility as group_visibility',
         'g.discord_channel_id',
         'g.webhook_encrypted',
         'g.webhook_broken_at',
@@ -328,6 +334,9 @@ export class GroupChallenges {
     const posts = channel && row.webhook_challenge !== false ? channel : null
     const locale = postLocale(row.webhook_locale)
     const groupName = String(row.group_name)
+    const group = { id: String(row.group_id), visibility: row.group_visibility }
+    const linked = <T extends object>(message: T, bot: boolean) =>
+      withPage(message, group, locale, { challenge: true, bot })
     let sent = 0
 
     if (now >= endsAt + PODIUM_AFTER_MS) {
@@ -337,12 +346,18 @@ export class GroupChallenges {
       if (posts) {
         if ('bot' in posts && row.discord_message_id) {
           // Its standings at the end, without the button.
-          await this.edit(posts.bot, String(row.discord_message_id), {
-            ...botChallengeMessage(view, locale, groupName),
-            components: [],
-          })
+          await this.edit(
+            posts.bot,
+            String(row.discord_message_id),
+            linked({ ...botChallengeMessage(view, locale, groupName), components: [] }, true)
+          )
         }
-        const delivery = await groupPosts.send(posts, podiumMessage(view, locale, groupName))
+        const podium = podiumMessage(view, locale, groupName)
+        const delivery = await groupPosts.send(
+          posts,
+          linked(podium, false),
+          linked(botMessage(podium), true)
+        )
         if (delivery.ok) sent++
         else if (delivery.gone) await this.broken(String(row.group_id), now)
       }
@@ -355,7 +370,11 @@ export class GroupChallenges {
     if (editedAt === null) {
       if (!(await claim('edited_at', null))) return 0
       const view = await this.view(row, now)
-      const delivery = await this.post(posts, view, locale, groupName)
+      const delivery = await this.post(
+        posts,
+        linked(challengeMessage(view, locale, groupName), false),
+        linked(botChallengeMessage(view, locale, groupName), true)
+      )
       if (delivery.ok) {
         sent++
         if (delivery.id) {
@@ -380,7 +399,7 @@ export class GroupChallenges {
     const edited = await this.edit(
       posts.bot,
       String(row.discord_message_id),
-      botChallengeMessage(view, locale, groupName)
+      linked(botChallengeMessage(view, locale, groupName), true)
     )
     if (!edited.ok && edited.gone) {
       // The message was deleted, or the channel changed: a new one next round.
@@ -395,19 +414,15 @@ export class GroupChallenges {
   /** The challenge's first message: the bot's (its id kept, to change it), or the webhook's. */
   private async post(
     channel: NonNullable<ReturnType<typeof groupPosts.channelOf>>,
-    view: ChallengeView,
-    locale: ReturnType<typeof postLocale>,
-    groupName: string
+    message: object,
+    bot: object
   ): Promise<Delivery & { id?: string }> {
     if (!('bot' in channel)) {
-      return groupPosts.deliver(channel.webhook, challengeMessage(view, locale, groupName))
+      return groupPosts.deliver(channel.webhook, message)
     }
     try {
-      const message = await groupDiscord.discord.send(
-        channel.bot,
-        botChallengeMessage(view, locale, groupName)
-      )
-      return { ok: true, id: SNOWFLAKE.test(String(message?.id)) ? String(message.id) : undefined }
+      const sent = await groupDiscord.discord.send(channel.bot, bot)
+      return { ok: true, id: SNOWFLAKE.test(String(sent?.id)) ? String(sent.id) : undefined }
     } catch (error) {
       return deliveryOf(error)
     }

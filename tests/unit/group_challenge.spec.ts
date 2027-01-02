@@ -20,7 +20,7 @@ import {
   watchOf,
   watchReply,
 } from '#services/community/challenge_messages'
-import { fitLines } from '#services/community/discord_webhooks'
+import { fitLines, withPage } from '#services/community/discord_webhooks'
 import type { RankSnapshot } from '#services/community/group_recap'
 
 const PARIS = 'Europe/Paris'
@@ -388,6 +388,34 @@ test.group('Group challenge: Discord', () => {
     assert.equal(fitLines(['abc', 'def', 'ghi'], 7), 'abc\ndef')
   })
 
+  test('over: it says when it ended, and no game is left to play', ({ assert }) => {
+    const [embed] = challengeMessage(view({ status: 'done' }), 'en', 'Pals').embeds
+    assert.match(embed.description, /^Ended <t:\d+:R>\./)
+    assert.notInclude(embed.description, 'left.')
+  })
+
+  test('a public group’s message leads to its challenge’s page, a private one’s nowhere', ({
+    assert,
+  }) => {
+    const group = { id: CHALLENGE, visibility: 'public' }
+    const page = new RegExp(`/community/${CHALLENGE}/challenge$`)
+    const bot = withPage(botChallengeMessage(view(), 'en', 'Pals'), group, 'en', {
+      challenge: true,
+      bot: true,
+    }) as any
+    assert.match(bot.embeds[0].url, page)
+    assert.lengthOf(bot.components, 1)
+    assert.equal(bot.components[0].components[0].custom_id, watchId(CHALLENGE))
+    assert.equal(bot.components[0].components[1].label, 'See the challenge')
+    assert.match(bot.components[0].components[1].url, page)
+    // A webhook has no buttons; a title that leads somewhere keeps its link.
+    const hook = withPage(podiumMessage(view({ status: 'done' }), 'fr', 'Pals'), group, 'fr') as any
+    assert.notProperty(hook, 'components')
+    assert.include(hook.embeds[0].url, '/Lune-')
+    const message = challengeMessage(view(), 'en', 'Pals')
+    assert.strictEqual(withPage(message, { id: 'x', visibility: 'private' }, 'en'), message)
+  })
+
   test('called off: the same title, nothing to press', ({ assert }) => {
     const message = offMessage(view(), 'fr', 'Les potes')
     assert.equal(message.embeds[0].description, 'Annulé.')
@@ -399,7 +427,7 @@ test.group('Group challenge: Discord', () => {
     assert.equal(embed.title, 'Lune wins the SoloQ Challenge')
     assert.include(embed.description, 'From Iron IV to Silver IV')
     assert.include(embed.description, '🥇')
-    assert.include(embed.description, 'Krugs win by 120 LP.')
+    assert.include(embed.description, 'Krugs won by 120 LP.')
     assert.equal(rankText({ tier: 'MASTER', division: 'I', lp: 120 }, 'fr'), 'Maître 120 LP')
     assert.equal(rankText(null, 'en'), 'no rank yet')
   })

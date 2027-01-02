@@ -22,6 +22,7 @@ import {
   postLocale,
   recapMessage,
   testMessage,
+  withPage,
   webhookOf,
 } from '#services/community/discord_webhooks'
 import {
@@ -1021,6 +1022,7 @@ class CommunityGroups {
       .where('id', groupId)
       .select(
         'name',
+        'visibility',
         'webhook_encrypted',
         'discord_channel_id',
         'webhook_locale',
@@ -1040,7 +1042,12 @@ class CommunityGroups {
       const recap = await this.recapOf(groupId, now)
       message = recapMessage(recap, names, await groupPosts.champions(), locale, String(group.name))
     }
-    const sent = await groupPosts.send(channel, message)
+    const page = { id: groupId, visibility: group.visibility }
+    const sent = await groupPosts.send(
+      channel,
+      withPage(message, page, locale),
+      withPage(botMessage(message), page, locale, { bot: true })
+    )
     if (sent.ok) {
       await db
         .from('invade_group')
@@ -1085,12 +1092,14 @@ class CommunityGroups {
       groupPosts.champions(),
       groupChallenges.latest(groupId),
     ])
-    const look = (message: object) => (bot ? botMessage(message) : message)
+    const group = { id: groupId, name, visibility: row.visibility }
+    const look = (message: object) =>
+      withPage(bot ? botMessage(message) : message, group, lang, { bot })
     return {
       game,
       day: look(dayMessage(day, names, lang, name)),
       week: look(recapMessage(week, names, champions, lang, name)),
-      challenge: challenge ? challengePreview(challenge, lang, name, bot) : null,
+      challenge: challenge ? challengePreview(challenge, lang, group, bot) : null,
     }
   }
 

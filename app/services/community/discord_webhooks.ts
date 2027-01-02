@@ -117,6 +117,8 @@ const WORDS = {
       `Hi ${group}. I follow the ${n === 1 ? 'one member' : `${n} members`}, and post here.`,
     gg: 'GG',
     seeGame: 'See the game',
+    seeGroup: 'See the community',
+    seeChallenge: 'See the challenge',
   },
   fr: {
     won: (who: string) => `${who} ${who.includes(' et ') ? 'ont gagné' : 'a gagné'}`,
@@ -174,6 +176,8 @@ const WORDS = {
       `Salut ${group}. Je suis ${n === 1 ? 'le seul membre' : `les ${n}`}, je poste ici.`,
     gg: 'GG',
     seeGame: 'Voir la partie',
+    seeGroup: 'Voir la communauté',
+    seeChallenge: 'Voir le challenge',
   },
 }
 
@@ -560,6 +564,32 @@ export function botGameMessage(
       ],
     },
   ])
+}
+
+/**
+ * A group's message with the way to its page on the site (`challenge`: its challenge's): its
+ * title's link when it has none and, as the bot posts it (a webhook has no buttons), a button. A
+ * private group's page opens to its members only: its messages link nowhere.
+ */
+export function withPage<T extends object>(
+  message: T,
+  group: { id: string; visibility: unknown },
+  locale: PostLocale,
+  { challenge = false, bot = false } = {}
+): T {
+  if (group.visibility !== 'public') return message
+  const url = `${accountOrigin()}/community/${group.id}${challenge ? '/challenge' : ''}`
+  const { embeds = [], components = [] } = message as {
+    embeds?: object[]
+    components?: { type: number; components: object[] }[]
+  }
+  const label = WORDS[locale][challenge ? 'seeChallenge' : 'seeGroup']
+  const buttons = [...(components[0]?.components ?? []), { type: 2, style: 5, label, url }]
+  return {
+    ...message,
+    embeds: embeds.map((embed, i) => (i === 0 ? { url, ...embed } : embed)),
+    ...(bot ? { components: [{ type: 1, components: buttons }, ...components.slice(1)] } : {}),
+  }
 }
 
 /** The bot's first message in a channel it was given. */
