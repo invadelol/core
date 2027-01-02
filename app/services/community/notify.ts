@@ -170,7 +170,7 @@ class Notify {
               n.comment_id, n.target_kind, n.target_id,
               cc.body AS comment_body, cc.champion_id AS comment_champion,
               cc.parent_id AS comment_parent,
-              i.kind AS item_kind, i.text AS item_text, i.champion_id AS item_champion,
+              CASE WHEN i.group_id IS NULL THEN i.kind ELSE 'post' END AS item_kind, i.text AS item_text, i.champion_id AS item_champion,
               i.data AS item_data, c.title AS clip_title, c.champion_id AS clip_champion,
               (n.read_at IS NOT NULL
                 OR n.created_at <= COALESCE(s.notifications_seen_at, 'epoch')) AS read
@@ -178,7 +178,7 @@ class Notify {
        LEFT JOIN invade_social_settings s ON s.user_id = n.user_id
        LEFT JOIN invade_clip_comment cc ON cc.id = n.comment_id
        LEFT JOIN invade_feed_item i ON i.id = COALESCE(n.item_id, cc.item_id)
-       LEFT JOIN invade_clip c ON c.id = COALESCE(n.clip_id, cc.clip_id, i.clip_id)
+       LEFT JOIN invade_clip c ON c.id = COALESCE(n.clip_id, cc.clip_id, i.clip_id, i.group_clip_id)
        WHERE n.user_id = :me
          ${after ? 'AND (n.created_at, n.id) < (:at::timestamptz, :id::bigint)' : ''}
          AND ${visible.person('n.actor_id')}

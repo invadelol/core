@@ -75,8 +75,17 @@ export type ItemRow = {
   clip_visibility: string | null
 }
 
-export const ITEM_COLUMNS = `i.id::text AS id, i.author_id, i.group_id, i.pro_slug, i.kind, i.facet,
-  i.audience, i.text, i.clip_id, i.match_id, i.puuid, i.champion_id, i.queue_id, i.data,
+/**
+ * A group's item as it is read: a post, with its clip and its game. It is stored as kind `game`,
+ * facet `none`, for friends, without `clip_id` nor `match_id`: a site that knows no groups lists it
+ * nowhere (two versions may share one database; see the migration `add_group_feed`).
+ */
+const GROUP_ITEM = `CASE WHEN i.group_id IS NULL THEN i.kind ELSE 'post' END AS kind,
+  COALESCE(i.clip_id, i.group_clip_id) AS clip_id,
+  CASE WHEN i.group_id IS NULL THEN i.match_id ELSE i.data->>'match' END AS match_id`
+
+export const ITEM_COLUMNS = `i.id::text AS id, i.author_id, i.group_id, i.pro_slug, i.facet,
+  ${GROUP_ITEM}, i.audience, i.text, i.puuid, i.champion_id, i.queue_id, i.data,
   i.mentions::text[] AS mentions, i.created_at,
   (extract(epoch FROM i.created_at) * 1000000)::bigint::text AS at_us,
   c.title AS clip_title, c.duration_ms AS clip_duration, c.champion_id AS clip_champion,
@@ -582,29 +591,32 @@ class CommunityItems {
     // A group's post tells no one outside it: no mentions there.
     const mentions = group ? [] : await this.mentionable(user.id, draft.mentions)
 
+    const matchId = clip?.match_id ?? game?.game.matchId ?? null
     const fields = {
       author_id: user.id,
+      // In a group: stored as `GROUP_ITEM` reads it back.
       group_id: group?.id ?? null,
-      kind: 'post',
-      facet: facetOf(Boolean(clip), Boolean(game)),
-      audience,
+      kind: group ? 'game' : 'post',
+      facet: group ? 'none' : facetOf(Boolean(clip), Boolean(game)),
+      audience: group ? 'friends' : audience,
       text,
-      clip_id: clip?.id ?? null,
-      match_id: clip?.match_id ?? game?.game.matchId ?? null,
+      clip_id: group ? null : (clip?.id ?? null),
+      group_clip_id: group ? (clip?.id ?? null) : null,
+      match_id: group ? null : matchId,
       puuid: clip?.puuid ?? game?.puuid ?? null,
       champion_id: clip?.champion_id ?? game?.game.championId ?? null,
       queue_id: game?.game.queueId ?? null,
-      data: JSON.stringify(
-        game ? { game: { player: game.player, game: game.game, lp: game.lp } } : {}
-      ),
+      data: JSON.stringify({
+        ...(game ? { game: { player: game.player, game: game.game, lp: game.lp } } : {}),
+        ...(group && matchId ? { match: matchId } : {}),
+      }),
       mentions: `{${mentions.join(',')}}`,
     }
     const id = await db.transaction(async (trx) => {
       if (clip) {
         const existing = await trx
           .from('invade_feed_item')
-          .where('clip_id', clip.id)
-          .where((q) => (group ? q.where('group_id', group.id) : q.whereNull('group_id')))
+          .where(group ? { group_clip_id: clip.id, group_id: group.id } : { clip_id: clip.id })
           .forUpdate()
           .first()
         if (existing) {
@@ -747,11 +759,7 @@ class CommunityItems {
     if (!clip) return
     const shared =
       clip.status === 'ready' && (clip.visibility === 'everyone' || clip.visibility === 'friends')
-    const existing = await db
-      .from('invade_feed_item')
-      .where('clip_id', clipId)
-      .whereNull('group_id')
-      .first()
+    const existing = await db.from('invade_feed_item').where('clip_id', clipId).first()
     if (!shared) {
       if (existing && !existing.text) {
         await db.transaction(async (trx) => {
@@ -772,7 +780,7 @@ class CommunityItems {
       `INSERT INTO invade_feed_item
          (author_id, kind, facet, audience, clip_id, match_id, puuid, champion_id, created_at)
        VALUES (:author, 'post', 'clip', :audience, :clip, :match, :puuid, :champion, :at)
-       ON CONFLICT (clip_id) WHERE clip_id IS NOT NULL AND group_id IS NULL DO NOTHING`,
+       ON CONFLICT (clip_id) WHERE clip_id IS NOT NULL DO NOTHING`,
       {
         author: clip.user_id,
         audience,

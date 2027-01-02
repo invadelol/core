@@ -162,7 +162,7 @@ export function groupItemSeen(visible: Visibility) {
   return `(
     i.group_id IS NOT NULL
     AND ${visible.item('i.id::text')}
-    AND (i.clip_id IS NULL OR (c.status = 'ready' AND ${visible.clip('i.clip_id')}
+    AND (i.group_clip_id IS NULL OR (c.status = 'ready' AND ${visible.clip('i.group_clip_id')}
       AND c.visibility <> 'private'))
     AND (i.author_id = :viewer::uuid
       OR (${visible.person('i.author_id')} AND ${notBlocked('i.author_id')}))
@@ -173,7 +173,7 @@ export function groupItemSeen(visible: Visibility) {
 /** The joins `itemSeen` reads, after `FROM invade_feed_item i`. */
 export const ITEM_JOINS = `
   LEFT JOIN invade_social_settings ss ON ss.user_id = i.author_id
-  LEFT JOIN invade_clip c ON c.id = i.clip_id`
+  LEFT JOIN invade_clip c ON c.id = COALESCE(i.clip_id, i.group_clip_id)`
 
 /**
  * SQL: the person `id`'s games and items may reach the viewer at all (their reach): what the

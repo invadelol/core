@@ -189,7 +189,7 @@ const FRIEND_OF_OWNER = `(?::uuid IS NOT NULL
  */
 const IN_SHARED_GROUP = `(?::uuid IS NOT NULL AND EXISTS (
   SELECT 1 FROM invade_feed_item gf JOIN invade_group gg ON gg.id = gf.group_id
-  WHERE gf.clip_id = c.id AND gf.group_id IS NOT NULL AND (gg.owner_id = ?::uuid OR EXISTS (
+  WHERE gf.group_clip_id = c.id AND (gg.owner_id = ?::uuid OR EXISTS (
     SELECT 1 FROM invade_group_member gm
     JOIN invade_owned_account go ON go.puuid = gm.puuid AND go.removed_at IS NULL
     WHERE gm.group_id = gg.id AND go.user_id = ?::uuid))))`

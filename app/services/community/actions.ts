@@ -55,7 +55,7 @@ class CommunityActions {
     if (!ITEM_ID.test(ref)) throw gone()
     const row = await db.from('invade_feed_item').where('id', ref).first()
     if (!row) throw gone()
-    if (row.kind === 'game') {
+    if (row.kind === 'game' && !row.group_id) {
       await this.playedIn(user.id, row.match_id)
       const [item] = await db
         .rawQuery(

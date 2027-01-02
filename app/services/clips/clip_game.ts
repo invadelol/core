@@ -401,7 +401,7 @@ export class ClipGames {
       })
       await trx
         .from('invade_feed_item')
-        .where('clip_id', clip.id)
+        .where((q) => q.where('clip_id', clip.id).orWhere('group_clip_id', clip.id))
         .update({ puuid: seat.puuid, champion_id: seat.championId })
     })
   }
