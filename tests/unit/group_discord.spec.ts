@@ -94,7 +94,7 @@ test.group('Group Discord bot', () => {
     const [row] = message.components
     assert.equal(row.type, 1)
     const [gg, link] = row.components
-    assert.deepInclude(gg, { type: 2, style: 2, label: 'GG', custom_id: ggId(GROUP, 'EUW1_1') })
+    assert.deepInclude(gg, { type: 2, style: 3, label: 'GG', custom_id: ggId(GROUP, 'EUW1_1') })
     assert.deepInclude(link, { type: 2, style: 5, label: 'Voir la partie', url: embed.url })
   })
 
@@ -125,7 +125,7 @@ test.group('Group Discord bot', () => {
       {
         type: 1,
         components: [
-          { type: 2, style: 2, label: 'GG', custom_id: id },
+          { type: 2, style: 3, label: 'GG', custom_id: id },
           { type: 2, style: 5, label: 'Voir la partie', url: 'https://invade.lol/x' },
         ],
       },

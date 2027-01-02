@@ -559,7 +559,7 @@ export function botGameMessage(
     {
       type: 1,
       components: [
-        { type: 2, style: 2, label: ggLabel(0), custom_id: ggId(groupId, game.matchId) },
+        { type: 2, style: 3, label: ggLabel(0), custom_id: ggId(groupId, game.matchId) },
         { type: 2, style: 5, label: WORDS[locale].seeGame, url: embed.url },
       ],
     },
