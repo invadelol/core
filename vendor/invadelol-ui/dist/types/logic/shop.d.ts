@@ -37,3 +37,9 @@ export interface OrderedItem {
  * upgraded boots) comes last, without a time. Empty without purchases.
  */
 export declare function itemOrder(purchases: Purchase[] | undefined, items: number[], roleItem?: number): OrderedItem[];
+/**
+ * A finished inventory as the item wells show it: the six item slots packed to the front, so an
+ * empty slot never leaves a hole between two items, and whatever follows (the trinket, slot 6) kept
+ * in place.
+ */
+export declare function packItems(items: readonly number[]): number[];
