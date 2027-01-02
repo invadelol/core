@@ -64,6 +64,7 @@ const DesktopAccountController = () => import('#controllers/desktop_account_cont
 const SocialController = () => import('#controllers/social_controller')
 const SharedBuildsController = () => import('#controllers/shared_builds_controller')
 const ClipsController = () => import('#controllers/clips_controller')
+const CommunitiesController = () => import('#controllers/communities_controller')
 const PlayerTiersController = () => import('#controllers/player_tiers_controller')
 const DesktopPlayerTiersController = () => import('#controllers/desktop_player_tiers_controller')
 const DesktopClipsController = () => import('#controllers/desktop_clips_controller')
@@ -638,6 +639,15 @@ router.patch('/api/skin-lists/:id', [SkinsController, 'updateList'])
 router.delete('/api/skin-lists/:id', [SkinsController, 'deleteList'])
 router.put('/api/skin-lists/:id/skins/:skin', [SkinsController, 'listSkin'])
 router.put('/api/skin-lists/:id/like', [SkinsController, 'likeList'])
+
+/**
+ * A community (a group made in the app): its page, its SoloQ challenge and their link previews.
+ * Before the summoner catch-all below.
+ */
+router.get('/community/:id', [CommunitiesController, 'page'])
+router.get('/community/:id/challenge', [CommunitiesController, 'challenge'])
+router.get('/og/community/:file', [CommunitiesController, 'card'])
+router.get('/og/community/:id/challenge.jpg', [CommunitiesController, 'card'])
 
 /** The community server, before the summoner catch-all below. */
 router.get('/discord', ({ response }) => response.redirect(DISCORD_URL, false, 302))
