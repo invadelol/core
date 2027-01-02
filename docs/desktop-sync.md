@@ -1795,6 +1795,18 @@ presser, told only to them, gets the podium in a direct message, or no longer). 
 the end, once, the ranks asked of Riot again: the podium (the first three, the others, the teams'
 result) and those direct messages.
 
+### 15.13 A group's pages on the site
+
+`/community/<id>` (ranking, latest games, duos, titles, averages; `?period=day | week | season`) and
+`/community/<id>/challenge`, for the people a link is sent to. Who sees them is the rule of
+`GET /groups/:id`: anyone for a public group, signed in or not; its owner and its members for a
+private one. Everyone else gets one 404, the same for a private group, an unknown id and an address
+that is no id. The answer is never cached; what the pages show is, a minute to fifteen, and comes
+from what core stores: a visitor never causes a call to Riot. The pages carry no account id, no
+Discord id and nothing of the owner. Titles that tease (`feeder`, `blackcat`, `cursed`), demotions
+and losing runs are told to members only. Public groups have link previews
+(`/og/community/<id>.jpg`, `/og/community/<id>/challenge.jpg`); both pages are `noindex`.
+
 ## 16. Player tier lists
 
 The champions a person says they play, in rows they name and order: their opinion, made on the

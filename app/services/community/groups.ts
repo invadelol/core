@@ -312,6 +312,9 @@ const toRank = (row: Row | undefined): GroupRank | null =>
       }
     : null
 
+/** Stands for a visitor who is not signed in: an account id nobody has. */
+export const NOBODY = '00000000-0000-0000-0000-000000000000'
+
 /** SQL: the viewer `:viewer` may see the group `g`. */
 const SEES = `(g.visibility = 'public' OR g.owner_id = :viewer::uuid OR EXISTS (
     SELECT 1 FROM invade_group_member sm
@@ -547,6 +550,39 @@ class CommunityGroups {
             discord: await groupDiscord.stateOf(groupId),
           }
         : {}),
+    }
+  }
+
+  /**
+   * A group for its page on the site (docs/desktop-sync.md §15.13): who may see it is `show`'s
+   * rule (`NOBODY`: signed out), read from what core stores only. Nothing is asked of Riot, and
+   * nothing is told of its owner or its channel but the Discord server's name.
+   */
+  async page(groupId: string, viewerId: string) {
+    const row = await this.row(groupId, viewerId)
+    const [members, insider, stored] = await Promise.all([
+      this.members(groupId, viewerId),
+      this.insider(groupId, viewerId),
+      db
+        .from('invade_group')
+        .where('id', groupId)
+        .select('discord_guild_name', 'webhook_broken_at', 'webhook_tz')
+        .first(),
+    ])
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      visibility: row.visibility as GroupVisibility,
+      crest: row.crest === null || row.crest === undefined ? null : Number(row.crest),
+      color: (row.color as GroupColor | null | undefined) ?? null,
+      mine: String(row.owner_id) === viewerId,
+      insider,
+      server:
+        stored?.discord_guild_name && !stored.webhook_broken_at
+          ? String(stored.discord_guild_name)
+          : null,
+      timeZone: zoneOf(stored?.webhook_tz) ?? RECAP_ZONE,
+      members,
     }
   }
 
