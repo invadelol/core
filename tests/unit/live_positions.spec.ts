@@ -251,4 +251,18 @@ test.group('Live game', () => {
     )
     assert.isTrue(game.participants.every((p) => p.position === null))
   })
+
+  test('carries the stored mastery on the played champion, none otherwise', ({ assert }) => {
+    const entries = [
+      { championId: 103, championLevel: 7, championPoints: 120_500, lastPlayTime: 1 },
+      { championId: 7, championLevel: 5, championPoints: 30_000, lastPlayTime: 1 },
+    ]
+    const game = buildLiveGame(lobby, [], [], new Map(), new Map([[puuid('e'), entries]]))
+    const mastery = (id: string) => game.participants.find((p) => p.puuid === puuid(id))!.mastery
+    assert.deepEqual(mastery('e'), { level: 7, points: 120_500 })
+    assert.isNull(mastery('a'))
+    // A champion outside their stored top ten has none.
+    const other = buildLiveGame(lobby, [], [], new Map(), new Map([[puuid('e'), [entries[1]]]]))
+    assert.isNull(other.participants.find((p) => p.puuid === puuid('e'))!.mastery)
+  })
 })

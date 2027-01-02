@@ -272,6 +272,8 @@ export interface LiveGame {
     bot?: boolean
     /** Games and win rate on this champion in the player's last stored games. */
     championStats?: { games: number; winrate: number; kda?: number | null } | null
+    /** Mastery on this champion their app last synced, when no game on it is stored. */
+    mastery?: { level: number; points: number } | null
     rank?: {
       tier: string
       division: string
