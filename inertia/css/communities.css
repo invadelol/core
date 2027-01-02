@@ -1955,6 +1955,9 @@
   .vb .cm-dr .sc .c b {
     font-size: 20px;
   }
+  .vb .cm-dr.soon .sc .c {
+    display: none;
+  }
   .vb .cm-dr .bd,
   .vb .cm-dr .bd.r {
     gap: 2px;
