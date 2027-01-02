@@ -36,7 +36,9 @@ const MEDDLER_JUN_12_ENGINE = `${X}RiotMeddler/status/2065519045911429321`
 const MEDDLER_JUN_12_WORLDS = `${X}RiotMeddler/status/2065529735866904851`
 const WORLDS_VENUE_URL =
   'https://lolesports.com/en-US/lolesports/news/worlds-2026-venue-event-policies'
-const VICTORIOUS_WIKI_URL = 'https://wiki.leagueoflegends.com/en-us/Victorious'
+const VICTORIOUS_WIKI_URL = 'https://wiki.leagueoflegends.com/en-us/Universe:Victorious'
+const PATCH_2624_URL = `${LOL}news/game-updates/league-of-legends-patch-26-24-notes/`
+const PATCH_2624_RANKED_URL = `${PATCH_2624_URL}#patch-ranked-2026-season-end`
 /** A video at a second, as YouTube links it. */
 const at = (url: string, second: number) => `${url}&t=${second}s`
 
@@ -64,7 +66,7 @@ export type Face = keyof typeof FACES
 /* ── The page ───────────────────────────────────────────────────── */
 
 /** When the hub last took in something Riot said (UTC). Move it with every edit to the hub. */
-const UPDATED_AT = new Date('2026-11-21T16:22:00Z')
+const UPDATED_AT = new Date('2026-12-16T16:00:00Z')
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const two = (n: number) => String(n).padStart(2, '0')
 /** The day as the page writes it, without the year ("21 Nov"). */
@@ -88,7 +90,7 @@ export const NEW_DAWN = {
   ] as Parts,
   next: {
     title: 'The full reveal, early January',
-    line: 'Riot gave no day on 16 Nov. It lands on this page within the hour.',
+    line: 'Still no day from Riot. Ranked Season 3 ends on 6 Jan; the reveal lands on this page within the hour.',
     lineShort: 'No day given yet. It lands here within the hour.',
   },
 } as const
@@ -126,7 +128,7 @@ export interface Moment {
 
 export const TEASER = {
   length: '2:01',
-  meta: '2:01, aired at the Worlds final in Brooklyn on 14 Nov, 2,137,614 views on 19 Nov',
+  meta: '2:01, aired at the Worlds final in Brooklyn on 14 Nov, 2,448,164 views on 16 Dec',
   /** The Worlds final's venue and day (lolesports.com). */
   venue: { label: 'Worlds final, Barclays Center, 14 Nov', href: WORLDS_VENUE_URL } as Source,
   /** The teaser apart from the cast, in order (the cast runs from 0:50 to 1:37). */
@@ -203,11 +205,12 @@ export const LADDER = [
 
 export const RANKED_RUSH = {
   title: 'Everyone starts at Iron IV',
-  when: 'In January, as the season starts',
+  when: 'After Season 3 ends on 6 Jan, 23:59 server time',
   rows: [
     { key: 'Visible rank', before: 'Yours', after: 'Iron IV' },
     { key: 'MMR', before: 'Yours', after: 'The same' },
     { key: 'LP per win', before: 'Usual', after: 'Massive, on the way up' },
+    { key: 'Ranked border', before: 'Your rank', after: 'Your 2026 finish, until you pass it' },
   ],
   climb:
     "Five tiers up from Iron IV to Emerald. Invade's desktop app logs your LP after every game, so each tier you take back shows up the moment you win it.",
@@ -255,7 +258,7 @@ export const VICTORIOUS = {
   ],
   title: 'Past Victorious skins, again',
   line: 'New variants, unlocked with Timeless Tokens, without waiting for the end of the year.',
-  note: '22 Victorious skins exist. Riot has not said which return, or for how many Timeless Tokens.',
+  note: 'Victorious Riven, out on 9 Dec, is the 23rd. Riot has not said which return, or for how many Timeless Tokens.',
   noteSource: { label: 'League wiki', href: VICTORIOUS_WIKI_URL } as Source,
 } as const
 
@@ -299,22 +302,34 @@ export interface Post {
 }
 
 /** When the public numbers (views, likes) were read. */
-export const PUBLIC_COUNTS_READ = { iso: '2026-11-19', label: 'Read 19 Nov' } as const
+export const PUBLIC_COUNTS_READ = { iso: '2026-12-16', label: 'Read 16 Dec' } as const
 
 export const POSTS: Post[] = [
+  {
+    id: 'patch-26-24',
+    kind: 'article',
+    month: 'December 2026',
+    when: '8 Dec 2026',
+    lead: true,
+    pic: 'article-patch-2624',
+    title: 'Patch 26.24 notes',
+    by: { face: null, name: 'League of Legends' },
+    speakers: ['league'],
+    said: 'The last patch of 2026. Ranked Season 3 ends on 6 Jan at 23:59 server time and ranked queues stay off until Ranked Rush starts; its details come in the 27.1 notes. Ranked borders show the higher of your rank and your 2026 finish. From January, Mac needs macOS 13.',
+    link: { label: 'Read on leagueoflegends.com', href: PATCH_2624_URL },
+  },
   {
     id: 'season-2027-dev-update',
     kind: 'video',
     month: 'November 2026',
     when: '16 Nov 2026, 16:00',
-    lead: true,
     pic: 'video-season-2027',
     length: '5:27',
     title: 'Season 1 2027 dev update',
     by: { face: 'pabro', name: 'Pabro and Meddler' },
     speakers: ['pabro', 'meddler'],
     said: 'At 0:17, a full reveal "in early January, in place of the usual Season Start moment", broader playtesting "shortly after that reveal", the launch later in 2027 with the Season Start cinematic. Then January: two Keystones and the on-hit overhaul, Ranked Rush at 3:49, Mayhem at 4:32.',
-    count: { value: 1273879, unit: 'views' },
+    count: { value: 1372638, unit: 'views' },
     link: { label: 'Watch on YouTube', href: DEV_UPDATE_URL },
     chapters: [
       { time: '0:00', label: 'Intro', second: 0 },
@@ -347,13 +362,13 @@ export const POSTS: Post[] = [
       name: 'Andrei van Roon',
       handle: '@RiotMeddler',
       text: "You'll still pick Runes, including a Keystone, in New Dawn. The Rune system is getting streamlined somewhat given other additions, it's not getting removed though.",
-      likes: '41,390',
+      likes: '41,241',
     },
     title: 'Meddler answers four questions',
     by: { face: 'meddler', name: 'Meddler, head of League Studio' },
     speakers: ['meddler'],
     said: 'Runes stay, Keystone included. An upgraded Hextech engine, not a new one. A massive update, not a separate game, and "New Dawn" names the update only. Every champion and skin stays usable.',
-    count: { value: 41390, unit: 'likes' },
+    count: { value: 41241, unit: 'likes' },
     link: { label: 'Read on X', href: MEDDLER_NOV_16 },
   },
   {
@@ -384,7 +399,7 @@ export const POSTS: Post[] = [
     by: { face: 'pabro', name: 'Pabro and Meddler' },
     speakers: ['pabro', 'meddler'],
     said: 'Shown during the Worlds final at Barclays Center, Brooklyn. At 0:26, "The client, for one, has to be better"; from 0:50 a new look for Blitzcrank, Lux, Leona, Sett, Ekko, Jhin and Ahri; from 1:38, 12 seconds of new gameplay.',
-    count: { value: 2137614, unit: 'views' },
+    count: { value: 2448164, unit: 'views' },
     link: { label: 'Watch on YouTube', href: TEASER_URL },
     short: 'Teaser',
   },
@@ -400,7 +415,7 @@ export const POSTS: Post[] = [
     by: { face: null, name: '@LeagueOfLegends' },
     speakers: ['league'],
     said: "The teaser on League's own account, posted a minute before it went up on YouTube.",
-    count: { value: 56314, unit: 'likes, 1,980 replies' },
+    count: { value: 56286, unit: 'likes, 2,008 replies' },
     link: { label: 'Read on X', href: `${X}LeagueOfLegends/status/2121724627667824796` },
   },
   {
@@ -440,7 +455,7 @@ export const POSTS: Post[] = [
     by: { face: 'pabro', name: 'Pabro and Meddler' },
     speakers: ['pabro', 'meddler'],
     said: 'The promise for this autumn: "at Worlds we\'ll give a little peek into some future plans for 2027 and beyond".',
-    count: { value: 357285, unit: 'views' },
+    count: { value: 357721, unit: 'views' },
     link: { label: 'Read the TL;DW', href: TLDW_JULY_URL },
     short: 'Classic, Mayhem and more',
   },
@@ -454,13 +469,13 @@ export const POSTS: Post[] = [
       name: 'Andrei van Roon',
       handle: '@RiotMeddler',
       text: "We'll have more to share about what we're working on in addition to a client update sometime around (or at) Worlds",
-      likes: '673',
+      likes: '671',
     },
     title: 'More "around (or at) Worlds"',
     by: { face: 'meddler', name: 'Meddler' },
     speakers: ['meddler'],
     said: 'A date for the next news, kept: the teaser aired at the Worlds final.',
-    count: { value: 673, unit: 'likes' },
+    count: { value: 671, unit: 'likes' },
     link: { label: 'Read on X', href: MEDDLER_JUN_12_WORLDS },
   },
   {
@@ -473,13 +488,13 @@ export const POSTS: Post[] = [
       name: 'Andrei van Roon',
       handle: '@RiotMeddler',
       text: "With League we're investing further in the custom game engine League uses, since that's been tailored for MOBA gameplay specifically and fits League's needs really well.",
-      likes: '1,531',
+      likes: '1,528',
     },
     title: "The client moves into the game's engine",
     by: { face: 'meddler', name: 'Meddler' },
     speakers: ['meddler'],
     said: 'League keeps its own engine, built for a MOBA. The client stops being a separate app and moves into it.',
-    count: { value: 1531, unit: 'likes' },
+    count: { value: 1528, unit: 'likes' },
     link: { label: 'Read on X', href: MEDDLER_JUN_12_ENGINE },
   },
   {
@@ -493,7 +508,7 @@ export const POSTS: Post[] = [
     by: { face: 'pabro', name: 'Pabro and Meddler' },
     speakers: ['pabro', 'meddler'],
     said: 'At the end, from 15:04: bigger long-term updates, "not League of Legends 2": a new integrated client, a revamped Rift, pre-game choices such as runes, a new player experience.',
-    count: { value: 561664, unit: 'views' },
+    count: { value: 564253, unit: 'views' },
     link: { label: 'Read the TL;DW', href: TLDW_DEMACIA_URL },
     short: 'For Demacia dev update',
   },
@@ -507,13 +522,13 @@ export const POSTS: Post[] = [
       name: 'Andrei van Roon',
       handle: '@RiotMeddler',
       text: 'We were planning to share this video with you in early January as part of the bigger Season Start moment, but since some early speculation is making the rounds, we felt we should share it earlier.',
-      likes: '8,570',
+      likes: '8,553',
     },
     title: 'Shared early, because of the leak',
     by: { face: 'meddler', name: 'Meddler' },
     speakers: ['meddler'],
     said: "Hours after Bloomberg's report, the plan in five points: a client built into the game, a new Rift, gameplay changes, runes and pre-game, new players.",
-    count: { value: 8570, unit: 'likes' },
+    count: { value: 8553, unit: 'likes' },
     link: { label: 'Read on X', href: MEDDLER_DEC_18 },
   },
   {
@@ -528,7 +543,7 @@ export const POSTS: Post[] = [
     by: { face: 'pabro', name: 'Pabro and Meddler' },
     speakers: ['pabro', 'meddler'],
     said: '"We\'re often asked if we\'re gonna make League of Legends 2 some day, and the answer to that has been and remains, no." The majority of the League team is on the bigger update.',
-    count: { value: 427560, unit: 'views' },
+    count: { value: 435202, unit: 'views' },
     link: { label: 'Watch on YouTube', href: SHORT_URL },
     short: 'League after 2026',
   },
@@ -558,8 +573,8 @@ export const SPEAKERS: { key: Speaker; name: string; role: string; face: Face | 
   { key: 'esports', name: 'LoL Esports', role: 'lolesports.com', face: null },
 ]
 
-/** The overview's three latest: the dev update, Meddler's answers, the teaser. */
-export const LATEST = ['season-2027-dev-update', 'meddler-four-answers', 'teaser']
+/** The overview's three latest: patch 26.24, the dev update, Meddler's answers. */
+export const LATEST = ['patch-26-24', 'season-2027-dev-update', 'meddler-four-answers']
 
 /* ── Rumours ────────────────────────────────────────────────────── */
 
@@ -806,6 +821,18 @@ export const FAQ: Question[] = [
     visual: { kind: 'still', pic: 'dawn-1280' },
   },
   {
+    q: 'When does Ranked Rush start?',
+    a: [
+      'Ranked Season 3 ends on ',
+      '6 Jan at 23:59 server time',
+      '. Ranked queues stay off until Ranked Rush starts; Riot gives its details in the ',
+      '27.1 patch notes',
+      '. Your 2026 finish stays on your ranked border until your new rank passes it.',
+    ],
+    sources: [{ label: 'Patch 26.24 notes, 8 Dec', href: PATCH_2624_RANKED_URL }, S_TLDW],
+    visual: { kind: 'still', pic: 'article-patch-2624' },
+  },
+  {
     q: 'Will I keep my champions and skins?',
     a: ['Yes. ', 'Every champion and skin', ' you have today stays usable when New Dawn launches.'],
     sources: [S_X16],
@@ -865,11 +892,11 @@ export const FAQ: Question[] = [
 
 /** What Riot has not answered yet. */
 export const OPEN_QUESTIONS = [
-  { q: "The reveal's exact day", a: 'Early January is all Riot has said' },
+  { q: "The reveal's exact day", a: 'Early January is all Riot has said, still on 16 Dec' },
   { q: 'The launch date', a: 'Later in 2027, after the playtests' },
-  { q: 'Mac, specs and platforms', a: 'League runs on Windows and macOS today' },
+  { q: 'Mac, specs and platforms', a: "macOS 13 minimum from January; New Dawn's specs not given" },
   { q: 'Who gets into the playtests', a: 'Regions and numbers not given' },
-  { q: 'Ranked after Ranked Rush', a: "January is set, New Dawn's ranked is not" },
+  { q: 'Ranked Rush, then New Dawn', a: "Opens after 6 Jan; New Dawn's ranked is not set" },
   { q: 'Apps that read the client', a: "Including Invade. We'll write here what works on day one" },
 ]
 

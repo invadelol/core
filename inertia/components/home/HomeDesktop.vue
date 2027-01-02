@@ -21,8 +21,8 @@ import '../../css/app-nudge.css'
     <div class="hd-art" aria-hidden="true">
       <span class="hd-win iv-dark"
         ><img
-          :src="'/app-page/home-1280.webp'"
-          :srcset="'/app-page/home-1280.webp 1280w, /app-page/home-2560.webp 2560w'"
+          :src="'/app-page/home-0313-1280.webp'"
+          :srcset="'/app-page/home-0313-1280.webp 1280w, /app-page/home-0313-2560.webp 2560w'"
           sizes="(max-width: 767px) 600px, 700px"
           width="1280"
           height="800"
@@ -31,9 +31,9 @@ import '../../css/app-nudge.css'
       /></span>
       <img
         class="hd-ov"
-        :src="'/app-page/ov-perf-496.webp'"
+        :src="'/app-page/v2/ov-perf@2x.webp'"
         width="496"
-        height="458"
+        height="490"
         alt=""
         decoding="async"
       />

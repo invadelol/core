@@ -59,8 +59,9 @@
   /* ── The banner ─────────────────────────────────────────────── */
   .vb .hb {
     position: relative;
+    z-index: 2;
     height: 470px;
-    overflow: hidden;
+    /* Not overflow: hidden. It clipped the patch Select's menu. Every layer is inset 0. */
     background: var(--ink-0);
   }
   .vb .hb-img {

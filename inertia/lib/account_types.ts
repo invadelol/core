@@ -165,6 +165,8 @@ export interface Viewer {
   apps: number
   /** Their own player tier lists, drafts included. */
   tierLists: number
+  /** This site shows the feed. */
+  feed: boolean
   /** Their profile's backdrop, when it has one. */
   backdropUrl: string | null
 }

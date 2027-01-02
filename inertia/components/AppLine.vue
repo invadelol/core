@@ -27,13 +27,13 @@ function close() {
 </script>
 
 <template>
-  <div class="al">
+  <div class="app-line">
     <a :href="href" data-track="topline_download"
       ><b>Download Invade for free.</b
-      ><span class="al-long">Your runes and build, set for you in champion select.</span
-      ><span class="al-go">Get it<Icon name="chevr" :size="14" /></span
+      ><span class="app-line-long">Your runes and build, set for you in champion select.</span
+      ><span class="app-line-go">Get it<Icon name="chevr" :size="14" /></span
     ></a>
-    <button type="button" class="al-x" aria-label="Close" @click="close">
+    <button type="button" class="app-line-x" aria-label="Close" @click="close">
       <Icon name="x" :size="15" />
     </button>
   </div>

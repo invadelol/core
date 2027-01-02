@@ -10,6 +10,7 @@ import savedService from '#services/social/saved'
 import favoritesService from '#services/social/favorites'
 import moderation from '#services/moderation/moderation'
 import { menuBackdrop } from '#services/profiles/menu_backdrop'
+import { feedEnabled } from '#services/community/feed_switch'
 import {
   PROFILE_COLUMNS,
   PUUID,
@@ -225,6 +226,7 @@ class AccountService {
       following: row.following,
       apps: row.apps,
       tierLists: row.tier_lists,
+      feed: feedEnabled(),
       backdropUrl: menuBackdrop(row.id, row.sm_backdrop, row.sm_puuid),
     }
   }

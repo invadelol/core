@@ -21,6 +21,7 @@ import tierListsService from '#services/tier_lists_service'
 import { duoLaneOf, duoTitle, type DuoLane } from '#services/duo_tier_list'
 import { desktopReleases } from '#services/desktop_release'
 import { BRACKET_TEXT } from '#services/page_meta'
+import { STUDIO_WAIT_MS, within } from '#services/page_blocks'
 import statsExplorerService, { type StudioRow } from '#services/stats_explorer_service'
 import { METRICS, fmtMetric, statOf, type StatDef } from '../../inertia/lib/studio.js'
 import { C, RENDERER, type Mood, type Role, type Run } from '#services/og/kit'
@@ -472,7 +473,11 @@ export default class SiteCardsController {
       statsExplorerService.roleRows(f, null),
       championStatsService.champions(),
       source === 'game'
-        ? statsExplorerService.studio(f, null)
+        ? within(statsExplorerService.studio(f, null), STUDIO_WAIT_MS).then((found) => {
+            // As a failed read: a card without its figure would be kept for a day.
+            if (!found) throw new Error('stats studio: no answer in time')
+            return found
+          })
         : source === 'lane'
           ? statsExplorerService.lane(f, null)
           : null,

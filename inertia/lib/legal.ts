@@ -6,6 +6,8 @@ export interface LegalPublisher {
   name: string | null
   email: string | null
   address: string | null
+  /** Legal form, SIREN and VAT number. */
+  registration: string | null
   phone: string | null
   /** The host in one line: company, address, phone. */
   host: string | null

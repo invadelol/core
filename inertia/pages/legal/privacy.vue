@@ -16,6 +16,7 @@ defineProps<{ publisher: LegalPublisher }>()
       invade.lol and the Invade desktop app are run by
       <template v-if="publisher.name">{{ publisher.name }}</template>
       <template v-else>the publisher named in the <Link href="/legal">legal notice</Link></template
+      ><template v-if="publisher.registration"> ({{ publisher.registration }})</template
       ><template v-if="publisher.address">, {{ publisher.address }}</template
       ><template v-if="publisher.email">
         (<a :href="`mailto:${publisher.email}`">{{ publisher.email }}</a

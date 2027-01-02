@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { onceEach, settle } from '#services/page_blocks'
+import { onceEach, settle, within } from '#services/page_blocks'
 
 const after = <T>(ms: number, value: T) =>
   new Promise<T>((resolve) => setTimeout(() => resolve(value), ms))
@@ -50,5 +50,22 @@ test.group('Page blocks', () => {
     assert.isBelow(Date.now() - started, 1000)
     assert.deepEqual(ready, { a: 1, b: null })
     assert.deepEqual(waiting, [])
+  })
+
+  test('a load that never ends is given up on, and one that fails later stays quiet', async ({
+    assert,
+  }) => {
+    assert.isUndefined(await within(new Promise(() => {}), 5))
+
+    const unhandled: unknown[] = []
+    const note = (error: unknown) => unhandled.push(error)
+    process.on('unhandledRejection', note)
+    const late = after(20, null).then(() => {
+      throw new Error('down')
+    })
+    assert.isUndefined(await within(late, 5))
+    await after(40, null)
+    process.off('unhandledRejection', note)
+    assert.deepEqual(unhandled, [])
   })
 })

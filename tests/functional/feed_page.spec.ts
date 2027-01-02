@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { randomUUID } from 'node:crypto'
 import db from '@adonisjs/lucid/services/db'
+import env from '#start/env'
 import { writeLimiter } from '#services/profiles/browser_writes'
 import { DesktopSeed } from '#tests/fixtures/desktop_db'
 import { AccountSeed, pageProps, site } from '#tests/fixtures/accounts'
@@ -16,14 +17,24 @@ test.group('Site feed', (group) => {
   let accounts: AccountSeed
 
   group.each.setup(() => {
+    env.set('FEED_ENABLED', true)
     seed = new DesktopSeed()
     accounts = new AccountSeed(seed)
     writeLimiter.prefix = `profile:rl:test:${randomUUID()}:`
   })
   group.each.teardown(async () => {
+    env.set('FEED_ENABLED', undefined as never)
     writeLimiter.prefix = prefix
     await accounts.cleanup()
     await seed.cleanup()
+  })
+
+  test('where the feed is off, its page and routes do not exist', async ({ client: http }) => {
+    env.set('FEED_ENABLED', false)
+    const page = await http.get('/feed').redirects(0)
+    page.assertStatus(404)
+    const api = await http.get('/api/feed')
+    api.assertStatus(404)
   })
 
   test('signed out, the page asks to sign in first', async ({ client: http, assert }) => {
