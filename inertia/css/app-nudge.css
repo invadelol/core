@@ -25,7 +25,7 @@
   /* ── The line above the header ─────────────────────────────────
      One sentence across the page, the whole of it a link to the download; closed for good with
      its cross (`html.no-app-line`, set before the first paint by the layout). */
-  .vb .al {
+  .vb .app-line {
     position: relative;
     z-index: 3;
     display: flex;
@@ -40,13 +40,13 @@
     color: var(--t2);
   }
   /* The header's skip link waits above the page: further up now that the line is there. */
-  .vb .al + .hx-root .hx-skip:not(:focus) {
+  .vb .app-line + .hx-root .hx-skip:not(:focus) {
     top: -120px;
   }
-  .no-app-line .vb .al {
+  .no-app-line .vb .app-line {
     display: none;
   }
-  .vb .al a {
+  .vb .app-line a {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
@@ -55,24 +55,24 @@
     padding: 8px 44px;
     text-align: center;
   }
-  .vb .al b {
+  .vb .app-line b {
     font-weight: 700;
     color: var(--t1);
   }
-  .vb .al .al-go {
+  .vb .app-line .app-line-go {
     display: inline-flex;
     align-items: center;
     gap: 2px;
     font-weight: 650;
     color: var(--v300);
   }
-  .vb .al .al-go .i {
+  .vb .app-line .app-line-go .i {
     transition: translate var(--m) var(--ease);
   }
-  .vb .al a:hover .al-go .i {
+  .vb .app-line a:hover .app-line-go .i {
     translate: 3px 0;
   }
-  .vb .al-x {
+  .vb .app-line-x {
     position: absolute;
     right: 10px;
     top: 50%;
@@ -84,15 +84,15 @@
     border-radius: var(--r2);
     color: var(--t3);
   }
-  .vb .al-x:hover {
+  .vb .app-line-x:hover {
     background: var(--hover-item);
     color: var(--t1);
   }
   @media (max-width: 767px) {
-    .vb .al .al-long {
+    .vb .app-line .app-line-long {
       display: none;
     }
-    .vb .al a {
+    .vb .app-line a {
       padding: 8px 40px 8px 14px;
     }
   }
