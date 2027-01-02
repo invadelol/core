@@ -110,7 +110,7 @@ test.group('Group Discord bot', () => {
   test('the hello names the group and how many it follows', ({ assert }) => {
     assert.equal(
       helloMessage('La Cave', 12, 'fr').content,
-      'Salut La Cave. Je suis les 12, je poste ici.'
+      'Salut La Cave. Je poste ici les parties des 12 membres.'
     )
     assert.equal(
       helloMessage('La Cave', 1, 'en').content,

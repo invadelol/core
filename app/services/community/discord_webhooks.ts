@@ -173,7 +173,7 @@ const WORDS = {
     gameWon: 'gagnée',
     gameLost: 'perdue',
     hello: (group: string, n: number) =>
-      `Salut ${group}. Je suis ${n === 1 ? 'le seul membre' : `les ${n}`}, je poste ici.`,
+      `Salut ${group}. Je poste ici les parties ${n === 1 ? 'du seul membre' : `des ${n} membres`}.`,
     gg: 'GG',
     seeGame: 'Voir la partie',
     seeGroup: 'Voir la communauté',

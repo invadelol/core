@@ -581,7 +581,7 @@ test.group('Community groups', (group) => {
       assert.equal(sent.at(-1)?.channel, SOLOQ)
       assert.equal(
         sent.at(-1)?.body.content,
-        'Salut La Cave. Je suis le seul membre, je poste ici.'
+        'Salut La Cave. Je poste ici les parties du seul membre.'
       )
 
       sent.length = 0
