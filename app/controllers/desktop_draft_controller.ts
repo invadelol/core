@@ -123,6 +123,20 @@ export default class DesktopDraftController {
   }
 
   /**
+   * The champions worth learning for a player in a role; the body and the answer are the draft
+   * server's own. An advice's work for the draft server, so it counts with the advices.
+   * @tag Desktop
+   * @requestBody {"role": "middle", "joueur": {"riot_id": "Name#TAG", "plateforme": "EUW1"}}
+   * @responseBody 200 - {"role": "middle", "pret": true, "champions": [{"champion_id": 910, "gain": 1.6, "difficulte": 6.1}]}
+   * @responseBody 400 - The role or the player is missing
+   * @responseBody 404 - The draft server does not have this yet
+   */
+  async learn(ctx: HttpContext) {
+    await limits(ctx, 'advice')
+    return forwardJson(ctx, DRAFT_ROUTES.learn)
+  }
+
+  /**
    * Where a player's history is (ready, loading, how many games)
    * @tag Desktop
    * @paramQuery riot_id - Name#TAG - @type(string) @required

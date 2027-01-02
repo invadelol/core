@@ -72,6 +72,33 @@ test.group('Draft advice', () => {
     assert.deepEqual(JSON.parse(calls[0].body!), body)
   })
 
+  test('the champions to learn go to their own route, body and answer untouched', async ({
+    assert,
+  }) => {
+    const learn = { role: 'middle', pret: true, champions: [{ champion_id: 910, gain: 1.6 }] }
+    const { calls, send } = server(() => json(200, learn))
+    const body = { role: 'middle', joueur: { riot_id: 'Name#TAG', plateforme: 'EUW1' } }
+
+    const reply = await new DraftService(() => CONFIG, send).forward('POST', DRAFT_ROUTES.learn, {
+      body,
+    })
+
+    assert.deepEqual(reply, { ok: true, status: 200, body: learn })
+    assert.equal(calls[0].url, 'https://draft.test/api/apprendre')
+    assert.deepEqual(JSON.parse(calls[0].body!), body)
+  })
+
+  test('a draft server without a route yet is a refusal the app can read', async ({ assert }) => {
+    const old = server(() => json(404, { erreur: 'route inconnue : POST /api/apprendre' }))
+
+    assert.deepInclude(
+      await new DraftService(() => CONFIG, old.send).forward('POST', DRAFT_ROUTES.learn, {
+        body: {},
+      }),
+      { ok: false, status: 404, code: 'E_DRAFT_REFUSED' }
+    )
+  })
+
   test('a Riot ID goes in the query, encoded', async ({ assert }) => {
     const { calls, send } = server(() => json(202, { pret: false, en_cours: true }))
     const draft = new DraftService(() => CONFIG, send)
