@@ -7,7 +7,7 @@ import {
   webhookOf,
   type PostPlayer,
 } from '#services/community/discord_webhooks'
-import { gamesOf } from '#services/community/group_posts'
+import { GroupPosts, gamesOf } from '#services/community/group_posts'
 
 const TOKEN = 'a'.repeat(68)
 
@@ -47,6 +47,18 @@ const player = (name: string, over: Partial<MatchSummary> = {}, lp: number | nul
   ({ puuid: name, name, tag: 'EUW', game: played(over), lp }) as PostPlayer
 
 test.group('Discord webhooks', () => {
+  test('past a round’s limit, every account gets its turn', ({ assert }) => {
+    const posts = new GroupPosts()
+    const players = [1, 2, 3, 4, 5]
+    assert.deepEqual(posts.turnOf(players, 9), players)
+    const rounds = [posts.turnOf(players, 2), posts.turnOf(players, 2), posts.turnOf(players, 2)]
+    assert.deepEqual(rounds, [
+      [1, 2],
+      [3, 4],
+      [5, 1],
+    ])
+  })
+
   test('only a Discord webhook address is taken, written one way', ({ assert }) => {
     const id = '123456789012345678'
     const one = `https://discord.com/api/webhooks/${id}/${TOKEN}`

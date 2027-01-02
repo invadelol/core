@@ -1584,11 +1584,11 @@ A person names a **group** and adds League accounts to it by Riot ID: their frie
 Invade account. A group is `private` (seen by its owner and by anyone who owns one of its League
 accounts on Invade) or `public` (seen by anyone); neither the owner nor the viewer may have blocked
 the other, and a suspended owner's groups are seen by nobody else. Only the owner changes a group;
-for anyone else, changing it answers 404 as for a group they cannot see. 20 groups per person, 20
-accounts per group, a name of 1 to 40 characters.
+for anyone else, changing it answers 404 as for a group they cannot see. 20 groups per person, 50
+accounts per group (`maxMembers`), a name of 1 to 40 characters.
 
 A **group** is `{ "id", "name", "visibility", "crest", "color", "owner": <person>, "mine",
-"members" (how many), "faces": [{ "puuid", "name", "tag", "icon" }] (its first five), "at" }`.
+"members" (how many), "maxMembers", "faces": [{ "puuid", "name", "tag", "icon" }] (its first five), "at" }`.
 Its look: `crest` a League profile icon id (shown through `/cdn`), `color` one of `blue`, `green`,
 `red`, `violet`, `amber`, `grey` (each app maps it to its own palette); either may be null.
 
@@ -1625,8 +1625,8 @@ Its look: `crest` a League profile icon id (shown through `/cdn`), `color` one o
   null (the week's, at 10:00); `timeZone` an IANA zone. Only the keys given change; a new hour or
   day counts from now (no recap at once for a time already past). The group back.
 - `GET /groups/:id/webhook/preview?locale=` (owner, with or without a webhook) → `{ "game",
-  "day", "week" }`: the messages the channel would get now, as Discord gets them (`game` the last
-  stored ranked game's, null without one), in the channel's language (else `locale`'s).
+  "day", "week", "challenge" }`: the messages the channel would get now, as Discord gets them (`game`
+  the last stored ranked game's, `challenge` the latest challenge's, null without one), in the channel's language (else `locale`'s).
 - `DELETE /groups/:id/webhook` (owner): no channel any more. `POST /groups/:id/webhook/test`
   (owner): a test message again; the group back, `broken` when Discord no longer knows it, 502
   `E_UPSTREAM_BUSY` when Discord asks to wait.

@@ -3,6 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import encryption from '@adonisjs/core/services/encryption'
 import matchService from '#services/matches_service'
 import riotApiService from '#services/riot/api'
+import { inBackground } from '#services/riot/client'
 import riotAssets from '#services/riot/assets'
 import communityGames from '#services/community/games'
 import { lastDue, RECAP_ZONE, WEEK_HOUR, zoneOf } from '#services/community/group_recap'
@@ -79,9 +80,12 @@ export class GroupPosts {
 
   /** Asks Riot for a League account's recent games and stores the new ones. Tests stand it in. */
   sync = async (player: { puuid: string; platform: string }) => {
-    await matchService.update(
-      player.puuid,
-      riotApiService.platformToRegion(player.platform as never) as never
+    // Behind the website's visitors: nobody waits for this round.
+    await inBackground(() =>
+      matchService.update(
+        player.puuid,
+        riotApiService.platformToRegion(player.platform as never) as never
+      )
     )
   }
 
@@ -178,7 +182,7 @@ export class GroupPosts {
     for (const m of members) {
       players.set(String(m.puuid), { puuid: String(m.puuid), platform: String(m.platform) })
     }
-    for (const player of [...players.values()].slice(0, SYNCS_PER_ROUND)) {
+    for (const player of this.turnOf([...players.values()])) {
       await this.sync(player).catch((error) =>
         logger.warn({ err: error, puuid: player.puuid }, 'group post sync failed')
       )
@@ -194,6 +198,16 @@ export class GroupPosts {
     }
     const recaps = await this.recaps(groups, now)
     return { posted, recaps, challenges: await this.challenges(now) }
+  }
+
+  private turn = 0
+
+  /** The accounts asked of Riot this round: past `SYNCS_PER_ROUND`, each round takes the next ones. */
+  turnOf<T>(players: T[], most = SYNCS_PER_ROUND) {
+    if (players.length <= most) return players
+    const from = this.turn % players.length
+    this.turn = (from + most) % players.length
+    return [...players.slice(from), ...players.slice(0, from)].slice(0, most)
   }
 
   /** Sends a group's recap (the week's or the day's). Tests stand it in (groups imports this). */

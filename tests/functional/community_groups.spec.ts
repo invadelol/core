@@ -8,6 +8,8 @@ import communityGames from '#services/community/games'
 import communityGroups, { MAX_MEMBERS } from '#services/community/groups'
 import groupPosts from '#services/community/group_posts'
 import groupDiscord from '#services/community/group_discord'
+import groupChallenges from '#services/community/group_challenges'
+import { watchId } from '#services/community/challenge_messages'
 import { ggId } from '#services/community/discord_webhooks'
 import type { Delivery } from '#services/community/discord_webhooks'
 import { AccountError } from '#services/accounts/errors'
@@ -638,6 +640,155 @@ test.group('Community groups', (group) => {
     }
   })
 
+  test('a SoloQ challenge: its message kept up to date, called off, then a podium and who asked told', async ({
+    client: http,
+    assert,
+  }) => {
+    const SOLOQ = '200000000000000002'
+    const WATCHER = '300000000000000001'
+    const MINUTE = 60_000
+    const own = {
+      discord: groupDiscord.discord,
+      bot: groupPosts.bot,
+      ranks: groupChallenges.refreshRanks,
+      startsOf: communityGames.startsOf,
+    }
+    const sent: any[] = []
+    const edits: { id: string; body: any }[] = []
+    const told: { user: string; body: any }[] = []
+    const asked: { puuids: string[]; all: boolean }[] = []
+    groupDiscord.discord = {
+      send: async (_channel: string, body: any) => {
+        sent.push(body)
+        return { id: `40000000000000000${sent.length}` }
+      },
+      edit: async (_channel: string, id: string, body: any) => {
+        edits.push({ id, body })
+      },
+      dm: async (user: string, body: any) => {
+        told.push({ user, body })
+      },
+    } as never
+    groupPosts.bot = async (_channel, body) => {
+      sent.push(body)
+      return { ok: true }
+    }
+    groupChallenges.refreshRanks = async (puuids, all = false) => {
+      asked.push({ puuids, all })
+    }
+    communityGames.startsOf = (async () => []) as never
+    try {
+      const ember = await member(http, 'Ember')
+      const cinder = await member(http, 'Cinder')
+      const a = await league('Alpha', ['SILVER', 'I', 60])
+      const b = await league('Bravo', ['SILVER', 'I', 90])
+      const made = await create(ember, { name: 'La Cave', visibility: 'public' })
+      assert.equal(made.maxMembers, MAX_MEMBERS)
+      for (const riotId of ['Alpha#EUW', 'Bravo#EUW']) {
+        await expectStatus(add(ember, made.id, riotId), 200)
+      }
+      await db.from('invade_group').where('id', made.id).update({
+        discord_guild_id: '200000000000000001',
+        discord_guild_name: 'La Cave',
+        discord_channel_id: SOLOQ,
+        discord_channel_name: 'soloq',
+        webhook_since: new Date(),
+        webhook_locale: 'en',
+      })
+      const url = `${API}/groups/${made.id}/challenge`
+      const today = new Date().toISOString().slice(0, 10)
+      const draft = {
+        start: today,
+        end: today,
+        timeZone: 'UTC',
+        maxGames: 30,
+        teams: true,
+        teamA: 'Krugs',
+        teamB: 'Gromps',
+        players: [
+          { puuid: a, team: 'a' },
+          { puuid: b, team: 'b' },
+        ],
+      }
+      assert.isNull((await bodyOf(ember.app.get(url))).challenge)
+      await expectStatus(cinder.app.post(url, draft), 404)
+      const started = await ember.app.post(url, draft)
+      started.assertStatus(201)
+      const challenge = started.body().challenge
+      assert.equal(challenge.status, 'live')
+      // One at a time; anyone who sees the group sees it.
+      await expectStatus(ember.app.post(url, draft), 422)
+      assert.equal((await bodyOf(cinder.app.get(url))).challenge.id, challenge.id)
+
+      // Its message, then the same one brought up to date, with every rank read first.
+      assert.lengthOf(sent, 1)
+      assert.equal(sent[0].embeds[0].title, 'SoloQ Challenge, Krugs vs Gromps')
+      const now = Date.now()
+      await groupChallenges.tick(challenge.id, now + 5 * MINUTE)
+      assert.lengthOf(edits, 0)
+      await groupChallenges.tick(challenge.id, now + 31 * MINUTE)
+      assert.lengthOf(edits, 1)
+      assert.equal(edits[0].id, '400000000000000001')
+      assert.isTrue(asked.at(-1)!.all)
+
+      // The owner's preview has it too.
+      const preview = await bodyOf(ember.app.get(`${API}/groups/${made.id}/webhook/preview`))
+      assert.equal(preview.challenge.embeds[0].title, 'SoloQ Challenge, Krugs vs Gromps')
+
+      // Called off: the message says so and loses its button.
+      await expectStatus(cinder.app.delete(url), 404)
+      await expectStatus(ember.app.delete(url), 200)
+      assert.equal(edits.at(-1)!.body.embeds[0].description, 'Called off.')
+      assert.deepEqual(edits.at(-1)!.body.components, [])
+      assert.equal(await groupChallenges.tick(challenge.id, now + 90 * MINUTE), 0)
+
+      // Another one, to its end: Alpha climbs, someone asked to be told.
+      const again = (await bodyOf(ember.app.post(url, draft))).challenge
+      const press = (user: string) =>
+        groupChallenges.watch({
+          type: 3,
+          channel_id: SOLOQ,
+          member: { user: { id: user } },
+          data: { custom_id: watchId(again.id) },
+        })
+      assert.include(((await press(WATCHER)) as any).data.content, 'You will get')
+      await db.table('riot_rank').insert({
+        puuid: a,
+        queue_type: 'RANKED_SOLO_5x5',
+        tier: 'GOLD',
+        division: 'IV',
+        league_points: 30,
+        wins: 33,
+        losses: 20,
+        fetched_at: new Date(again.endsAt + 28 * MINUTE),
+      })
+      // Her last game starts in time and ends after: its LP, read later, count.
+      communityGames.startsOf = (async () => [
+        { puuid: a, matchId: 'EUW1_1', at: again.endsAt - 5 * MINUTE, championId: 103 },
+      ]) as never
+      const before = sent.length
+      const over = again.endsAt + 31 * MINUTE
+      await groupChallenges.tick(again.id, again.endsAt + 5 * MINUTE)
+      await groupChallenges.tick(again.id, over)
+      await groupChallenges.tick(again.id, over + MINUTE)
+      const podiums = sent.slice(before).filter((m) => /wins the SoloQ/.test(m.embeds[0].title))
+      assert.lengthOf(podiums, 1)
+      assert.equal(podiums[0].embeds[0].title, 'Alpha wins the SoloQ Challenge')
+      assert.include(podiums[0].embeds[0].description, 'Krugs win by 70 LP.')
+      assert.isTrue(asked.at(-1)!.all)
+      assert.deepEqual(
+        told.map((t) => t.user),
+        [WATCHER]
+      )
+      assert.include(((await press(WATCHER)) as any).data.content, 'is over')
+    } finally {
+      groupDiscord.discord = own.discord
+      groupPosts.bot = own.bot
+      groupChallenges.refreshRanks = own.ranks
+      communityGames.startsOf = own.startsOf
+    }
+  })
+
   test('each new ranked game goes once to the channel, with every member in it', async ({
     client: http,
     assert,
@@ -727,7 +878,8 @@ test.group('Community groups', (group) => {
     const item = shared.body()
     assert.equal(item.clip.id, clip)
 
-    // To the group's channel too.
+    // To the group's channel too, just after the answer (which does not wait for Discord).
+    for (let i = 0; i < 50 && !posts.length; i++) await new Promise((done) => setTimeout(done, 20))
     assert.lengthOf(posts, 1)
     assert.equal(posts[0].body.embeds[0].title, 'BriarMain#EUW shared a clip')
     assert.include(posts[0].body.embeds[0].description, 'regardez ça')

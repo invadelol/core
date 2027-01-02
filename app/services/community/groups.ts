@@ -13,6 +13,7 @@ import communityGames from '#services/community/games'
 import groupPosts from '#services/community/group_posts'
 import groupDiscord from '#services/community/group_discord'
 import groupChallenges from '#services/community/group_challenges'
+import { challengePreview } from '#services/community/challenge_messages'
 import encryption from '@adonisjs/core/services/encryption'
 import {
   botMessage,
@@ -71,7 +72,7 @@ const MAX_CREST = 100_000
 /** Groups one person may own. */
 export const MAX_GROUPS = 20
 /** League accounts in one group. */
-export const MAX_MEMBERS = 20
+export const MAX_MEMBERS = 50
 /** Characters in a group's name. */
 export const MAX_NAME = 40
 /** Games in a page of a group's history. */
@@ -119,6 +120,8 @@ export interface Group {
   /** The viewer owns it (may change it). */
   mine: boolean
   members: number
+  /** The League accounts it may have. */
+  maxMembers: number
   /** Its first members, for a list. */
   faces: GroupFace[]
   at: number
@@ -395,6 +398,7 @@ class CommunityGroups {
       owner: owners.get(String(row.owner_id)) ?? null,
       mine: String(row.owner_id) === viewerId,
       members: Number(row.members) || 0,
+      maxMembers: MAX_MEMBERS,
       faces: facesOf.get(String(row.id)) ?? [],
       at: new Date(row.created_at as string).getTime(),
     }))
@@ -1073,18 +1077,20 @@ class CommunityGroups {
     // As Invade's bot posts them, unless the group keeps a webhook.
     const bot = !stored?.webhook_encrypted
     const name = String(row.name)
-    const [names, game, day, week, champions] = await Promise.all([
+    const [names, game, day, week, champions, challenge] = await Promise.all([
       this.namesOf(groupId),
       groupPosts.lastGame(groupId, lang, name, bot),
       this.dayOf(groupId),
       this.recapOf(groupId),
       groupPosts.champions(),
+      groupChallenges.latest(groupId),
     ])
     const look = (message: object) => (bot ? botMessage(message) : message)
     return {
       game,
       day: look(dayMessage(day, names, lang, name)),
       week: look(recapMessage(week, names, champions, lang, name)),
+      challenge: challenge ? challengePreview(challenge, lang, name, bot) : null,
     }
   }
 

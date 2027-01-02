@@ -301,6 +301,18 @@ export function testMessage(groupName: string, locale: PostLocale) {
   }
 }
 
+/** As many of these lines as fit in `max` characters, whole: a link cut in two shows as raw text. */
+export function fitLines(lines: string[], max = 4000) {
+  const out: string[] = []
+  let length = 0
+  for (const line of lines) {
+    length += line.length + (out.length ? 1 : 0)
+    if (length > max) break
+    out.push(line)
+  }
+  return out.join('\n')
+}
+
 /** What a group's feed post shows in its Discord channel. */
 export interface SharedPost {
   author: string
@@ -467,14 +479,15 @@ export function dayMessage(
   if (day.ranking.length) {
     fields.push({
       name: `📊 ${w.dayRanking}`,
-      value: day.ranking
-        .slice(0, 15)
-        .map(
-          (r, i) =>
-            `${i + 1}. ${nameOf(r.puuid)} ${r.lp === null ? '' : `**${lp(r.lp)}** · `}${w.record(r.wins, r.games)}`
-        )
-        .join('\n')
-        .slice(0, 1024),
+      value: fitLines(
+        day.ranking
+          .slice(0, 15)
+          .map(
+            (r, i) =>
+              `${i + 1}. ${nameOf(r.puuid)} ${r.lp === null ? '' : `**${lp(r.lp)}** · `}${w.record(r.wins, r.games)}`
+          ),
+        1024
+      ),
       inline: false,
     })
   }

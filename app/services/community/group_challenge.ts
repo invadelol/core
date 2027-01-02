@@ -243,12 +243,21 @@ export function standingsOf(input: {
   return input.players
     .map(({ puuid, team }): ChallengeStanding => {
       const own = input.snapshots.filter((s) => s.puuid === puuid).sort((a, b) => a.at - b.at)
-      const games = input.games
-        .filter((g) => g.puuid === puuid && g.at >= startsAt && g.at <= endsAt)
+      const started = input.games
+        .filter((g) => g.puuid === puuid && g.at >= startsAt)
         .sort((a, b) => a.at - b.at)
+      const games = started.filter((g) => g.at <= endsAt)
       const counted = maxGames === null ? games : games.slice(0, maxGames)
       const next = maxGames === null ? undefined : games[maxGames]
-      const cutoff = Math.min(next ? next.at - 1 : Number.POSITIVE_INFINITY, endsAt, now)
+      // A game started in time counts even when it ends after the challenge: its LP is only known
+      // later, so ranks are read up to the podium, or to the player's next game after the end.
+      const late = started.find((g) => g.at > endsAt)
+      const cutoff = Math.min(
+        next ? next.at - 1 : Number.POSITIVE_INFINITY,
+        late ? late.at - 1 : Number.POSITIVE_INFINITY,
+        endsAt + PODIUM_AFTER_MS,
+        now
+      )
       const before = (at: number) => {
         let found: RankSnapshot | undefined
         for (const s of own) if (s.at <= at) found = s
@@ -280,7 +289,7 @@ export function standingsOf(input: {
         played: counted.length,
         done: maxGames !== null && counted.length >= maxGames,
         championId,
-        days: input.ends.filter((at) => at <= now).map((at) => valueAt(at)),
+        days: input.ends.filter((at) => at <= now).map((at) => valueAt(at > endsAt ? cutoff : at)),
       }
     })
     .sort(byGain)

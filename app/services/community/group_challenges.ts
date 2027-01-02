@@ -3,6 +3,7 @@ import logger from '@adonisjs/core/services/logger'
 import Summoner from '#models/summoner'
 import communityGames from '#services/community/games'
 import groupPosts from '#services/community/group_posts'
+import { inBackground } from '#services/riot/client'
 import groupDiscord, { deliveryOf } from '#services/community/group_discord'
 import { eveningBefore } from '#services/community/group_board'
 import { postLocale, type Delivery } from '#services/community/discord_webhooks'
@@ -24,6 +25,7 @@ import {
 import {
   botChallengeMessage,
   challengeMessage,
+  offMessage,
   overMessage,
   podiumMessage,
   watchOf,
@@ -40,18 +42,29 @@ import {
 const SNOWFLAKE = /^\d{15,22}$/
 /** Direct messages sent at the end of one challenge at most. */
 const DMS_PER_CHALLENGE = 100
+/** Ranks a round asks of Riot at once (background work may have 4 requests of a kind waiting). */
+const RANKS_AT_ONCE = 4
 
 type Row = Record<string, unknown>
 
 const ms = (value: unknown) => new Date(value as string).getTime()
 
 export class GroupChallenges {
-  /** Asks Riot for these accounts' ranks when stale (shortly waited for). Tests stand it in. */
-  refreshRanks = async (puuids: string[]) => {
+  /**
+   * Asks Riot for these accounts' ranks when stale. Shortly waited for while someone waits for the
+   * answer; a round (`all`) waits for every one of them, a few at a time and behind the website's
+   * visitors: a podium told from half the ranks would name the wrong winner. Tests stand it in.
+   */
+  refreshRanks = async (puuids: string[], all = false) => {
     if (!puuids.length) return
     const players = await Summoner.query().whereIn('puuid', puuids)
     const { default: groups } = await import('#services/community/groups')
-    await groups.refreshRanks(players)
+    if (!all) return groups.refreshRanks(players)
+    await inBackground(async () => {
+      for (let i = 0; i < players.length; i += RANKS_AT_ONCE) {
+        await groups.refreshRanks(players.slice(i, i + RANKS_AT_ONCE))
+      }
+    })
   }
 
   /** The challenge's rows: its players with their Riot IDs. */
@@ -103,7 +116,7 @@ export class GroupChallenges {
     const [snapshots, found] = await Promise.all([
       this.snapshots(puuids, startsAt, until),
       now >= startsAt
-        ? communityGames.startsOf(puuids, [CHALLENGE_QUEUE], startsAt, Math.min(now, endsAt))
+        ? communityGames.startsOf(puuids, [CHALLENGE_QUEUE], startsAt, until)
         : Promise.resolve([]),
     ])
     // One row per game and player, whatever the store holds twice.
@@ -230,7 +243,26 @@ export class GroupChallenges {
       .from('invade_group_challenge')
       .where('id', String(open.id))
       .update({ cancelled: true, finished_at: new Date(now) })
+    await this.calledOff(groupId, open, now).catch((error) =>
+      logger.warn({ err: error, challenge: open.id }, 'group challenge message not updated')
+    )
     return this.latest(groupId, now, offset)
+  }
+
+  /** The bot's message of a challenge called off says so, without its button. */
+  private async calledOff(groupId: string, row: Row, now: number) {
+    if (!row.discord_message_id) return
+    const group = await db
+      .from('invade_group')
+      .where('id', groupId)
+      .select('name', 'discord_channel_id', 'webhook_locale')
+      .first()
+    if (!group?.discord_channel_id) return
+    await this.edit(
+      String(group.discord_channel_id),
+      String(row.discord_message_id),
+      offMessage(await this.view(row, now), postLocale(group.webhook_locale), String(group.name))
+    )
   }
 
   /** One round: each challenge not over yet looked after (see `tick`); how many messages went. */
@@ -289,7 +321,7 @@ export class GroupChallenges {
     }
 
     if (now >= startsAt && row.ranked_at === null) {
-      if (await claim('ranked_at', null)) await this.refreshRanks(await players())
+      if (await claim('ranked_at', null)) await this.refreshRanks(await players(), true)
     }
 
     const channel = row.webhook_broken_at ? null : groupPosts.channelOf(row)
@@ -300,7 +332,7 @@ export class GroupChallenges {
 
     if (now >= endsAt + PODIUM_AFTER_MS) {
       if (!(await claim('finished_at', null))) return 0
-      await this.refreshRanks(await players())
+      await this.refreshRanks(await players(), true)
       const view = await this.view({ ...row, finished_at: new Date(now) }, now)
       if (posts) {
         if ('bot' in posts && row.discord_message_id) {
@@ -343,7 +375,7 @@ export class GroupChallenges {
     if (!('bot' in posts) || !row.discord_message_id || now - editedAt < EDIT_EVERY_MS) return 0
     if (now < startsAt && startsAt - now > EDIT_EVERY_MS) return 0
     if (!(await claim('edited_at', row.edited_at))) return 0
-    await this.refreshRanks(await players())
+    await this.refreshRanks(await players(), true)
     const view = await this.view(row, now)
     const edited = await this.edit(
       posts.bot,

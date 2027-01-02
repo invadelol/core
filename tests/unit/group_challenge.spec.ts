@@ -13,12 +13,14 @@ import {
 import {
   botChallengeMessage,
   challengeMessage,
+  offMessage,
   podiumMessage,
   rankText,
   watchId,
   watchOf,
   watchReply,
 } from '#services/community/challenge_messages'
+import { fitLines } from '#services/community/discord_webhooks'
 import type { RankSnapshot } from '#services/community/group_recap'
 
 const PARIS = 'Europe/Paris'
@@ -162,6 +164,44 @@ test.group('Group challenge: standings', () => {
   const start = Date.UTC(2026, 11, 7, 12)
   const end = Date.UTC(2026, 11, 13, 23) - 1
   const ends = dayEnds(start, end, PARIS)
+
+  test('the last game, over after the end, counts; one started after the end does not', ({
+    assert,
+  }) => {
+    const minute = 60_000
+    const rank = (lp: number, at: number): RankSnapshot => ({
+      puuid: 'a',
+      tier: 'GOLD',
+      division: 'IV',
+      lp,
+      at,
+    })
+    const game = (matchId: string, at: number) => ({ puuid: 'a', matchId, at, championId: 1 })
+    const over = (games: ReturnType<typeof game>[], snapshots: RankSnapshot[]) =>
+      standingsOf({
+        players: [{ puuid: 'a', team: null }],
+        startsAt: start,
+        endsAt: end,
+        maxGames: null,
+        now: end + 30 * minute,
+        evening: end - 5 * 60 * minute,
+        snapshots,
+        games,
+        ends,
+      })[0]
+    const before = rank(10, start - minute)
+    const last = game('EUW1_1', end - 10 * minute)
+    const counted = over([last], [before, rank(32, end + 28 * minute)])
+    assert.equal(counted.gain, 22)
+    assert.equal(counted.played, 1)
+    assert.equal(counted.days.at(-1), 22)
+    const late = over(
+      [last, game('EUW1_2', end + 20 * minute)],
+      [before, rank(32, end + 18 * minute), rank(12, end + 29 * minute)]
+    )
+    assert.equal(late.gain, 22)
+    assert.equal(late.played, 1)
+  })
 
   test('LP won from the start, today’s part, each day, the games and the champion', ({
     assert,
@@ -321,10 +361,37 @@ test.group('Group challenge: Discord', () => {
     assert.equal(embed.title, 'SoloQ Challenge, Krugs contre Gromps')
     assert.include(embed.description, `<t:${Math.floor((NOW + 3 * DAY) / 1000)}:R>`)
     assert.include(embed.description, 'Il reste 2 parties à Lune et 25 à Poulet.')
-    assert.include(embed.fields[0].value, '**+420 LP** · Argent IV · Krugs')
+    assert.include(embed.description, '**+420 LP** · Argent IV · Krugs')
     const bot = botChallengeMessage(view(), 'en', 'Pals')
     assert.notProperty(bot, 'username')
     assert.equal(bot.components[0].components[0].custom_id, watchId(CHALLENGE))
+  })
+
+  test('many players with long names: whole lines, every link closed', ({ assert }) => {
+    const [first] = view().players
+    const players = Array.from({ length: 50 }, (_, i) => ({
+      ...first,
+      puuid: `p${i}`,
+      name: `Un nom très long${i}`,
+      tag: 'ÉÉÉÉÉ',
+    }))
+    for (const message of [
+      challengeMessage(view({ players }), 'fr', 'Les potes'),
+      podiumMessage(view({ status: 'done', players }), 'fr', 'Les potes'),
+    ]) {
+      const text = message.embeds[0].description
+      assert.isAtMost(text.length, 4096)
+      const links = text.split('\n').filter((line) => line.includes(']('))
+      assert.lengthOf(links, 15)
+      for (const line of links) assert.match(line, /\[[^\]]+\]\(https?:[^)\s]+\)/)
+    }
+    assert.equal(fitLines(['abc', 'def', 'ghi'], 7), 'abc\ndef')
+  })
+
+  test('called off: the same title, nothing to press', ({ assert }) => {
+    const message = offMessage(view(), 'fr', 'Les potes')
+    assert.equal(message.embeds[0].description, 'Annulé.')
+    assert.deepEqual(message.components, [])
   })
 
   test('the podium: the winner, the climb, the teams', ({ assert }) => {

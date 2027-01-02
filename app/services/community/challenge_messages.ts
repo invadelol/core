@@ -1,4 +1,9 @@
-import { playerUrl, type PostLocale } from '#services/community/discord_webhooks'
+import {
+  botMessage,
+  fitLines,
+  playerUrl,
+  type PostLocale,
+} from '#services/community/discord_webhooks'
 import type { ChallengeRank, ChallengeView } from '#services/community/group_challenge'
 
 /**
@@ -62,6 +67,7 @@ const WORDS = {
     leftMore: (n: number, who: string) => `${n} for ${who}`,
     and: ' and ',
     noRank: 'no rank yet',
+    off: 'Called off.',
     notify: 'Notify me',
     podium: (who: string) => `${who} wins the SoloQ Challenge`,
     podiumNone: 'The SoloQ Challenge is over',
@@ -85,6 +91,7 @@ const WORDS = {
     leftMore: (n: number, who: string) => `${n} à ${who}`,
     and: ' et ',
     noRank: 'pas encore classé',
+    off: 'Annulé.',
     notify: 'Me prévenir',
     podium: (who: string) => `${who} gagne le SoloQ Challenge`,
     podiumNone: 'Le SoloQ Challenge est fini',
@@ -156,18 +163,18 @@ export function challengeMessage(c: ChallengeView, locale: PostLocale, groupName
       (p, i) =>
         `${i + 1}. [${p.name}](${playerUrl(p.name, p.tag)}) ${p.gain === null ? w.noRank : `**${signed(p.gain)}**`} · ${rankText(p.to, locale)}${teamOf(p.team)}`
     )
-    .join('\n')
   return {
     username: 'Invade',
     allowed_mentions: { parse: [] },
     embeds: [
       {
         title: titleOf(c, locale, groupName),
-        description: lines.join('\n').slice(0, 4000),
+        // In the description: a field holds 1024 characters, about seven players with their links.
+        description: fitLines([
+          ...lines,
+          ...(race.length ? ['', `**🏁 ${w.ranking}**`, ...race] : []),
+        ]),
         color: VIOLET,
-        fields: race
-          ? [{ name: `🏁 ${w.ranking}`, value: race.slice(0, 1024), inline: false }]
-          : [],
         footer: { text: groupName.slice(0, 2048) },
       },
     ],
@@ -195,6 +202,36 @@ export function botChallengeMessage(c: ChallengeView, locale: PostLocale, groupN
       },
     ],
   }
+}
+
+/** The bot's message of a challenge its owner called off: no standings, no button any more. */
+export function offMessage(c: ChallengeView, locale: PostLocale, groupName: string) {
+  return {
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: titleOf(c, locale, groupName),
+        description: WORDS[locale].off,
+        color: VIOLET,
+        footer: { text: groupName.slice(0, 2048) },
+      },
+    ],
+    components: [],
+  }
+}
+
+/** What the group's channel gets for this challenge (the podium once it is over). */
+export function challengePreview(
+  c: ChallengeView,
+  locale: PostLocale,
+  groupName: string,
+  bot: boolean
+) {
+  if (c.status === 'done') {
+    const podium = podiumMessage(c, locale, groupName)
+    return bot ? botMessage(podium) : podium
+  }
+  return (bot ? botChallengeMessage : challengeMessage)(c, locale, groupName)
 }
 
 /** The podium, once it is over: the first three, the rest, and the teams' result. */
@@ -227,7 +264,7 @@ export function podiumMessage(c: ChallengeView, locale: PostLocale, groupName: s
       {
         title: (first ? w.podium(first.name) : w.podiumNone).slice(0, 256),
         ...(first ? { url: playerUrl(first.name, first.tag) } : {}),
-        description: lines.join('\n').slice(0, 4000),
+        description: fitLines(lines),
         color: GOLD,
         footer: { text: titleOf(c, locale, groupName).slice(0, 2048) },
         timestamp: new Date(c.endsAt).toISOString(),
