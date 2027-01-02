@@ -36,9 +36,11 @@ const MEDDLER_JUN_12_ENGINE = `${X}RiotMeddler/status/2065519045911429321`
 const MEDDLER_JUN_12_WORLDS = `${X}RiotMeddler/status/2065529735866904851`
 const WORLDS_VENUE_URL =
   'https://lolesports.com/en-US/lolesports/news/worlds-2026-venue-event-policies'
-const VICTORIOUS_WIKI_URL = 'https://wiki.leagueoflegends.com/en-us/Universe:Victorious'
 const PATCH_2624_URL = `${LOL}news/game-updates/league-of-legends-patch-26-24-notes/`
 const PATCH_2624_RANKED_URL = `${PATCH_2624_URL}#patch-ranked-2026-season-end`
+const RANKED_RUSH_URL = `${LOL}news/dev/dev-ranked-rush/`
+const PATCH_SCHEDULE_URL =
+  'https://support.riotgames.com/en-us/league-of-legends/gameplay/patch-schedule-league-of-legends'
 /** A video at a second, as YouTube links it. */
 const at = (url: string, second: number) => `${url}&t=${second}s`
 
@@ -66,7 +68,7 @@ export type Face = keyof typeof FACES
 /* ── The page ───────────────────────────────────────────────────── */
 
 /** When the hub last took in something Riot said (UTC). Move it with every edit to the hub. */
-const UPDATED_AT = new Date('2026-12-16T16:00:00Z')
+const UPDATED_AT = new Date('2027-01-02T15:06:00Z')
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const two = (n: number) => String(n).padStart(2, '0')
 /** The day as the page writes it, without the year ("21 Nov"). */
@@ -90,7 +92,7 @@ export const NEW_DAWN = {
   ] as Parts,
   next: {
     title: 'The full reveal, early January',
-    line: 'Still no day from Riot. Ranked Season 3 ends on 6 Jan; the reveal lands on this page within the hour.',
+    line: 'Still no day from Riot. Ranked Season 3 ends on 6 Jan, the day patch 27.1 is planned; the reveal lands on this page within the hour.',
     lineShort: 'No day given yet. It lands here within the hour.',
   },
 } as const
@@ -209,8 +211,9 @@ export const RANKED_RUSH = {
   rows: [
     { key: 'Visible rank', before: 'Yours', after: 'Iron IV' },
     { key: 'MMR', before: 'Yours', after: 'The same' },
-    { key: 'LP per win', before: 'Usual', after: 'Massive, on the way up' },
+    { key: 'LP per win', before: 'Usual', after: 'Well over 30 at first' },
     { key: 'Ranked border', before: 'Your rank', after: 'Your 2026 finish, until you pass it' },
+    { key: 'Enemy roles', before: 'A guess', after: 'Shown at the end of draft' },
   ],
   climb:
     "Five tiers up from Iron IV to Emerald. Invade's desktop app logs your LP after every game, so each tier you take back shows up the moment you win it.",
@@ -256,10 +259,10 @@ export const VICTORIOUS = {
     { champion: 53, skin: 36, name: 'Victorious Blitzcrank' },
     { champion: 201, skin: 51, name: 'Victorious Braum' },
   ],
-  title: 'Past Victorious skins, again',
-  line: 'New variants, unlocked with Timeless Tokens, without waiting for the end of the year.',
-  note: 'Victorious Riven, out on 9 Dec, is the 23rd. Riot has not said which return, or for how many Timeless Tokens.',
-  noteSource: { label: 'League wiki', href: VICTORIOUS_WIKI_URL } as Source,
+  title: 'All 23 Victorious skins, as Timeless variants',
+  line: 'One Timeless Token each. Every 15 ranked wins earn one, up to three tokens for 45 wins.',
+  note: 'Wins count from Honor level 3. Own all 23 originals and Riot gives you the 23 variants.',
+  noteSource: { label: 'Ranked Rush, 18 Dec', href: RANKED_RUSH_URL } as Source,
 } as const
 
 export const MAYHEM = {
@@ -284,6 +287,8 @@ export interface Post {
   lead?: boolean
   /** Its picture (`ndImage`), or the post itself drawn as a card (`xpost`). */
   pic?: string
+  /** A skin's splash from /cdn instead of a picture of the hub's own. */
+  splash?: { champion: number; skin: number }
   pos?: string
   /** A video's length, on its picture. */
   length?: string
@@ -306,11 +311,23 @@ export const PUBLIC_COUNTS_READ = { iso: '2026-12-16', label: 'Read 16 Dec' } as
 
 export const POSTS: Post[] = [
   {
+    id: 'dev-ranked-rush',
+    kind: 'article',
+    month: 'December 2026',
+    when: '18 Dec 2026, 16:00',
+    lead: true,
+    splash: { champion: 60, skin: 2 },
+    title: '/dev: Ranked Rush',
+    by: { face: null, name: 'Riot Nanowatts' },
+    speakers: ['league'],
+    said: 'The rules of Season 1 2027, a shorter season before New Dawn. Everyone starts at Iron IV after one placement game, and early wins give well over 30 LP until your rank catches up with your level. Three missions of 15 ranked wins each give a token for a Timeless Victorious skin. From Master up, Aegis of Valor stops and LP goes back to +20 / -20. Every Rift draft queue shows the enemy roles for the last 15 seconds of champion select.',
+    link: { label: 'Read on leagueoflegends.com', href: RANKED_RUSH_URL },
+  },
+  {
     id: 'patch-26-24',
     kind: 'article',
     month: 'December 2026',
     when: '8 Dec 2026',
-    lead: true,
     pic: 'article-patch-2624',
     title: 'Patch 26.24 notes',
     by: { face: null, name: 'League of Legends' },
@@ -573,8 +590,8 @@ export const SPEAKERS: { key: Speaker; name: string; role: string; face: Face | 
   { key: 'esports', name: 'LoL Esports', role: 'lolesports.com', face: null },
 ]
 
-/** The overview's three latest: patch 26.24, the dev update, Meddler's answers. */
-export const LATEST = ['patch-26-24', 'season-2027-dev-update', 'meddler-four-answers']
+/** The overview's three latest: Ranked Rush, patch 26.24, the dev update. */
+export const LATEST = ['dev-ranked-rush', 'patch-26-24', 'season-2027-dev-update']
 
 /* ── Rumours ────────────────────────────────────────────────────── */
 
@@ -774,6 +791,7 @@ export const VOTABLE = RUMOURS.filter((r) => r.vote).map((r) => r.id)
 const S_X16 = { label: 'Meddler on X, 16 Nov', href: MEDDLER_NOV_16 }
 const S_DEV = { label: 'Dev update, 16 Nov, at 0:17', href: at(DEV_UPDATE_URL, 17) }
 const S_TLDW = { label: 'TL;DW, 16 Nov', href: TLDW_2027_URL }
+const S_RUSH = { label: 'Ranked Rush, 18 Dec', href: RANKED_RUSH_URL }
 const S_SHORT = { label: 'Pabro, 18 Dec 2025', href: SHORT_URL }
 const S_TEASER = { label: 'Teaser, 14 Nov, at 0:26', href: at(TEASER_URL, 26) }
 const S_TEASER_RIFT = { label: 'Teaser, 14 Nov, at 0:34', href: at(TEASER_URL, 34) }
@@ -825,12 +843,29 @@ export const FAQ: Question[] = [
     a: [
       'Ranked Season 3 ends on ',
       '6 Jan at 23:59 server time',
-      '. Ranked queues stay off until Ranked Rush starts; Riot gives its details in the ',
-      '27.1 patch notes',
+      '. Ranked queues stay off until Ranked Rush starts. Riot has not given its hour; the details come in the notes of patch 27.1, planned for ',
+      '6 Jan, Pacific time',
       '. Your 2026 finish stays on your ranked border until your new rank passes it.',
     ],
-    sources: [{ label: 'Patch 26.24 notes, 8 Dec', href: PATCH_2624_RANKED_URL }, S_TLDW],
+    sources: [
+      { label: 'Patch 26.24 notes, 8 Dec', href: PATCH_2624_RANKED_URL },
+      { label: "Riot's patch schedule", href: PATCH_SCHEDULE_URL },
+    ],
     visual: { kind: 'still', pic: 'article-patch-2624' },
+  },
+  {
+    q: 'How do I get a Timeless Victorious skin?',
+    a: [
+      'Win ',
+      '15 ranked games',
+      " on Summoner's Rift, in any ranked queue, for one token; the mission comes three times. Each token buys one of the ",
+      '23 variants',
+      ', and you do not need the original skin. Wins count from ',
+      'Honor level 3',
+      '. Tokens you have not spent when the season ends turn into a skin you do not own.',
+    ],
+    sources: [S_RUSH],
+    visual: { kind: 'champions', ids: [60, 40, 53, 201, 92] },
   },
   {
     q: 'Will I keep my champions and skins?',
@@ -892,11 +927,14 @@ export const FAQ: Question[] = [
 
 /** What Riot has not answered yet. */
 export const OPEN_QUESTIONS = [
-  { q: "The reveal's exact day", a: 'Early January is all Riot has said, still on 16 Dec' },
+  { q: "The reveal's exact day", a: 'Early January is all Riot has said, still on 2 Jan' },
   { q: 'The launch date', a: 'Later in 2027, after the playtests' },
   { q: 'Mac, specs and platforms', a: "macOS 13 minimum from January; New Dawn's specs not given" },
   { q: 'Who gets into the playtests', a: 'Regions and numbers not given' },
-  { q: 'Ranked Rush, then New Dawn', a: "Opens after 6 Jan; New Dawn's ranked is not set" },
+  {
+    q: 'Ranked Rush, then New Dawn',
+    a: "Opens after 6 Jan, its last day not given; New Dawn's ranked is not set",
+  },
   { q: 'Apps that read the client', a: "Including Invade. We'll write here what works on day one" },
 ]
 

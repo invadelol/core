@@ -22,7 +22,8 @@ function key() {
 
 /**
  * Discord's interactions endpoint for the Invade bot: buttons, forms and slash commands on the
- * community server, and the GG buttons under the games it posts in groups' channels. Every request must carry Discord's signature over the raw body.
+ * community server, and under the messages it posts in groups' channels. Every request must carry
+ * Discord's signature over the raw body.
  */
 export default class DiscordInteractionsController {
   /**
